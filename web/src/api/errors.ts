@@ -3,9 +3,17 @@ export type ApiError =
   /** No response: the server or the network could not be reached. */
   | { kind: 'network' }
   /** An error status, with the ProblemDetails `code`, `detail` and `traceId` when the body carries them. */
-  | { kind: 'problem'; status: number; code?: string; detail?: string; traceId?: string }
+  | { kind: 'problem'; status: number; code?: string; detail?: string; traceId?: string; errors?: ProblemError[] }
   /** Anything thrown while preparing the request or reading the response. */
   | { kind: 'unexpected'; cause: unknown }
+
+/** One entry of the `errors` list some problems carry (config validation): a message at an optional key path and position. */
+export interface ProblemError {
+  path?: string | null
+  line?: number | null
+  column?: number | null
+  message: string
+}
 
 /** Result of an API call: the response data, or why it failed. Check `error` first; `data` may be `undefined` on 204. */
 export type ApiResult<T> = { data: T; error?: undefined } | { data?: undefined; error: ApiError }
@@ -33,7 +41,10 @@ export function fromThrown(cause: unknown): ApiError {
 export function fromResponse(status: number, body: unknown): ApiError {
   const problem = body && typeof body === 'object' ? (body as Record<string, unknown>) : {}
   const text = (key: string) => (typeof problem[key] === 'string' && problem[key] !== '' ? (problem[key] as string) : undefined)
-  return { kind: 'problem', status, code: text('code'), detail: text('detail'), traceId: text('traceId') }
+  const errors = Array.isArray(problem.errors)
+    ? (problem.errors as unknown[]).filter((entry): entry is ProblemError => !!entry && typeof (entry as ProblemError).message === 'string')
+    : undefined
+  return { kind: 'problem', status, code: text('code'), detail: text('detail'), traceId: text('traceId'), ...(errors ? { errors } : {}) }
 }
 
 /** Reads an error response body as JSON when it is JSON; anything else counts as no body. */

@@ -781,6 +781,8 @@ const configSummary: Schemas['ConfigSummary'] = {
     { id: 'assist_satellite.kitchen', verbosity: 'short', notes: 'Shared device, no locks.', denyTools: [], denyConfirm: ['ha.lock_*'] },
     { id: 'assist_satellite.kids_room', verbosity: 'short', notes: null, denyTools: ['printer.*', 'mail.*'], denyConfirm: ['*'] },
   ],
+  editable: true,
+  editBlockedReason: null,
 }
 
 const proposals: Schemas['ProposalRecord'][] = [
@@ -1003,6 +1005,40 @@ export const normal = {
     simulatedIntegrations: [],
   },
   '/api/v1/config': configSummary,
+  '/api/v1/config/files': {
+    editable: true,
+    blockedReason: null,
+    files: [
+      { path: 'marshal.yaml', kind: 'marshal', version: 'b3f1', requiresRestart: true, reloadError: null },
+      { path: 'risk.yaml', kind: 'risk', version: 'a91c', requiresRestart: false, reloadError: 'Line 14: unknown tier "ask". The previous rules stay active.' },
+      { path: 'satellites.yaml', kind: 'satellites', version: '77d0', requiresRestart: false, reloadError: null },
+    ],
+  } satisfies Schemas['ConfigFileList'],
+  '/api/v1/config/files/{path}': {
+    path: 'risk.yaml',
+    kind: 'risk',
+    version: 'a91c',
+    requiresRestart: false,
+    text: '# First match wins.\nrules:\n  - tool: ha.lock_*\n    tier: confirm\n  - tool: printer.gcode\n    tier: forbidden\n',
+    reloadError: null,
+    schema: null,
+    values: null,
+    rawOnlyPaths: [],
+  } satisfies Schemas['ConfigFileDetail'],
+  '/api/v1/config/sources': {
+    sources: [
+      { key: 'ha:url', origin: 'variable', variable: 'MARSHAL__HA__URL' },
+      { key: 'http:pathBase', origin: 'file', variable: null },
+    ],
+    restartPending: ['agent:maxSteps'],
+  } satisfies Schemas['ConfigSources'],
+  '/api/v1/config/history/{path}': [
+    { id: '20261214T090000Z', createdAt: at(-1440), isFolder: false },
+  ] satisfies Schemas['ConfigHistoryEntry'][],
+  '/api/v1/config/history-entries/{id}/{path}': {
+    entry: { id: '20261214T090000Z', createdAt: at(-1440), isFolder: false },
+    files: { 'risk.yaml': '# First match wins.\nrules:\n  - tool: ha.lock_*\n    tier: confirm\n' },
+  } satisfies Schemas['ConfigHistorySnapshot'],
   '/api/v1/system/health': {
     warnings: [
       {

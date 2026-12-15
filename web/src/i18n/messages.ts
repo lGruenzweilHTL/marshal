@@ -3,6 +3,7 @@ import * as common from './common'
 import * as artifacts from '../artifacts/messages'
 import * as auth from '../auth/messages'
 import * as chat from '../chat/messages'
+import * as configEditor from '../config/messages'
 import * as evals from '../evals/messages'
 import * as home from '../home/messages'
 import * as inbox from '../inbox/messages'
@@ -35,6 +36,7 @@ export const en = {
   preferences: preferences.en,
   security: security.en,
   system: system.en,
+  configEditor: configEditor.en,
   evals: evals.en,
   auth: auth.en,
 }
@@ -54,6 +56,7 @@ export const de: Catalog<typeof en> = {
   preferences: preferences.de,
   security: security.de,
   system: system.de,
+  configEditor: configEditor.de,
   evals: evals.de,
   auth: auth.de,
 }

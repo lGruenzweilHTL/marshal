@@ -11,7 +11,7 @@ type Handler = (request: RecordedRequest) => Response | Promise<Response>
 
 /**
  * A fake Marshal API behind the `fetch` option of the API client: routes by method + path, records requests. Paths
- * may contain `{name}` segments (`/api/v1/runs/{id}`); exact paths win over patterns.
+ * may contain `{name}` segments (`/api/v1/runs/{id}`) and a `{*name}` tail that spans slashes; exact paths win over patterns.
  */
 export class FakeServer {
   readonly requests: RecordedRequest[] = []
@@ -27,7 +27,7 @@ export class FakeServer {
   handle(method: string, path: string, handler: Handler): this {
     const key = `${method} ${path}`
     if (path.includes('{') && !this.routes.has(key)) {
-      const pattern = new RegExp(`^${path.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{[^}]+\}/g, '[^/]+')}$`)
+      const pattern = new RegExp(`^${path.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{\\\*[^}]+\}/g, '.+').replace(/\{[^}]+\}/g, '[^/]+')}$`)
       this.patterns.push({ method, pattern, key })
     }
     this.routes.set(key, handler)

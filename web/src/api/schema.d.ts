@@ -412,6 +412,158 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/config/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * /config/files
+         * @description Editable config files with kind, version and last reload error, and whether editing is available (writable mount, no demo mode).
+         */
+        get: operations["ListConfigFiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/config/files/{path}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * /config/files/{path}
+         * @description A config file: text, version (also the ETag) and, for kinds with a form, the schema, parsed values and the paths only the raw editor can change.
+         */
+        get: operations["GetConfigFile"];
+        /**
+         * /config/files/{path}
+         * @description Saves the raw text of a file when If-Match names its current version; If-None-Match: * creates a file that does not exist. Nothing is written when the text is invalid (422).
+         */
+        put: operations["SaveConfigFile"];
+        post?: never;
+        /**
+         * /config/files/{path}
+         * @description Deletes a file when If-Match names its current version; the SKILL.md of a skill deletes the whole skill folder. A history copy is kept.
+         */
+        delete: operations["DeleteConfigFile"];
+        options?: never;
+        head?: never;
+        /**
+         * /config/files/{path}
+         * @description Applies set, remove, append and add operations to the YAML of a file (the frontmatter of Markdown files) and keeps comments and layout. Needs If-Match.
+         */
+        patch: operations["PatchConfigFile"];
+        trace?: never;
+    };
+    "/api/v1/config/validate/{path}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * /config/validate/{path}
+         * @description Dry run of raw text or patch operations: reports every error a save would, writes nothing. Works in demo mode and on a read-only mount.
+         */
+        post: operations["ValidateConfigFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/config/history/{path}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * /config/history/{path}
+         * @description History copies of a file, newest first. A skill file lists the copies of its folder.
+         */
+        get: operations["ListConfigFileHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/config/history-entries/{id}/{path}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * /config/history-entries/{id}/{path}
+         * @description The files of one history copy, by path relative to the copied file or folder.
+         */
+        get: operations["GetConfigFileHistoryEntry"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/config/restore/{id}/{path}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * /config/restore/{id}/{path}
+         * @description Saves a history copy over the file like a normal save (validated, audited as a restore). Needs If-Match with the current version, or the absent version for a deleted file.
+         */
+        post: operations["RestoreConfigFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/config/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * /config/sources
+         * @description Where each marshal.yaml key gets its value (file, environment variable or default) and the keys changed since startup that need a restart.
+         */
+        get: operations["GetConfigSources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/conversation/turns": {
         parameters: {
             query?: never;
@@ -2668,6 +2820,84 @@ export interface components {
             /** @description True when the previous version of the file stays active; false when the entry is skipped. */
             previousVersionActive: boolean;
         };
+        /** @description A config file with its form data. */
+        ConfigFileDetail: {
+            /** @description Path relative to `/config`. */
+            path: string;
+            /** @description The file's kind. */
+            kind: string;
+            /** @description SHA-256 (hex) of the bytes; also the ETag header. */
+            version: string;
+            /** @description True when a change applies only after a restart. */
+            requiresRestart: boolean;
+            /** @description The file's text. */
+            text: string;
+            /** @description Why the last load failed, or null. */
+            reloadError: null | string;
+            /** @description JSON Schema for the form (of the frontmatter for Markdown files); null when only the raw editor applies. */
+            schema: null | components["schemas"]["JsonNode"];
+            /** @description The parsed values for the form; null without a schema or when the YAML is invalid. */
+            values: null | components["schemas"]["JsonNode"];
+            /** @description Key paths the form cannot edit (anchors, aliases, tags, merge keys). */
+            rawOnlyPaths: string[];
+        };
+        /** @description The editable config files. */
+        ConfigFileList: {
+            /** @description True when saving is possible: `/config` accepts writes and demo mode is off. */
+            editable: boolean;
+            /** @description `demo` or `readOnly` when `Editable` is false, else null. */
+            blockedReason: null | string;
+            /** @description Files some kind accepts, sorted by path. Includes files whose last load failed. */
+            files: components["schemas"]["ConfigFileSummary"][];
+        };
+        /** @description One editable config file. */
+        ConfigFileSummary: {
+            /** @description Path relative to `/config`, with `/` separators. */
+            path: string;
+            /** @description `marshal`, `risk`, `satellites`, `mcp`, `skill` or `template`. */
+            kind: string;
+            /** @description SHA-256 (hex) of the file's bytes; also its ETag. */
+            version: string;
+            /** @description True when a change applies only after a restart (`marshal.yaml`). */
+            requiresRestart: boolean;
+            /** @description Why the last load of this file failed, or null. */
+            reloadError: null | string;
+        };
+        ConfigHistoryEntry: {
+            id: string;
+            /** Format: date-time */
+            createdAt: string;
+            isFolder: boolean;
+        };
+        ConfigHistorySnapshot: {
+            entry: components["schemas"]["ConfigHistoryEntry"];
+            files: {
+                [key: string]: string;
+            };
+        };
+        /** @description One patch operation. */
+        ConfigPatchOperation: {
+            /** @description `set`, `remove`, `append` or `add`. */
+            op: string;
+            /** @description Key path (`satellites.kitchen.verbosity`, `risk[2].tier`; dots in keys as `\.`); the mapping or sequence for `add` and `append` (empty = root). */
+            path: string;
+            /** @description The new key for `add`. */
+            key: null | string;
+            /** @description The value for `set`, `append` and `add` (any JSON). */
+            value: null | components["schemas"]["JsonElement"];
+        };
+        /** @description Patch operations for a file. */
+        ConfigPatchRequest: {
+            /** @description Applied in order. */
+            operations: components["schemas"]["ConfigPatchOperation"][];
+        };
+        /** @description Where `marshal.yaml` values come from. */
+        ConfigSources: {
+            /** @description Every key set by the file or an environment variable at startup. */
+            sources: components["schemas"]["ConfigValueSource"][];
+            /** @description Keys whose value in the file differs from the one the process started with. */
+            restartPending: string[];
+        };
         /** @description Read-only summary of the loaded `/config`. */
         ConfigSummary: {
             /** @description Files whose last load failed. */
@@ -2684,6 +2914,55 @@ export interface components {
             models: components["schemas"]["ModelSummary"][];
             /** @description Satellite profiles. */
             satellites: components["schemas"]["SatelliteSummary"][];
+            /** @description True when the config editor can save: `/config` accepts writes and demo mode is off. */
+            editable: boolean;
+            /** @description `demo` or `readOnly` when `Editable` is false, else null. */
+            editBlockedReason: null | string;
+        };
+        /** @description Raw text of a file. */
+        ConfigTextRequest: {
+            /** @description The new content. */
+            text: string;
+        };
+        /** @description A dry run: either raw text or patch operations. */
+        ConfigValidateRequest: {
+            /** @description Raw text to check. */
+            text: null | string;
+            /** @description Patch operations to check against the file as it is now. */
+            operations: null | components["schemas"]["ConfigPatchOperation"][];
+        };
+        ConfigValidationError: {
+            path: null | string;
+            /** Format: int32 */
+            line: null | number;
+            /** Format: int32 */
+            column: null | number;
+            message: string;
+        };
+        /** @description The result of a dry run. */
+        ConfigValidationResult: {
+            /** @description True when the content has no errors. */
+            valid: boolean;
+            /** @description Every problem, without values. */
+            errors: components["schemas"]["ConfigValidationError"][];
+        };
+        /** @enum {unknown} */
+        ConfigValueOrigin: "default" | "file" | "variable";
+        ConfigValueSource: {
+            key: string;
+            origin: components["schemas"]["ConfigValueOrigin"];
+            variable: null | string;
+        };
+        /** @description The result of a change. */
+        ConfigWriteResult: {
+            /** @description The file. */
+            path: string;
+            /** @description The new version (also the ETag); null after a delete. */
+            version: null | string;
+            /** @description The file was written but its reload failed with this message, or null. */
+            reloadError: null | string;
+            /** @description True when the change applies only after a restart. */
+            restartRequired: boolean;
         };
         ConfirmationReason: {
             code: components["schemas"]["ConfirmationReasonCode"];
@@ -3124,6 +3403,7 @@ export interface components {
             jobs: components["schemas"]["QueuedJob"][];
         };
         JsonElement: unknown;
+        JsonNode: unknown;
         /** @description The kill switch. */
         KillSwitchState: {
             /** @description Whether background work is stopped. */
@@ -4737,6 +5017,236 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConfigSummary"];
+                };
+            };
+        };
+    };
+    ListConfigFiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigFileList"];
+                };
+            };
+        };
+    };
+    GetConfigFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigFileDetail"];
+                };
+            };
+        };
+    };
+    SaveConfigFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfigTextRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigWriteResult"];
+                };
+            };
+        };
+    };
+    DeleteConfigFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigWriteResult"];
+                };
+            };
+        };
+    };
+    PatchConfigFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfigPatchRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigWriteResult"];
+                };
+            };
+        };
+    };
+    ValidateConfigFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfigValidateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigValidationResult"];
+                };
+            };
+        };
+    };
+    ListConfigFileHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigHistoryEntry"][];
+                };
+            };
+        };
+    };
+    GetConfigFileHistoryEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigHistorySnapshot"];
+                };
+            };
+        };
+    };
+    RestoreConfigFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigWriteResult"];
+                };
+            };
+        };
+    };
+    GetConfigSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigSources"];
                 };
             };
         };

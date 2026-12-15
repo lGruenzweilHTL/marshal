@@ -78,6 +78,45 @@ async function mountConfig(status = 200, body: unknown = summary, language: 'en'
   return wrapper
 }
 
+describe('ConfigView editing', () => {
+  const editable = { ...summary, editable: true, editBlockedReason: null }
+
+  it('links every file to its place in the editor when editable', async () => {
+    const wrapper = await mountConfig(200, editable)
+
+    const links = Object.fromEntries(wrapper.findAll('[data-edit]').map((link) => [link.attributes('data-edit'), link.attributes('href')]))
+    expect(links).toMatchObject({
+      'marshal.yaml': '/system/config/edit/marshal.yaml',
+      'risk.yaml': '/system/config/edit/risk.yaml',
+      'satellites.yaml': '/system/config/edit/satellites.yaml',
+      'mcp/ha.yaml': '/system/config/edit/mcp/ha.yaml',
+      'skills/weather/SKILL.md': '/system/config/edit/skills/weather/SKILL.md',
+      'templates/rss-scorer.md': '/system/config/edit/templates/rss-scorer.md',
+    })
+    expect(wrapper.find('[data-edit="templates/default.md"]').exists()).toBe(false)
+    expect(wrapper.get('[data-edit="risk.yaml"]').attributes('aria-label')).toBe('Edit risk.yaml')
+    expect(wrapper.get('[data-test="edit-files"]').attributes('href')).toBe('/system/config/edit')
+    expect(wrapper.find('[data-test="read-only-note"]').exists()).toBe(false)
+  })
+
+  it.each([
+    ['readOnly', 'read-only'],
+    ['demo', 'Demo mode'],
+  ])('shows a note instead of edit links when blocked by %s', async (reason, text) => {
+    const wrapper = await mountConfig(200, { ...summary, editable: false, editBlockedReason: reason })
+
+    expect(wrapper.get('[data-test="read-only-note"]').text()).toContain(text)
+    expect(wrapper.find('[data-edit]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="edit-files"]').exists()).toBe(false)
+  })
+
+  it('speaks German', async () => {
+    const wrapper = await mountConfig(200, { ...summary, editable: false, editBlockedReason: 'readOnly' }, 'de')
+
+    expect(wrapper.get('[data-test="read-only-note"]').text()).toContain('schreibgeschützt')
+  })
+})
+
 describe('ConfigView', () => {
   it('shows skills, templates, MCP servers, risk rules, models and satellites', async () => {
     const wrapper = await mountConfig()

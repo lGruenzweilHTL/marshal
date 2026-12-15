@@ -51,6 +51,12 @@ const routes: Route[] = [
   { name: 'secrets', path: '/security/secrets' },
   { name: 'system', path: '/system' },
   { name: 'config', path: '/system/config' },
+  { name: 'config-editor', path: '/system/config/edit/risk.yaml' },
+  { name: 'config-editor-raw', path: '/system/config/edit/risk.yaml?mode=raw' },
+  { name: 'config-editor-marshal', path: '/system/config/edit/marshal.yaml' },
+  { name: 'config-editor-mcp', path: '/system/config/edit/mcp/notes.yaml' },
+  { name: 'config-editor-satellites', path: '/system/config/edit/satellites.yaml' },
+  { name: 'config-editor-skill', path: '/system/config/edit/skills/printing/SKILL.md' },
   { name: 'evals', path: '/system/evals' },
   { name: 'eval-case', path: `/system/evals/cases/${ids.evalCase(1)}` },
   { name: 'eval-run', path: `/system/evals/runs/${ids.evalRun}` },
@@ -91,6 +97,43 @@ const checks: Check[] = [
       if (!field || !button) return ['composer not found']
       const delta = Math.abs(field.y + field.height - (button.y + button.height))
       return delta > 1 ? [`button bottom is ${delta.toFixed(1)} px away from the textarea bottom`] : []
+    },
+  },
+  ...['config-editor', 'config-editor-raw', 'config-editor-marshal', 'config-editor-mcp', 'config-editor-satellites', 'config-editor-skill'].map(
+    (route): Check => ({
+      route,
+      name: 'config editor: no horizontal overflow',
+      run: async (page) => {
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+        return overflow > 1 ? [`the page is ${overflow}px wider than the viewport`] : []
+      },
+    }),
+  ),
+  {
+    route: 'config-editor-mcp',
+    name: 'config editor: list items centred on their remove button',
+    run: async (page) => {
+      const rows = page.locator('[data-field^="args["]')
+      const count = await rows.count()
+      if (count === 0) return ['no list items found']
+      const problems: string[] = []
+      for (let index = 0; index < count; index++) {
+        const field = await rows.nth(index).locator('input').boundingBox()
+        const button = await page.locator(`[data-test="remove-args-${index}"]`).boundingBox()
+        if (!field || !button) problems.push(`item ${index}: input or remove button not found`)
+        else if (Math.abs(field.y + field.height / 2 - (button.y + button.height / 2)) > 1) problems.push(`item ${index}: input and remove button centres differ`)
+      }
+      return problems
+    },
+  },
+  {
+    route: 'config-editor-satellites',
+    name: 'config editor: new key field and button share a bottom edge',
+    run: async (page) => {
+      const field = await page.locator('[data-test="new-key-satellites"] input').boundingBox()
+      const button = await page.locator('[data-test="add-key-satellites"]').boundingBox()
+      if (!field || !button) return ['new key row not found']
+      return Math.abs(field.y + field.height - (button.y + button.height)) > 1 ? ['field and button bottoms differ'] : []
     },
   },
 ]
@@ -139,7 +182,7 @@ try {
         const folder = join(output, `${scenario}-${language}`, `${layout}-${theme}`)
         mkdirSync(folder, { recursive: true })
         for (const route of routes.filter((candidate) => !only || only.includes(candidate.name))) {
-          await page.goto(`${base}${route.path}?scenario=${scenario}&lang=${language}`)
+          await page.goto(`${base}${route.path}${route.path.includes('?') ? '&' : '?'}scenario=${scenario}&lang=${language}`)
           // The dev server compiles modules on first use: wait for the routed page, then for its requests to settle.
           try {
             await page.locator('.main .page').first().waitFor({ state: 'visible', timeout: 30_000 })

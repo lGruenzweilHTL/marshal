@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { createApiSession } from '../../api/client'
+import { configFilesApi } from '../../config/configFilesApi'
 import { createPreviewServer, shiftTimes } from './index'
 import { anchor, conversationDetails, normal, runDetails } from './normal'
 import { readEvents } from '../../chat/sse'
@@ -129,5 +130,39 @@ describe('preview scenarios', () => {
     expect(offlineTasks.error).toEqual({ kind: 'network' })
     expect(emptyTasks.data).toEqual([])
     expect(emptyPreferences.data?.language).toBe('de')
+  })
+
+  describe('config editor', () => {
+    const editor = (scenario: Parameters<typeof createPreviewServer>[0]) => {
+      const api = configFilesApi(createApiSession({ baseUrl: 'https://marshal.test', fetch: createPreviewServer(scenario, 'en', anchor).fetch }))
+      return { api, read: api.read }
+    }
+    const patch = (api: ReturnType<typeof configFilesApi>, path: string, version: string) => api.patch(path, [{ op: 'set', path: 'rules[0].tier', key: null, value: 'safe' }], version)
+
+    it('serves nested paths and applies a patch in normal', async () => {
+      const { api, read } = editor('normal')
+      const before = (await read('risk.yaml')).data!
+      const saved = await patch(api, 'risk.yaml', before.version)
+      const nested = await read('mcp/home-assistant.yaml')
+
+      expect(saved.error).toBeUndefined()
+      expect(nested.data?.kind).toBe('mcp')
+      expect(((await read('risk.yaml')).data!.values as { rules: { tier: string }[] }).rules[0]!.tier).toBe('safe')
+    })
+
+    it('refuses edits in demo, answers 422 and a conflict when failing, and is read-only when empty', async () => {
+      const demo = editor('demo')
+      const version = (await demo.read('risk.yaml')).data!.version
+      expect((await patch(demo.api, 'risk.yaml', version)).error).toMatchObject({ status: 409, code: 'config.demo' })
+
+      const failing = editor('failing')
+      const failingVersion = (await failing.read('risk.yaml')).data!.version
+      expect((await patch(failing.api, 'risk.yaml', failingVersion)).error).toMatchObject({ status: 409, code: 'config.conflict' })
+      const satellites = (await failing.read('satellites.yaml')).data!.version
+      expect((await patch(failing.api, 'satellites.yaml', satellites)).error).toMatchObject({ status: 422, code: 'config.invalid' })
+
+      const list = await editor('empty').api.list()
+      expect(list.data).toMatchObject({ editable: false, blockedReason: 'readOnly', files: [] })
+    })
   })
 })

@@ -1,6 +1,8 @@
 import type { Schemas } from '../../api/client'
 import type { Language } from '../../i18n/catalog'
+import { fakeConfig } from '../../testing/fakeConfig'
 import { eventStream, FakeServer, json } from '../../testing/fakeServer'
+import { previewConfig } from './config'
 import { anchor, conversationDetails, largeGraph, neighbourhood, normal, runDetails } from './normal'
 
 export const scenarios = ['normal', 'demo', 'empty', 'failing', 'offline'] as const
@@ -22,6 +24,7 @@ export function shiftTimes<T>(value: T, offset: number): T {
 /** Demo mode: the normal data, with the badge on and every demo integration simulated. */
 function demo(path: string, body: unknown): unknown {
   if (path === '/api/v1/me') return { ...(body as object), demo: { enabled: true, showBadge: true } }
+  if (path === '/api/v1/config') return { ...(body as object), editable: false, editBlockedReason: 'demo' }
   if (path === '/api/v1/system') return { ...(body as object), simulatedIntegrations: ['home_assistant', 'caldav', 'printers', 'mail', 'rss', 'notes', 'web'] }
   return body
 }
@@ -31,6 +34,7 @@ function emptied(path: string, body: unknown): unknown {
   if (session.has(path)) return body
   if (Array.isArray(body)) return []
   if (path === '/api/v1/me/secrets') return { secrets: [], unresolved: [] }
+  if (path === '/api/v1/config') return { ...(body as object), editable: false, editBlockedReason: 'readOnly' }
   if (path === '/api/v1/memory/graph') return { nodes: [], edges: [] }
   if (path === '/api/v1/system/health') return { warnings: [] }
   if (path === '/api/v1/memory/audit') return { proposals: [], stale: [], contradictions: [], orphans: [], danglingEdges: [] }
@@ -38,6 +42,9 @@ function emptied(path: string, body: unknown): unknown {
   if (path === '/api/v1/cost') return { ...(body as object), days: [], total: 0, byTier: {}, advisor: 0 }
   return body
 }
+
+/** Config editing endpoints that `fakeConfig` serves (stateful, nested paths) instead of the canned `normal` data. */
+const configEditing = new Set(['/api/v1/config/files', '/api/v1/config/files/{path}', '/api/v1/config/history/{path}', '/api/v1/config/history-entries/{id}/{path}', '/api/v1/config/sources'])
 
 /** Content of the sample Markdown artifact (every artifact id serves it). */
 const artifactText = '# Voron notes\n\n- Run `QUAD_GANTRY_LEVEL`, then `BED_MESH_CALIBRATE`.\n- PETG: 240 °C hotend, 80 °C bed.\n'
@@ -76,12 +83,17 @@ export function createPreviewServer(scenario: ScenarioName, language: Language, 
   const server = new FakeServer()
   const offset = now - anchor
   for (const [path, body] of Object.entries(normal)) {
+    if (configEditing.has(path)) continue
     server.handle('GET', path, () => {
       if (session.has(path)) return json(200, path === '/api/v1/me/preferences' ? { ...(body as object), language } : scenario === 'demo' ? demo(path, body) : body)
       if (scenario === 'failing') return problem()
       if (scenario === 'offline') throw new TypeError('Failed to fetch')
       return json(200, shiftTimes(scenario === 'empty' ? emptied(path, body) : scenario === 'demo' ? demo(path, body) : body, offset))
     })
+  }
+  if (scenario !== 'offline') {
+    fakeConfig(server, previewConfig(scenario))
+    server.on('PUT', '/api/v1/secrets/instance/{name}', 204)
   }
   server.handle('GET', '/api/v1/memory/graph', () => {
     if (scenario === 'failing') return problem()

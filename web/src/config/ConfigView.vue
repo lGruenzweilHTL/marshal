@@ -5,11 +5,13 @@ import type { Schemas } from '../api/client'
 import { useApi } from '../api/inject'
 import { useLoad } from '../api/useLoad'
 import McpToolApprovals from './McpToolApprovals.vue'
-import { Badge, Banner, Card, DataTable, LoadBoundary, Page, PageHeader, Section, useDesktop, type Tone } from '../ui'
+import { Pencil } from 'lucide-vue-next'
+import { AppButton, AppIcon, Badge, Banner, Card, DataTable, LoadBoundary, Page, PageHeader, Section, useDesktop, type Tone } from '../ui'
 
 /**
  * Read-only view of `/config` and `marshal.yaml` for admins: what loaded, what was skipped and why. Secrets by name only.
- * The only write action is deciding MCP tool approvals.
+ * Files link to the config editor when `editable` is set; otherwise a note says why not. Deciding MCP tool approvals is
+ * the only other write action.
  */
 type Summary = Schemas['ConfigSummary']
 
@@ -57,13 +59,20 @@ const untrustedLabel = (server: Schemas['McpServerSummary']) =>
     : server.untrustedTools.length
       ? t('system.config.some', { count: server.untrustedTools.length })
       : t('system.config.no')
+/** The summary's MCP file is relative to `/config/mcp`. */
+const mcpFile = (file: string) => (file.startsWith('mcp/') ? file : `mcp/${file}`)
+const editTo = (file: string) => ({ name: 'config-editor', params: { path: file.split('/') } })
+const readOnlyNote = (data: Summary) => (data.editable || !data.editBlockedReason ? null : t(`configEditor.view.readOnly.${data.editBlockedReason === 'demo' ? 'demo' : 'readOnly'}`))
 const serverSecrets = (server: Schemas['McpServerSummary']) => list([...(server.authTokenSecret ? [server.authTokenSecret] : []), ...server.environmentSecrets])
 </script>
 
 <template>
   <Page width="wide">
     <PageHeader :title="t('system.config.title')" :subtitle="t('system.config.subtitle')" back="/system" :back-label="t('system.config.back')">
-      <template v-if="desktop" #actions><Badge label="admin" /></template>
+      <template #actions>
+        <AppButton v-if="summary.data.value?.editable" variant="secondary" size="sm" :icon="Pencil" :label="t('configEditor.view.editAll')" :to="{ name: 'config-editor', params: { path: [] } }" data-test="edit-files" />
+        <Badge v-if="desktop" label="admin" />
+      </template>
     </PageHeader>
 
     <LoadBoundary :load="summary" size="page" :error-title="forbidden ? t('system.config.forbidden') : undefined">
@@ -77,6 +86,7 @@ const serverSecrets = (server: Schemas['McpServerSummary']) => list([...(server.
           </nav>
 
           <div class="body">
+            <Banner v-if="readOnlyNote(data)" tone="info" :title="readOnlyNote(data)!" data-test="read-only-note" />
             <Banner v-if="data.errors.length" :title="t('system.config.skipped', { count: data.errors.length }, data.errors.length)" data-test="skipped">
               <ul class="errors">
                 <li v-for="entry in data.errors" :key="entry.file" :data-error="entry.file">
@@ -87,6 +97,7 @@ const serverSecrets = (server: Schemas['McpServerSummary']) => list([...(server.
             </Banner>
 
             <Section id="models" :title="t('system.config.models')" :count="data.models.length">
+              <template #actions><RouterLink v-if="data.editable" :to="editTo('marshal.yaml')" class="edit" :data-edit="'marshal.yaml'" :aria-label="t('configEditor.view.editFile', { file: 'marshal.yaml' })"><AppIcon :icon="Pencil" :size="14" />{{ t('configEditor.view.edit') }}</RouterLink></template>
               <Card flush>
                 <DataTable :columns="columns.models" :rows="data.models" :row-key="(model) => model.key" :label="t('system.config.models')" row-attribute="model">
                   <template #cell-key="{ row }"><span class="t-mono-s">{{ row.key }}</span></template>
@@ -110,6 +121,7 @@ const serverSecrets = (server: Schemas['McpServerSummary']) => list([...(server.
                   <template #cell-id="{ row }">
                     <span class="t-mono-s strong">{{ row.id }}</span>
                     <span v-if="row.namespace !== row.id" class="ink-3"> ({{ row.namespace }}.*)</span>
+                    <RouterLink v-if="data.editable" :to="editTo(mcpFile(row.file))" class="edit" :data-edit="mcpFile(row.file)" :aria-label="t('configEditor.view.editFile', { file: mcpFile(row.file) })"><AppIcon :icon="Pencil" :size="14" />{{ t('configEditor.view.edit') }}</RouterLink>
                   </template>
                   <template #cell-state="{ row }">
                     <Badge :tone="stateTones[row.state]" dot :label="t(`system.config.state.${row.state}`)" />
@@ -127,6 +139,7 @@ const serverSecrets = (server: Schemas['McpServerSummary']) => list([...(server.
             </Section>
 
             <Section id="risk" :title="t('system.config.risk')" :count="data.riskRules.length">
+              <template #actions><RouterLink v-if="data.editable" :to="editTo('risk.yaml')" class="edit" :data-edit="'risk.yaml'" :aria-label="t('configEditor.view.editFile', { file: 'risk.yaml' })"><AppIcon :icon="Pencil" :size="14" />{{ t('configEditor.view.edit') }}</RouterLink></template>
               <p class="t-body-s ink-2">{{ t('system.config.riskHint') }}</p>
               <Card flush>
                 <DataTable :columns="columns.risk" :rows="rules(data)" :row-key="(rule) => String(rule.index)" :label="t('system.config.risk')" row-attribute="rule">
@@ -145,6 +158,7 @@ const serverSecrets = (server: Schemas['McpServerSummary']) => list([...(server.
                   <template #cell-name="{ row }">
                     <span class="t-mono-s strong">{{ row.name }}</span>
                     <span v-if="row.builtIn" class="ink-3"> ({{ t('system.config.builtIn') }})</span>
+                    <RouterLink v-else-if="data.editable" :to="editTo(`templates/${row.name}.md`)" class="edit" :data-edit="`templates/${row.name}.md`" :aria-label="t('configEditor.view.editFile', { file: `templates/${row.name}.md` })"><AppIcon :icon="Pencil" :size="14" />{{ t('configEditor.view.edit') }}</RouterLink>
                   </template>
                   <template #cell-modelTier="{ row }">{{ row.modelTier ?? t('system.config.byInput') }}</template>
                   <template #cell-tools="{ row }"><span class="t-mono-s">{{ list(row.tools) }}</span></template>
@@ -161,6 +175,7 @@ const serverSecrets = (server: Schemas['McpServerSummary']) => list([...(server.
                 <ul class="skills">
                   <li v-for="skill in data.skills" :key="skill.name" :data-skill="skill.name">
                     <span class="t-mono-s strong">{{ skill.name }}</span>
+                    <RouterLink v-if="data.editable" :to="editTo(`skills/${skill.name}/SKILL.md`)" class="edit" :data-edit="`skills/${skill.name}/SKILL.md`" :aria-label="t('configEditor.view.editFile', { file: `skills/${skill.name}/SKILL.md` })"><AppIcon :icon="Pencil" :size="14" />{{ t('configEditor.view.edit') }}</RouterLink>
                     <span>{{ skill.description }}</span>
                     <span v-if="skill.files.length" class="t-body-s ink-3">{{ t('system.config.files', { files: skill.files.join(', ') }) }}</span>
                   </li>
@@ -169,6 +184,7 @@ const serverSecrets = (server: Schemas['McpServerSummary']) => list([...(server.
             </Section>
 
             <Section id="satellites" :title="t('system.config.satellites')" :count="data.satellites.length">
+              <template #actions><RouterLink v-if="data.editable" :to="editTo('satellites.yaml')" class="edit" :data-edit="'satellites.yaml'" :aria-label="t('configEditor.view.editFile', { file: 'satellites.yaml' })"><AppIcon :icon="Pencil" :size="14" />{{ t('configEditor.view.edit') }}</RouterLink></template>
               <p v-if="!data.satellites.length" class="t-body-s ink-3">{{ t('system.config.empty.satellites') }}</p>
               <Card v-else flush>
                 <DataTable :columns="columns.satellites" :rows="data.satellites" :row-key="(satellite) => satellite.id" :label="t('system.config.satellites')" row-attribute="satellite">
@@ -187,6 +203,19 @@ const serverSecrets = (server: Schemas['McpServerSummary']) => list([...(server.
 </template>
 
 <style scoped>
+.edit {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: var(--space-2);
+  min-height: 24px;
+  color: var(--accent-text);
+  font: var(--text-body-s);
+  text-decoration: none;
+}
+.edit:hover {
+  text-decoration: underline;
+}
 .layout {
   display: flex;
   flex-direction: column;
