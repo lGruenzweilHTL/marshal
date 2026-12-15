@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace Marshal.Core.Satellites;
 
 /// <summary>
@@ -5,6 +7,7 @@ namespace Marshal.Core.Satellites;
 /// </summary>
 public sealed class SatelliteEntry
 {
+    [AllowedValues("short", "normal", "detailed")]
     public string Verbosity { get; set; } = "normal";
 
     public string? Notes { get; set; }

@@ -1,5 +1,9 @@
 using Marshal.Abstractions;
+using Marshal.Core.Configuration.Editing;
 using Microsoft.Extensions.Logging;
+using YamlDotNet.Core;
+using YamlDotNet.Serialization;
+using YamlDotNet.Serialization.NamingConventions;
 
 namespace Marshal.Core.Configuration;
 
@@ -8,6 +12,50 @@ namespace Marshal.Core.Configuration;
 /// </summary>
 public static class YamlConfigFile
 {
+    private static readonly IDeserializer _deserializer = new DeserializerBuilder()
+        .WithNamingConvention(CamelCaseNamingConvention.Instance)
+        .Build();
+
+    /// <summary>
+    /// Checks the text of a file the way a load does (secret scan, deserialize, validate) and returns every error with its
+    /// key path and line. The first failure is the error a load reports.
+    /// </summary>
+    public static ConfigTextValidation<T> ValidateText<T>(string fileName, string yaml, IConfigSecretScanner scanner, Func<T, Result> validate)
+        where T : class, new()
+    {
+        Result<IReadOnlyList<ConfigSecretFinding>> scan = scanner.Scan(fileName, yaml);
+        if (scan.IsFailure)
+        {
+            ConfigValidationError syntax = YamlKeyLocator.SyntaxError(yaml) ?? new ConfigValidationError(null, null, null, "is not valid YAML.");
+            return ConfigTextValidation.Invalid<T>(scan.Error, [syntax]);
+        }
+
+        if (scan.Value.Count > 0)
+        {
+            var secretError = new Error("config.literal_secret", string.Join(" ", scan.Value), ErrorType.Validation);
+            return ConfigTextValidation.Invalid<T>(secretError, [.. scan.Value.Select(finding => ConfigErrors.FromFinding(finding, yaml))]);
+        }
+
+        T? value;
+        try
+        {
+            value = _deserializer.Deserialize<T?>(yaml);
+        }
+        catch (YamlException exception)
+        {
+            return ConfigTextValidation.Invalid<T>(
+                new Error("config.invalid_yaml", $"{fileName}: invalid value at line {exception.Start.Line}: {exception.Message}", ErrorType.Validation),
+                [new ConfigValidationError(null, (int)exception.Start.Line, (int)exception.Start.Column, exception.Message)]);
+        }
+
+        value ??= new T();
+        Result valid = validate(value);
+        if (valid.IsSuccess)
+            return ConfigTextValidation.Valid(value);
+
+        return ConfigTextValidation.Invalid<T>(valid.Error with { Message = $"{fileName}: {valid.Error.Message}" }, [ConfigErrors.FromMessage(valid.Error.Message, yaml)]);
+    }
+
     /// <summary>Loads the file (missing = defaults) and starts watching it. Throws when the first load fails.</summary>
     public static YamlConfigFile<T> Load<T>(string path, IConfigSecretScanner scanner, Func<T, Result> validate, ILogger logger, bool watch = true)
         where T : class, new()

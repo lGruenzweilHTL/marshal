@@ -3,6 +3,7 @@ using Marshal.Abstractions;
 using Marshal.Abstractions.Configuration;
 using Marshal.Abstractions.Skills;
 using Marshal.Core.Configuration;
+using Marshal.Core.Configuration.Editing;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Primitives;
 using YamlDotNet.Core;
@@ -22,7 +23,8 @@ public sealed partial class FileSkillCatalog : ISkillCatalog, IDisposable
     private const int MaxNameLength = 64;
     private const int MaxDescriptionLength = 1024;
     private const int MaxCompatibilityLength = 500;
-    private const int MaxFileBytes = 256 * 1024;
+    /// <summary>Largest text file of a skill that is loaded; larger files are skipped.</summary>
+    public const int MaxFileBytes = 256 * 1024;
 
     private static readonly IDeserializer _deserializer = new DeserializerBuilder().Build();
 
@@ -51,6 +53,9 @@ public sealed partial class FileSkillCatalog : ISkillCatalog, IDisposable
     public IReadOnlyList<Skill> Skills => _state.Skills;
 
     public IReadOnlyList<ConfigFileError> Errors => _state.Errors;
+
+    /// <summary>True when <paramref name="name"/> is a valid skill name (and directory name).</summary>
+    public static bool IsValidName(string name) => name.Length <= MaxNameLength && NamePattern().IsMatch(name);
 
     public Skill? Find(string name) => _state.Skills.FirstOrDefault(skill => skill.Name == name);
 
@@ -120,20 +125,56 @@ public sealed partial class FileSkillCatalog : ISkillCatalog, IDisposable
             return Invalid(file, $"cannot be read: {exception.Message}");
         }
 
-        if (MarkdownFrontmatter.Split(text) is not { } split)
-            return Invalid(file, "has no YAML frontmatter (--- name / description ---).");
-
-        (string yaml, string body) = split;
-        Result<IReadOnlyList<ConfigSecretFinding>> scan = _scanner.Scan(file, yaml);
-        if (scan.IsFailure)
-            return scan.Error;
-
-        List<ConfigSecretFinding> findings = [.. scan.Value, .. _scanner.ScanText(file, body)];
+        var findings = new List<ConfigSecretFinding>();
         Result<Dictionary<string, string>> files = ReadFiles(directoryName, directory, findings);
         if (files.IsFailure)
             return files.Error;
+
+        ConfigTextValidation<Skill> validation = ValidateText(directoryName, text, _scanner, files.Value, findings);
+        return validation.IsValid ? validation.Value! : validation.Failure!;
+    }
+
+    /// <summary>
+    /// Checks the text of <c>SKILL.md</c> the way loading does (frontmatter, secret scan of frontmatter and body, validation)
+    /// and returns every error with its key path and line in the file.
+    /// </summary>
+    /// <param name="directoryName">Name of the skill directory; the skill name must equal it.</param>
+    /// <param name="text">The text of <c>SKILL.md</c>.</param>
+    /// <param name="scanner">The literal secret scanner.</param>
+    /// <param name="files">The other text files of the skill, for the resulting <see cref="Skill"/>.</param>
+    /// <param name="otherFindings">Literal secrets already found in the other files of the skill.</param>
+    public static ConfigTextValidation<Skill> ValidateText(
+        string directoryName,
+        string text,
+        IConfigSecretScanner scanner,
+        IReadOnlyDictionary<string, string>? files = null,
+        IReadOnlyList<ConfigSecretFinding>? otherFindings = null)
+    {
+        string file = $"{directoryName}/{SkillFile}";
+        if (MarkdownFrontmatter.Split(text) is not { } split)
+            return Fail("has no YAML frontmatter (--- name / description ---).", new ConfigValidationError(null, 1, 1, "has no YAML frontmatter (--- name / description ---)."));
+
+        (string yaml, string body) = split;
+        Result<IReadOnlyList<ConfigSecretFinding>> scan = scanner.Scan(file, yaml);
+        if (scan.IsFailure)
+        {
+            ConfigValidationError syntax = YamlKeyLocator.SyntaxError(yaml, MarkdownFrontmatter.YamlLineOffset) ?? new ConfigValidationError(null, null, null, "is not valid YAML.");
+            return ConfigTextValidation.Invalid<Skill>(scan.Error, [syntax]);
+        }
+
+        int bodyOffset = MarkdownFrontmatter.BodyLineOffset(text, body);
+        List<ConfigSecretFinding> bodyFindings = [.. scanner.ScanText(file, body)];
+        List<ConfigSecretFinding> findings = [.. scan.Value, .. bodyFindings, .. otherFindings ?? []];
         if (findings.Count > 0)
-            return new Error(LiteralSecretCode, string.Join(" ", findings), ErrorType.Validation);
+        {
+            List<ConfigValidationError> errors =
+            [
+                .. scan.Value.Select(finding => ConfigErrors.FromFinding(finding, yaml, MarkdownFrontmatter.YamlLineOffset)),
+                .. bodyFindings.Select(finding => ConfigErrors.FromTextFinding(finding, bodyOffset)),
+                .. (otherFindings ?? []).Select(finding => new ConfigValidationError(null, null, null, finding.ToString())),
+            ];
+            return ConfigTextValidation.Invalid<Skill>(new Error(LiteralSecretCode, string.Join(" ", findings), ErrorType.Validation), errors);
+        }
 
         SkillFrontmatter? frontmatter;
         try
@@ -142,12 +183,20 @@ public sealed partial class FileSkillCatalog : ISkillCatalog, IDisposable
         }
         catch (YamlException exception)
         {
-            return Invalid(file, $"invalid frontmatter at line {exception.Start.Line}: {exception.Message}");
+            int line = (int)exception.Start.Line + MarkdownFrontmatter.YamlLineOffset;
+            return Fail($"invalid frontmatter at line {line}: {exception.Message}", new ConfigValidationError(null, line, (int)exception.Start.Column, exception.Message));
         }
 
-        return Validate(directoryName, frontmatter ?? new SkillFrontmatter()) is { } problem
-            ? Invalid(file, problem)
-            : new Skill(frontmatter!.Name!, frontmatter.Description!.Trim(), body, files.Value);
+        if (Validate(directoryName, frontmatter ?? new SkillFrontmatter()) is { } problem)
+        {
+            ConfigValidationError located = ConfigErrors.At(problem.Path, problem.Message, yaml, MarkdownFrontmatter.YamlLineOffset);
+            return Fail(problem.Message, located);
+        }
+
+        return ConfigTextValidation.Valid(new Skill(frontmatter!.Name!, frontmatter.Description!.Trim(), body, files ?? new Dictionary<string, string>()));
+
+        ConfigTextValidation<Skill> Fail(string message, ConfigValidationError error) =>
+            ConfigTextValidation.Invalid<Skill>(new Error("skill.invalid", $"{file}: {message}", ErrorType.Validation), [error]);
     }
 
     private Result<Dictionary<string, string>> ReadFiles(string directoryName, string directory, List<ConfigSecretFinding> findings)
@@ -187,20 +236,20 @@ public sealed partial class FileSkillCatalog : ISkillCatalog, IDisposable
         return files;
     }
 
-    private static string? Validate(string directoryName, SkillFrontmatter frontmatter)
+    private static (string Path, string Message)? Validate(string directoryName, SkillFrontmatter frontmatter)
     {
         if (string.IsNullOrWhiteSpace(frontmatter.Name))
-            return "name is required.";
+            return ("name", "name is required.");
         if (frontmatter.Name.Length > MaxNameLength || !NamePattern().IsMatch(frontmatter.Name))
-            return $"name '{frontmatter.Name}' must be 1-{MaxNameLength} lowercase letters, digits and single hyphens, not starting or ending with a hyphen.";
+            return ("name", $"name '{frontmatter.Name}' must be 1-{MaxNameLength} lowercase letters, digits and single hyphens, not starting or ending with a hyphen.");
         if (frontmatter.Name != directoryName)
-            return $"name '{frontmatter.Name}' must match its directory '{directoryName}'.";
+            return ("name", $"name '{frontmatter.Name}' must match its directory '{directoryName}'.");
         if (string.IsNullOrWhiteSpace(frontmatter.Description))
-            return "description is required.";
+            return ("description", "description is required.");
         if (frontmatter.Description.Length > MaxDescriptionLength)
-            return $"description must be at most {MaxDescriptionLength} characters.";
+            return ("description", $"description must be at most {MaxDescriptionLength} characters.");
         if (frontmatter.Compatibility is { Length: > MaxCompatibilityLength })
-            return $"compatibility must be at most {MaxCompatibilityLength} characters.";
+            return ("compatibility", $"compatibility must be at most {MaxCompatibilityLength} characters.");
 
         return null;
     }

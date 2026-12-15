@@ -26,6 +26,7 @@ using Marshal.Core.AiTasks;
 using Marshal.Core.McpServer;
 using Marshal.Core.Calendar;
 using Marshal.Core.Configuration;
+using Marshal.Core.Configuration.Editing;
 using Marshal.Core.Evals;
 using Marshal.Core.Extraction;
 using Marshal.Core.Context;
@@ -95,6 +96,19 @@ public static class CoreServiceCollectionExtensions
             file,
             [.. configuration.GetSection("displays:surfaces").GetChildren().Select(display => display.Key)],
             [.. configuration.GetSection("music:speakers").GetChildren().Select(speaker => speaker.Key)]));
+        services.AddSingleton<IConfigFileKind>(provider => new RiskFileKind(provider.GetRequiredService<YamlConfigFile<RiskRulesFile>>()));
+        services.AddSingleton<IConfigFileKind>(provider => new SatellitesFileKind(provider.GetRequiredService<YamlConfigFile<SatellitesFile>>()));
+        services.AddOptions<ConfigEditingOptions>().Bind(configuration.GetSection("configEditing")).ValidateAttributes().ValidateOnStart();
+        services.AddSingleton<IConfigFileStore>(provider => new FileConfigFileStore(
+            provider.GetRequiredService<IOptions<PathsOptions>>().Value.Config,
+            provider.GetServices<IConfigFileKind>()));
+        services.AddSingleton<IYamlPatcher, YamlTextPatcher>();
+        services.AddSingleton<ConfigFormReader>();
+        services.AddSingleton<IConfigHistory>(provider => new FileConfigHistory(
+            provider.GetRequiredService<IConfigFileStore>(),
+            Path.Combine(provider.GetRequiredService<IOptions<PathsOptions>>().Value.Data, "config-history"),
+            provider.GetRequiredService<IOptions<ConfigEditingOptions>>(),
+            provider.GetRequiredService<TimeProvider>()));
 
         services.AddSingleton<IModelRouter, ConfiguredModelRouter>();
         services.AddSingleton<ICostCalculator, PriceTableCostCalculator>();
@@ -130,6 +144,7 @@ public static class CoreServiceCollectionExtensions
             provider.GetRequiredService<ISecretStore>(),
             provider.GetRequiredService<ILogger<YamlMcpServerCatalog>>()));
         services.AddSingleton<IMcpServerCatalog>(provider => provider.GetRequiredService<YamlMcpServerCatalog>());
+        services.AddSingleton<IConfigFileKind>(provider => new McpServerFileKind(provider.GetRequiredService<YamlMcpServerCatalog>(), provider.GetRequiredService<IConfigSecretScanner>()));
         services.AddSingleton<IMcpTransportFactory, McpTransportFactory>();
         services.AddSingleton(McpReconnectPolicy.Default);
         services.AddSingleton(provider => new McpToolPinner(
@@ -162,6 +177,7 @@ public static class CoreServiceCollectionExtensions
             provider.GetRequiredService<IConfigSecretScanner>(),
             provider.GetRequiredService<ILogger<FileSkillCatalog>>()));
         services.AddSingleton<ISkillCatalog>(provider => provider.GetRequiredService<FileSkillCatalog>());
+        services.AddSingleton<IConfigFileKind>(provider => new SkillFileKind(provider.GetRequiredService<FileSkillCatalog>(), provider.GetRequiredService<IConfigSecretScanner>()));
         services.AddSingleton<IContextContributor, SkillIndexContributor>();
         services.AddSingleton<ITool, LoadSkillTool>();
 
@@ -172,6 +188,7 @@ public static class CoreServiceCollectionExtensions
             provider.GetRequiredService<IConfigSecretScanner>(),
             provider.GetRequiredService<ILogger<FileTemplateCatalog>>()));
         services.AddSingleton<ITemplateCatalog>(provider => provider.GetRequiredService<FileTemplateCatalog>());
+        services.AddSingleton<IConfigFileKind>(provider => new TemplateFileKind(provider.GetRequiredService<FileTemplateCatalog>(), provider.GetRequiredService<IConfigSecretScanner>()));
         services.AddSingleton<IContextContributor, TemplatePromptContributor>();
         services.AddSingleton<IContextContributor, DelegationIndexContributor>();
         services.AddSingleton<ITool>(provider => new DelegateTool(

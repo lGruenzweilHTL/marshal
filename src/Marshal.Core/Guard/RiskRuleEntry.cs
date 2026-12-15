@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace Marshal.Core.Guard;
 
 /// <summary>
@@ -8,5 +10,6 @@ public sealed class RiskRuleEntry
 {
     public Dictionary<string, object?> Match { get; set; } = [];
 
+    [AllowedValues("safe", "confirm", "forbidden")]
     public string Tier { get; set; } = "";
 }

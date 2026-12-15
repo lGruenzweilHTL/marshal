@@ -5,6 +5,7 @@ using Marshal.Abstractions.Mcp;
 using Marshal.Abstractions.Secrets;
 using Marshal.Abstractions.Tools;
 using Marshal.Core.Configuration;
+using Marshal.Core.Configuration.Editing;
 using Marshal.Core.Tools;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Primitives;
@@ -192,11 +193,27 @@ public sealed partial class YamlMcpServerCatalog : IMcpServerCatalog, IDisposabl
             return Invalid($"cannot be read: {exception.Message}");
         }
 
-        Result<IReadOnlyList<ConfigSecretFinding>> scan = _scanner.Scan(file, yaml);
+        ConfigTextValidation<McpServerDefinition> validation = ValidateText(file, yaml, _scanner);
+        return validation.IsValid ? validation.Value! : validation.Failure!;
+    }
+
+    /// <summary>
+    /// Checks the text of one server file the way loading does (secret scan, deserialize, validate) and returns every error
+    /// with its key path and line. Duplicate ids and namespaces across files are not checked here.
+    /// </summary>
+    /// <param name="file">File name relative to the <c>mcp</c> directory (<c>search.yaml</c>).</param>
+    /// <param name="yaml">The file text.</param>
+    /// <param name="scanner">The literal secret scanner.</param>
+    public static ConfigTextValidation<McpServerDefinition> ValidateText(string file, string yaml, IConfigSecretScanner scanner)
+    {
+        Result<IReadOnlyList<ConfigSecretFinding>> scan = scanner.Scan(file, yaml);
         if (scan.IsFailure)
-            return scan.Error;
+            return ConfigTextValidation.Invalid<McpServerDefinition>(scan.Error, [YamlKeyLocator.SyntaxError(yaml) ?? new ConfigValidationError(null, null, null, "is not valid YAML.")]);
         if (scan.Value.Count > 0)
-            return new Error(LiteralSecretCode, string.Join(" ", scan.Value), ErrorType.Validation);
+        {
+            var error = new Error(LiteralSecretCode, string.Join(" ", scan.Value), ErrorType.Validation);
+            return ConfigTextValidation.Invalid<McpServerDefinition>(error, [.. scan.Value.Select(finding => ConfigErrors.FromFinding(finding, yaml))]);
+        }
 
         McpServerFile? raw;
         try
@@ -205,35 +222,35 @@ public sealed partial class YamlMcpServerCatalog : IMcpServerCatalog, IDisposabl
         }
         catch (YamlException exception)
         {
-            return Invalid($"invalid value at line {exception.Start.Line}: {exception.Message}");
+            return InvalidAt(file, null, $"invalid value at line {exception.Start.Line}: {exception.Message}", yaml, (int)exception.Start.Line, (int)exception.Start.Column);
         }
 
-        return raw is null ? Invalid("is empty.") : Validate(file, raw);
+        return raw is null ? InvalidAt(file, null, "is empty.", yaml) : Validate(file, raw, yaml);
     }
 
-    private static Result<McpServerDefinition> Validate(string file, McpServerFile raw)
+    private static ConfigTextValidation<McpServerDefinition> Validate(string file, McpServerFile raw, string yaml)
     {
         if (string.IsNullOrEmpty(raw.Id) || !IdPattern().IsMatch(raw.Id))
-            return Invalid($"id '{raw.Id}' must match [a-z][a-z0-9]*.");
+            return Invalid("id", $"id '{raw.Id}' must match [a-z][a-z0-9]*.");
         if (raw.ToolPrefix is not null && !IdPattern().IsMatch(raw.ToolPrefix))
-            return Invalid($"toolPrefix '{raw.ToolPrefix}' must match [a-z][a-z0-9]*.");
+            return Invalid("toolPrefix", $"toolPrefix '{raw.ToolPrefix}' must match [a-z][a-z0-9]*.");
 
         string ns = raw.ToolPrefix ?? raw.Id;
         if (ReservedNamespaces.All.Contains(ns) || !ToolId.IsValidNamespace(ns))
-            return Invalid($"namespace '{ns}' is reserved for built-in tools; set another id or toolPrefix.");
+            return Invalid(raw.ToolPrefix is null ? "id" : "toolPrefix", $"namespace '{ns}' is reserved for built-in tools; set another id or toolPrefix.");
 
         if (raw.Untrusted && raw.UntrustedTools.Count > 0)
-            return Invalid("untrusted: true already marks every tool; remove untrustedTools or set untrusted: false.");
+            return Invalid("untrustedTools", "untrusted: true already marks every tool; remove untrustedTools or set untrusted: false.");
         if (raw.Untrusted && raw.Apps)
-            return Invalid("untrusted: true and apps: true cannot be combined; an untrusted server's UI is not rendered.");
+            return Invalid("apps", "untrusted: true and apps: true cannot be combined; an untrusted server's UI is not rendered.");
         if (raw.UntrustedTools.Any(string.IsNullOrWhiteSpace))
-            return Invalid("untrustedTools entries must not be empty.");
+            return Invalid("untrustedTools", "untrustedTools entries must not be empty.");
 
         SecretName? authToken = null;
         if (raw.AuthTokenSecret is not null)
         {
             if (!SecretName.IsValid(raw.AuthTokenSecret))
-                return Invalid("authTokenSecret must be a secret name (^[a-z][a-z0-9_]{0,63}$).");
+                return Invalid("authTokenSecret", "authTokenSecret must be a secret name (^[a-z][a-z0-9_]{0,63}$).");
             authToken = SecretName.Create(raw.AuthTokenSecret).Value;
         }
 
@@ -241,7 +258,7 @@ public sealed partial class YamlMcpServerCatalog : IMcpServerCatalog, IDisposabl
         foreach (McpServerFile.EnvironmentSecret entry in raw.EnvSecrets)
         {
             if (string.IsNullOrEmpty(entry.Variable) || !SecretName.IsValid(entry.Secret))
-                return Invalid("every envSecrets entry needs a variable and a secret name.");
+                return Invalid("envSecrets", "every envSecrets entry needs a variable and a secret name.");
             environment[entry.Variable] = SecretName.Create(entry.Secret).Value;
         }
 
@@ -264,19 +281,26 @@ public sealed partial class YamlMcpServerCatalog : IMcpServerCatalog, IDisposabl
         {
             case "http":
                 return Uri.TryCreate(raw.Url, UriKind.Absolute, out Uri? url) && url.Scheme is "http" or "https"
-                    ? server with { Url = url }
-                    : Invalid("url must be an absolute http(s) URL for transport http.");
+                    ? ConfigTextValidation.Valid(server with { Url = url })
+                    : Invalid("url", "url must be an absolute http(s) URL for transport http.");
 
             case "stdio":
                 return string.IsNullOrWhiteSpace(raw.Command)
-                    ? Invalid("command is required for transport stdio.")
-                    : server with { Transport = McpTransportKind.Stdio, Command = raw.Command, Arguments = [.. raw.Args] };
+                    ? Invalid("command", "command is required for transport stdio.")
+                    : ConfigTextValidation.Valid(server with { Transport = McpTransportKind.Stdio, Command = raw.Command, Arguments = [.. raw.Args] });
 
             default:
-                return Invalid($"transport '{raw.Transport}' must be 'stdio' or 'http'.");
+                return Invalid("transport", $"transport '{raw.Transport}' must be 'stdio' or 'http'.");
         }
 
-        Error Invalid(string message) => YamlMcpServerCatalog.Invalid($"{file}: {message}");
+        ConfigTextValidation<McpServerDefinition> Invalid(string path, string message) => InvalidAt(file, path, message, yaml);
+    }
+
+    private static ConfigTextValidation<McpServerDefinition> InvalidAt(string file, string? path, string message, string yaml, int? line = null, int? column = null)
+    {
+        ConfigValidationError located = ConfigErrors.At(path, message, yaml);
+        var error = new ConfigValidationError(path, line ?? located.Line, column ?? located.Column, message);
+        return ConfigTextValidation.Invalid<McpServerDefinition>("mcp.invalid_server", file, error);
     }
 
     private const string LiteralSecretCode = "mcp.literal_secret";

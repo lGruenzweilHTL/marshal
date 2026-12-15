@@ -1,10 +1,8 @@
 using Marshal.Abstractions;
+using Marshal.Core.Configuration.Editing;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
-using YamlDotNet.Core;
-using YamlDotNet.Serialization;
-using YamlDotNet.Serialization.NamingConventions;
 
 namespace Marshal.Core.Configuration;
 
@@ -16,10 +14,6 @@ namespace Marshal.Core.Configuration;
 public sealed partial class YamlConfigFile<T> : IOptionsMonitor<T>, IDisposable
     where T : class, new()
 {
-    private static readonly IDeserializer _deserializer = new DeserializerBuilder()
-        .WithNamingConvention(CamelCaseNamingConvention.Instance)
-        .Build();
-
     private readonly string _path;
     private readonly IConfigSecretScanner _scanner;
     private readonly Func<T, Result> _validate;
@@ -140,26 +134,12 @@ public sealed partial class YamlConfigFile<T> : IOptionsMonitor<T>, IDisposable
             return new Error("config.unreadable", $"{FileName}: {exception.Message}", ErrorType.Failure);
         }
 
-        Result<IReadOnlyList<ConfigSecretFinding>> scan = _scanner.Scan(FileName, yaml);
-        if (scan.IsFailure)
-            return scan.Error;
-        if (scan.Value.Count > 0)
-            return new Error("config.literal_secret", string.Join(" ", scan.Value), ErrorType.Validation);
-
-        T? value;
-        try
-        {
-            value = _deserializer.Deserialize<T?>(yaml);
-        }
-        catch (YamlException exception)
-        {
-            return new Error("config.invalid_yaml", $"{FileName}: invalid value at line {exception.Start.Line}: {exception.Message}", ErrorType.Validation);
-        }
-
-        value ??= new T();
-        Result valid = _validate(value);
-        return valid.IsSuccess ? value : valid.Error with { Message = $"{FileName}: {valid.Error.Message}" };
+        ConfigTextValidation<T> validation = YamlConfigFile.ValidateText(FileName, yaml, _scanner, _validate);
+        return validation.IsValid ? validation.Value! : validation.Failure!;
     }
+
+    /// <summary>Checks <paramref name="yaml"/> with this file's scanner and validation, as a reload of that text would.</summary>
+    public ConfigTextValidation<T> ValidateText(string yaml) => YamlConfigFile.ValidateText(FileName, yaml, _scanner, _validate);
 
     private void Watch()
     {

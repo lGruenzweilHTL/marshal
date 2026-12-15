@@ -28,10 +28,10 @@ public sealed partial class ConfigSecretScanner : IConfigSecretScanner
     /// <inheritdoc />
     public Result<IReadOnlyList<ConfigSecretFinding>> Scan(string file, string yaml)
     {
-        var stream = new YamlStream();
+        YamlStream stream;
         try
         {
-            stream.Load(new StringReader(yaml));
+            stream = YamlText.Load(yaml);
         }
         catch (YamlException exception)
         {

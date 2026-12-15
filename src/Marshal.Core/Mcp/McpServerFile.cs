@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace Marshal.Core.Mcp;
 
 /// <summary>
@@ -8,6 +10,7 @@ public sealed class McpServerFile
     public string? Id { get; set; }
 
     /// <summary><c>stdio</c> or <c>http</c> (streamable HTTP).</summary>
+    [AllowedValues("stdio", "http")]
     public string? Transport { get; set; }
 
     public string? Url { get; set; }

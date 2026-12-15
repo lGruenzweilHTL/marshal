@@ -4,6 +4,7 @@ using Marshal.Abstractions.Configuration;
 using Marshal.Abstractions.Models;
 using Marshal.Abstractions.Templates;
 using Marshal.Core.Configuration;
+using Marshal.Core.Configuration.Editing;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Primitives;
 using YamlDotNet.Core;
@@ -49,6 +50,9 @@ public sealed partial class FileTemplateCatalog : ITemplateCatalog, IDisposable
     public IReadOnlyList<AgentTemplate> Templates => _state.Templates;
 
     public IReadOnlyList<ConfigFileError> Errors => _state.Errors;
+
+    /// <summary>True when <paramref name="name"/> is a valid template name (and file name without extension).</summary>
+    public static bool IsValidName(string name) => NamePattern().IsMatch(name);
 
     public AgentTemplate? Find(string name) => _state.Templates.FirstOrDefault(template => template.Name == name);
 
@@ -98,17 +102,41 @@ public sealed partial class FileTemplateCatalog : ITemplateCatalog, IDisposable
             return Invalid(file, $"cannot be read: {exception.Message}");
         }
 
+        ConfigTextValidation<AgentTemplate> validation = ValidateText(file, text, _scanner);
+        return validation.IsValid ? validation.Value! : validation.Failure!;
+    }
+
+    /// <summary>
+    /// Checks the text of one template file the way loading does (frontmatter, secret scan of frontmatter and body, validation)
+    /// and returns every error with its key path and line in the file.
+    /// </summary>
+    /// <param name="file">File name relative to the templates directory (<c>garden.md</c>); the template name must equal it without extension.</param>
+    /// <param name="text">The file text.</param>
+    /// <param name="scanner">The literal secret scanner.</param>
+    public static ConfigTextValidation<AgentTemplate> ValidateText(string file, string text, IConfigSecretScanner scanner)
+    {
         if (MarkdownFrontmatter.Split(text) is not { } split)
-            return Invalid(file, "has no YAML frontmatter (--- name / description / tools ---).");
+            return Fail(file, "has no YAML frontmatter (--- name / description / tools ---).", new ConfigValidationError(null, 1, 1, "has no YAML frontmatter (--- name / description / tools ---)."));
 
         (string yaml, string body) = split;
-        Result<IReadOnlyList<ConfigSecretFinding>> scan = _scanner.Scan(file, yaml);
+        Result<IReadOnlyList<ConfigSecretFinding>> scan = scanner.Scan(file, yaml);
         if (scan.IsFailure)
-            return scan.Error;
+        {
+            ConfigValidationError syntax = YamlKeyLocator.SyntaxError(yaml, MarkdownFrontmatter.YamlLineOffset) ?? new ConfigValidationError(null, null, null, "is not valid YAML.");
+            return ConfigTextValidation.Invalid<AgentTemplate>(scan.Error, [syntax]);
+        }
 
-        List<ConfigSecretFinding> findings = [.. scan.Value, .. _scanner.ScanText(file, body)];
-        if (findings.Count > 0)
-            return new Error(LiteralSecretCode, string.Join(" ", findings), ErrorType.Validation);
+        int bodyOffset = MarkdownFrontmatter.BodyLineOffset(text, body);
+        List<ConfigSecretFinding> bodyFindings = [.. scanner.ScanText(file, body)];
+        if (scan.Value.Count + bodyFindings.Count > 0)
+        {
+            List<ConfigValidationError> errors =
+            [
+                .. scan.Value.Select(finding => ConfigErrors.FromFinding(finding, yaml, MarkdownFrontmatter.YamlLineOffset)),
+                .. bodyFindings.Select(finding => ConfigErrors.FromTextFinding(finding, bodyOffset)),
+            ];
+            return ConfigTextValidation.Invalid<AgentTemplate>(new Error(LiteralSecretCode, string.Join(" ", [.. scan.Value, .. bodyFindings]), ErrorType.Validation), errors);
+        }
 
         TemplateFrontmatter? frontmatter;
         try
@@ -117,32 +145,36 @@ public sealed partial class FileTemplateCatalog : ITemplateCatalog, IDisposable
         }
         catch (YamlException exception)
         {
-            return Invalid(file, $"invalid frontmatter at line {exception.Start.Line}: {exception.Message}");
+            int line = (int)exception.Start.Line + MarkdownFrontmatter.YamlLineOffset;
+            return Fail(file, $"invalid frontmatter at line {line}: {exception.Message}", new ConfigValidationError(null, line, (int)exception.Start.Column, exception.Message));
         }
 
-        return Build(file, frontmatter ?? new TemplateFrontmatter(), body);
+        return Build(file, frontmatter ?? new TemplateFrontmatter(), body, yaml);
     }
 
-    private static Result<AgentTemplate> Build(string file, TemplateFrontmatter frontmatter, string body)
+    private static ConfigTextValidation<AgentTemplate> Fail(string file, string message, ConfigValidationError error) =>
+        ConfigTextValidation.Invalid<AgentTemplate>(new Error("template.invalid", $"{file}: {message}", ErrorType.Validation), [error]);
+
+    private static ConfigTextValidation<AgentTemplate> Build(string file, TemplateFrontmatter frontmatter, string body, string yaml)
     {
         string expected = Path.GetFileNameWithoutExtension(file);
         if (string.IsNullOrWhiteSpace(frontmatter.Name) || !NamePattern().IsMatch(frontmatter.Name))
-            return Invalid(file, $"name '{frontmatter.Name}' must be lowercase letters, digits, hyphens and underscores.");
+            return Problem("name", $"name '{frontmatter.Name}' must be lowercase letters, digits, hyphens and underscores.");
         if (frontmatter.Name != expected)
-            return Invalid(file, $"name '{frontmatter.Name}' must match the file name '{expected}'.");
+            return Problem("name", $"name '{frontmatter.Name}' must match the file name '{expected}'.");
         if (string.IsNullOrWhiteSpace(frontmatter.Description))
-            return Invalid(file, "description is required.");
+            return Problem("description", "description is required.");
 
         if (frontmatter.ModelTier is not (null or "fast" or "standard"))
-            return Invalid(file, $"modelTier '{frontmatter.ModelTier}' must be 'fast' or 'standard'.");
+            return Problem("modelTier", $"modelTier '{frontmatter.ModelTier}' must be 'fast' or 'standard'.");
         if (frontmatter.MaxSteps is < 1 or > MaxSteps)
-            return Invalid(file, $"maxSteps must be between 1 and {MaxSteps}.");
+            return Problem("maxSteps", $"maxSteps must be between 1 and {MaxSteps}.");
         if (frontmatter.MaxAdvisorCalls is < 0 or > MaxAdvisorCalls)
-            return Invalid(file, $"maxAdvisorCalls must be between 0 and {MaxAdvisorCalls}.");
+            return Problem("maxAdvisorCalls", $"maxAdvisorCalls must be between 0 and {MaxAdvisorCalls}.");
         if (frontmatter.MinWakeupInterval < _minWakeupInterval)
-            return Invalid(file, $"minWakeupInterval must be at least {_minWakeupInterval}.");
+            return Problem("minWakeupInterval", $"minWakeupInterval must be at least {_minWakeupInterval}.");
 
-        return new AgentTemplate(
+        return ConfigTextValidation.Valid(new AgentTemplate(
             frontmatter.Name,
             frontmatter.Description.Trim(),
             frontmatter.ModelTier switch { "fast" => ModelTier.Fast, "standard" => ModelTier.Standard, _ => null },
@@ -153,7 +185,10 @@ public sealed partial class FileTemplateCatalog : ITemplateCatalog, IDisposable
             body.Trim())
         {
             MinWakeupInterval = frontmatter.MinWakeupInterval,
-        };
+        });
+
+        ConfigTextValidation<AgentTemplate> Problem(string path, string message) =>
+            Fail(file, message, ConfigErrors.At(path, message, yaml, MarkdownFrontmatter.YamlLineOffset));
     }
 
     private const string LiteralSecretCode = "template.literal_secret";
