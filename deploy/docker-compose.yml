@@ -10,6 +10,8 @@ services:
     ports:
       - "8080:8080"
     volumes:
+      # ro: the config editor in the web UI is read-only. rw enables it; mount the directory (not single files),
+      # because saves replace files atomically. Edit the files from outside the container with `ro` if you prefer.
       - ./config:/config:ro
       - marshal-data:/data
     # secrets:

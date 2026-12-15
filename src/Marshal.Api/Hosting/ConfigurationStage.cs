@@ -30,16 +30,37 @@ internal static class ConfigurationStage
 
     public static IReadOnlyList<StartupError> Check(IServiceProvider services, IDictionary environment)
     {
+        List<StartupError> errors = [.. CheckConfiguration(services, environment)];
+        errors.AddRange(MainFileSecrets(services));
+        errors.AddRange(ConfigFile<RiskRulesFile>(services));
+        errors.AddRange(ConfigFile<SatellitesFile>(services));
+        errors.AddRange(CatalogSecrets(services));
+        return errors;
+    }
+
+    /// <summary>
+    /// The checks over a configuration alone: options validation and secrets set directly in configuration. Builds a throwaway
+    /// container (never started) over <paramref name="configuration"/>, so it also checks a candidate configuration that is not
+    /// the running one (the editor's dry run of <c>marshal.yaml</c>).
+    /// </summary>
+    public static IReadOnlyList<StartupError> CheckConfiguration(IConfiguration configuration, IDictionary environment)
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        MarshalApp.AddMarshalServices(services, configuration, environment);
+        using ServiceProvider provider = services.BuildServiceProvider();
+        return CheckConfiguration(provider, environment);
+    }
+
+    /// <summary>The same checks over the services of a running host; used at startup.</summary>
+    public static IReadOnlyList<StartupError> CheckConfiguration(IServiceProvider services, IDictionary environment)
+    {
         List<StartupError> errors = [.. Options(services, environment)];
 
         // Reading an invalid options value throws, so secrets set in configuration are only checked on valid options.
         if (errors.Count == 0)
             errors.AddRange(ConfiguredSecrets(services, environment));
 
-        errors.AddRange(MainFileSecrets(services));
-        errors.AddRange(ConfigFile<RiskRulesFile>(services));
-        errors.AddRange(ConfigFile<SatellitesFile>(services));
-        errors.AddRange(CatalogSecrets(services));
         return errors;
     }
 

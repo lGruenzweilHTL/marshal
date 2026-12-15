@@ -747,6 +747,459 @@
         ]
       }
     },
+    "/api/v1/config/files": {
+      "get": {
+        "tags": [
+          "ConfigEditing"
+        ],
+        "summary": "/config/files",
+        "description": "Editable config files with kind, version and last reload error, and whether editing is available (writable mount, no demo mode).",
+        "operationId": "ListConfigFiles",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigFileList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/config/files/{path}": {
+      "get": {
+        "tags": [
+          "ConfigEditing"
+        ],
+        "summary": "/config/files/{path}",
+        "description": "A config file: text, version (also the ETag) and, for kinds with a form, the schema, parsed values and the paths only the raw editor can change.",
+        "operationId": "GetConfigFile",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "path",
+            "description": "",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigFileDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "ConfigEditing"
+        ],
+        "summary": "/config/files/{path}",
+        "description": "Saves the raw text of a file when If-Match names its current version; If-None-Match: * creates a file that does not exist. Nothing is written when the text is invalid (422).",
+        "operationId": "SaveConfigFile",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "path",
+            "description": "",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigTextRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigWriteResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "ConfigEditing"
+        ],
+        "summary": "/config/files/{path}",
+        "description": "Applies set, remove, append and add operations to the YAML of a file (the frontmatter of Markdown files) and keeps comments and layout. Needs If-Match.",
+        "operationId": "PatchConfigFile",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "path",
+            "description": "",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigPatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigWriteResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "ConfigEditing"
+        ],
+        "summary": "/config/files/{path}",
+        "description": "Deletes a file when If-Match names its current version; the SKILL.md of a skill deletes the whole skill folder. A history copy is kept.",
+        "operationId": "DeleteConfigFile",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "path",
+            "description": "",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigWriteResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/config/validate/{path}": {
+      "post": {
+        "tags": [
+          "ConfigEditing"
+        ],
+        "summary": "/config/validate/{path}",
+        "description": "Dry run of raw text or patch operations: reports every error a save would, writes nothing. Works in demo mode and on a read-only mount.",
+        "operationId": "ValidateConfigFile",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "path",
+            "description": "",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigValidateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigValidationResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/config/history/{path}": {
+      "get": {
+        "tags": [
+          "ConfigEditing"
+        ],
+        "summary": "/config/history/{path}",
+        "description": "History copies of a file, newest first. A skill file lists the copies of its folder.",
+        "operationId": "ListConfigFileHistory",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "path",
+            "description": "",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConfigHistoryEntry"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/config/history-entries/{id}/{path}": {
+      "get": {
+        "tags": [
+          "ConfigEditing"
+        ],
+        "summary": "/config/history-entries/{id}/{path}",
+        "description": "The files of one history copy, by path relative to the copied file or folder.",
+        "operationId": "GetConfigFileHistoryEntry",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "path",
+            "description": "",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigHistorySnapshot"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/config/restore/{id}/{path}": {
+      "post": {
+        "tags": [
+          "ConfigEditing"
+        ],
+        "summary": "/config/restore/{id}/{path}",
+        "description": "Saves a history copy over the file like a normal save (validated, audited as a restore). Needs If-Match with the current version, or the absent version for a deleted file.",
+        "operationId": "RestoreConfigFile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "path",
+            "description": "",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigWriteResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/config/sources": {
+      "get": {
+        "tags": [
+          "ConfigEditing"
+        ],
+        "summary": "/config/sources",
+        "description": "Where each marshal.yaml key gets its value (file, environment variable or default) and the keys changed since startup that need a restart.",
+        "operationId": "GetConfigSources",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigSources"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v1/conversation/turns": {
       "post": {
         "tags": [
@@ -5877,6 +6330,260 @@
         },
         "description": "A config file whose last load failed."
       },
+      "ConfigFileDetail": {
+        "required": [
+          "path",
+          "kind",
+          "version",
+          "requiresRestart",
+          "text",
+          "reloadError",
+          "schema",
+          "values",
+          "rawOnlyPaths"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Path relative to \u0060/config\u0060."
+          },
+          "kind": {
+            "type": "string",
+            "description": "The file\u0027s kind."
+          },
+          "version": {
+            "type": "string",
+            "description": "SHA-256 (hex) of the bytes; also the ETag header."
+          },
+          "requiresRestart": {
+            "type": "boolean",
+            "description": "True when a change applies only after a restart."
+          },
+          "text": {
+            "type": "string",
+            "description": "The file\u0027s text."
+          },
+          "reloadError": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Why the last load failed, or null."
+          },
+          "schema": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonNode"
+              }
+            ],
+            "description": "JSON Schema for the form (of the frontmatter for Markdown files); null when only the raw editor applies."
+          },
+          "values": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonNode"
+              }
+            ],
+            "description": "The parsed values for the form; null without a schema or when the YAML is invalid."
+          },
+          "rawOnlyPaths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Key paths the form cannot edit (anchors, aliases, tags, merge keys)."
+          }
+        },
+        "description": "A config file with its form data."
+      },
+      "ConfigFileList": {
+        "required": [
+          "editable",
+          "blockedReason",
+          "files"
+        ],
+        "type": "object",
+        "properties": {
+          "editable": {
+            "type": "boolean",
+            "description": "True when saving is possible: \u0060/config\u0060 accepts writes and demo mode is off."
+          },
+          "blockedReason": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "\u0060demo\u0060 or \u0060readOnly\u0060 when \u0060Editable\u0060 is false, else null."
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigFileSummary"
+            },
+            "description": "Files some kind accepts, sorted by path. Includes files whose last load failed."
+          }
+        },
+        "description": "The editable config files."
+      },
+      "ConfigFileSummary": {
+        "required": [
+          "path",
+          "kind",
+          "version",
+          "requiresRestart",
+          "reloadError"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Path relative to \u0060/config\u0060, with \u0060/\u0060 separators."
+          },
+          "kind": {
+            "type": "string",
+            "description": "\u0060marshal\u0060, \u0060risk\u0060, \u0060satellites\u0060, \u0060mcp\u0060, \u0060skill\u0060 or \u0060template\u0060."
+          },
+          "version": {
+            "type": "string",
+            "description": "SHA-256 (hex) of the file\u0027s bytes; also its ETag."
+          },
+          "requiresRestart": {
+            "type": "boolean",
+            "description": "True when a change applies only after a restart (\u0060marshal.yaml\u0060)."
+          },
+          "reloadError": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Why the last load of this file failed, or null."
+          }
+        },
+        "description": "One editable config file."
+      },
+      "ConfigHistoryEntry": {
+        "required": [
+          "id",
+          "createdAt",
+          "isFolder"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "isFolder": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ConfigHistorySnapshot": {
+        "required": [
+          "entry",
+          "files"
+        ],
+        "type": "object",
+        "properties": {
+          "entry": {
+            "$ref": "#/components/schemas/ConfigHistoryEntry"
+          },
+          "files": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ConfigPatchOperation": {
+        "required": [
+          "op",
+          "path",
+          "key",
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string",
+            "description": "\u0060set\u0060, \u0060remove\u0060, \u0060append\u0060 or \u0060add\u0060."
+          },
+          "path": {
+            "type": "string",
+            "description": "Key path (\u0060satellites.kitchen.verbosity\u0060, \u0060risk[2].tier\u0060; dots in keys as \u0060\\.\u0060); the mapping or sequence for \u0060add\u0060 and \u0060append\u0060 (empty = root)."
+          },
+          "key": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The new key for \u0060add\u0060."
+          },
+          "value": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ],
+            "description": "The value for \u0060set\u0060, \u0060append\u0060 and \u0060add\u0060 (any JSON)."
+          }
+        },
+        "description": "One patch operation."
+      },
+      "ConfigPatchRequest": {
+        "required": [
+          "operations"
+        ],
+        "type": "object",
+        "properties": {
+          "operations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigPatchOperation"
+            },
+            "description": "Applied in order."
+          }
+        },
+        "description": "Patch operations for a file."
+      },
+      "ConfigSources": {
+        "required": [
+          "sources",
+          "restartPending"
+        ],
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigValueSource"
+            },
+            "description": "Every key set by the file or an environment variable at startup."
+          },
+          "restartPending": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Keys whose value in the file differs from the one the process started with."
+          }
+        },
+        "description": "Where \u0060marshal.yaml\u0060 values come from."
+      },
       "ConfigSummary": {
         "required": [
           "errors",
@@ -5885,7 +6592,9 @@
           "mcpServers",
           "riskRules",
           "models",
-          "satellites"
+          "satellites",
+          "editable",
+          "editBlockedReason"
         ],
         "type": "object",
         "properties": {
@@ -5937,9 +6646,178 @@
               "$ref": "#/components/schemas/SatelliteSummary"
             },
             "description": "Satellite profiles."
+          },
+          "editable": {
+            "type": "boolean",
+            "description": "True when the config editor can save: \u0060/config\u0060 accepts writes and demo mode is off."
+          },
+          "editBlockedReason": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "\u0060demo\u0060 or \u0060readOnly\u0060 when \u0060Editable\u0060 is false, else null."
           }
         },
         "description": "Read-only summary of the loaded \u0060/config\u0060."
+      },
+      "ConfigTextRequest": {
+        "required": [
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "The new content."
+          }
+        },
+        "description": "Raw text of a file."
+      },
+      "ConfigValidateRequest": {
+        "required": [
+          "text",
+          "operations"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Raw text to check."
+          },
+          "operations": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ConfigPatchOperation"
+            },
+            "description": "Patch operations to check against the file as it is now."
+          }
+        },
+        "description": "A dry run: either raw text or patch operations."
+      },
+      "ConfigValidationError": {
+        "required": [
+          "path",
+          "line",
+          "column",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "line": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "column": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "ConfigValidationResult": {
+        "required": [
+          "valid",
+          "errors"
+        ],
+        "type": "object",
+        "properties": {
+          "valid": {
+            "type": "boolean",
+            "description": "True when the content has no errors."
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigValidationError"
+            },
+            "description": "Every problem, without values."
+          }
+        },
+        "description": "The result of a dry run."
+      },
+      "ConfigValueOrigin": {
+        "enum": [
+          "default",
+          "file",
+          "variable"
+        ]
+      },
+      "ConfigValueSource": {
+        "required": [
+          "key",
+          "origin",
+          "variable"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/ConfigValueOrigin"
+          },
+          "variable": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ConfigWriteResult": {
+        "required": [
+          "path",
+          "version",
+          "reloadError",
+          "restartRequired"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The file."
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The new version (also the ETag); null after a delete."
+          },
+          "reloadError": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The file was written but its reload failed with this message, or null."
+          },
+          "restartRequired": {
+            "type": "boolean",
+            "description": "True when the change applies only after a restart."
+          }
+        },
+        "description": "The result of a change."
       },
       "ConfirmationReason": {
         "required": [
@@ -7357,6 +8235,7 @@
         }
       },
       "JsonElement": {},
+      "JsonNode": {},
       "KillSwitchState": {
         "required": [
           "active"
@@ -11061,6 +11940,9 @@
     },
     {
       "name": "Config"
+    },
+    {
+      "name": "ConfigEditing"
     },
     {
       "name": "Marshal"

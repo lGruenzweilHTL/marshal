@@ -1,8 +1,8 @@
 using System.Collections;
 using Marshal.Abstractions.Configuration;
 using Marshal.Api.Hosting;
+using Marshal.Core.Configuration;
 using YamlDotNet.Core;
-using YamlDotNet.RepresentationModel;
 
 namespace Marshal.Api.Configuration;
 
@@ -36,6 +36,17 @@ public static class MarshalConfiguration
         return builder;
     }
 
+    /// <summary>
+    /// The configuration the same layers give for a candidate <c>marshal.yaml</c> text instead of the file on disk: defaults,
+    /// the text, then the environment variables. The text must be valid YAML (see <see cref="StartupFailedException"/> for the file).
+    /// </summary>
+    public static IConfiguration FromText(string yaml, IDictionary environment) =>
+        new ConfigurationBuilder()
+            .AddInMemoryCollection(_defaults)
+            .AddYamlStream(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(yaml)))
+            .AddInMemoryCollection(FromEnvironment(environment))
+            .Build();
+
     // Parsed here as well because the YAML provider loads lazily and wraps parse errors; the error names only the
     // position, since the parser message can quote the content.
     private static void CheckSyntax(string path, IDictionary environment)
@@ -45,7 +56,7 @@ public static class MarshalConfiguration
 
         try
         {
-            new YamlStream().Load(new StringReader(File.ReadAllText(path)));
+            YamlText.Load(File.ReadAllText(path));
         }
         catch (YamlException error)
         {

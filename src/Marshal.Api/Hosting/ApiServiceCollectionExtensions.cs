@@ -14,7 +14,9 @@ using Marshal.Api.Models;
 using Marshal.Api.Printers;
 using Marshal.Api.Problems;
 using Marshal.Api.Versioning;
+using Marshal.Api.Configuration;
 using Marshal.Core.Configuration;
+using Marshal.Core.Configuration.Editing;
 using Marshal.Core.Mcp;
 using Marshal.Core.Models;
 using Marshal.Core.Recording;
@@ -38,6 +40,19 @@ public static class ApiServiceCollectionExtensions
         services.AddOptions<HttpOptions>().Bind(configuration.GetSection("http"));
         services.AddHookRateLimiter();
         services.AddOptions<OwnerOptions>().Bind(configuration.GetSection("owner")).ValidateAttributes().ValidateOnStart();
+
+        // The main file's kind: candidate text is checked against the environment variables the host started with.
+        services.AddSingleton<IConfigFileKind>(provider => new MarshalYamlFileKind(provider.GetRequiredService<IConfigSecretScanner>(), provider.GetRequiredService<ProcessEnvironment>().Variables));
+
+        services.AddSingleton<IConfigDemoMode, DemoConfigMode>();
+        services.AddSingleton<IConfigEditor>(provider => new ConfigEditor(
+            provider.GetRequiredService<IConfigFileStore>(),
+            provider.GetRequiredService<IConfigHistory>(),
+            provider.GetServices<IConfigFileKind>(),
+            provider.GetRequiredService<IYamlPatcher>(),
+            provider.GetRequiredService<Abstractions.Audit.IAuditLog>(),
+            provider.GetRequiredService<IConfigDemoMode>(),
+            provider.GetRequiredService<IConfigSecretScanner>()));
 
         services.AddSingleton<ApiSnapshotLinks>();
         services.AddSingleton<ISnapshotLinks>(provider => provider.GetRequiredService<ApiSnapshotLinks>());

@@ -27,6 +27,7 @@ using Marshal.Api.Tasks;
 using Marshal.Api.Versioning;
 using Marshal.Artifacts;
 using Marshal.Core;
+using Marshal.Core.Configuration.Editing;
 using Marshal.Core.Configuration;
 using Marshal.Data;
 using Marshal.Demo;
@@ -62,26 +63,9 @@ public static class MarshalApp
         builder.Configuration.AddMarshalConfiguration(environment[ConfigDirectoryVariable] as string ?? "/config", environment);
         builder.WebHost.UseUrls(builder.Configuration["http:urls"] ?? new HttpOptions().Urls);
 
-        builder.Services.AddMarshalCore(builder.Configuration, environment);
-        builder.Services.AddMarshalHomeAssistant(builder.Configuration);
-        builder.Services.AddMarshalMemory(builder.Configuration);
-        builder.Services.AddMarshalPrinters(builder.Configuration, SnapshotDirectory);
-        builder.Services.AddMarshalMail(builder.Configuration);
-        builder.Services.AddMarshalCalDav(builder.Configuration);
-        builder.Services.AddMarshalFreshRss(builder.Configuration);
-        builder.Services.AddMarshalWeb(builder.Configuration);
-        builder.Services.AddMarshalGitHub(builder.Configuration);
-        builder.Services.AddMarshalProxmox(builder.Configuration);
-        builder.Services.AddMarshalMedia(builder.Configuration);
-        builder.Services.AddMarshalNotes(builder.Configuration, NotesDirectory);
-        builder.Services.AddMarshalArtifacts(builder.Configuration, ArtifactDirectory);
-        builder.Services.AddMarshalTasks(builder.Configuration);
-        builder.Services.AddMarshalData(builder.Configuration, ConnectionString);
-        builder.Services.AddMarshalApi(builder.Configuration);
-        // Last: demo mode replaces the registrations of unconfigured integrations.
-        builder.Services.AddMarshalDemo(builder.Configuration);
-        builder.Services.AddDemoMaintenanceItem();
-        builder.Services.AddSingleton(new ProcessEnvironment(environment));
+        AddMarshalServices(builder.Services, builder.Configuration, environment);
+        // The startup snapshot of marshal.yaml: taken now, before anything can edit the file.
+        builder.Services.AddSingleton<IConfigValueSources>(new ConfigurationRootValueSources(environment[ConfigDirectoryVariable] as string ?? "/config", environment));
 
         WebApplication app = builder.Build();
         HttpOptions http = app.Services.GetRequiredService<IOptions<HttpOptions>>().Value;
@@ -148,6 +132,34 @@ public static class MarshalApp
         app.MapMcpAppHtml();
         app.MapSpaFallback();
         return app;
+    }
+
+    /// <summary>
+    /// Every service registration of the host. Shared with the check of a candidate <c>marshal.yaml</c>, which builds a throwaway
+    /// container (never started) over a configuration made from the candidate text, so both see the same options validation.
+    /// </summary>
+    internal static void AddMarshalServices(IServiceCollection services, IConfiguration configuration, IDictionary environment)
+    {
+        services.AddMarshalCore(configuration, environment);
+        services.AddMarshalHomeAssistant(configuration);
+        services.AddMarshalMemory(configuration);
+        services.AddMarshalPrinters(configuration, SnapshotDirectory);
+        services.AddMarshalMail(configuration);
+        services.AddMarshalCalDav(configuration);
+        services.AddMarshalFreshRss(configuration);
+        services.AddMarshalWeb(configuration);
+        services.AddMarshalGitHub(configuration);
+        services.AddMarshalProxmox(configuration);
+        services.AddMarshalMedia(configuration);
+        services.AddMarshalNotes(configuration, NotesDirectory);
+        services.AddMarshalArtifacts(configuration, ArtifactDirectory);
+        services.AddMarshalTasks(configuration);
+        services.AddMarshalData(configuration, ConnectionString);
+        services.AddMarshalApi(configuration);
+        // Last: demo mode replaces the registrations of unconfigured integrations.
+        services.AddMarshalDemo(configuration);
+        services.AddDemoMaintenanceItem();
+        services.AddSingleton(new ProcessEnvironment(environment));
     }
 
     internal static string SnapshotDirectory(IServiceProvider services) =>

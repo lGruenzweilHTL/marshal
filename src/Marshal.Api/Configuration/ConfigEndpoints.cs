@@ -8,6 +8,7 @@ using Marshal.Abstractions.Tools;
 using Marshal.Api.Auth;
 using Marshal.Core;
 using Marshal.Core.Configuration;
+using Marshal.Core.Configuration.Editing;
 using Marshal.Core.Guard;
 using Marshal.Core.Mcp;
 using Marshal.Core.Models;
@@ -19,7 +20,7 @@ namespace Marshal.Api.Configuration;
 
 /// <summary>
 /// <c>/config</c>: read-only summary of the loaded configuration for admins. Secret names only, never values;
-/// nothing here edits files. The only write action is deciding MCP tool approvals (<see cref="McpToolApprovalEndpoints"/>).
+/// editing lives in <see cref="ConfigEditingEndpoints"/>. The only write action is deciding MCP tool approvals (<see cref="McpToolApprovalEndpoints"/>).
 /// </summary>
 internal static class ConfigEndpoints
 {
@@ -28,6 +29,7 @@ internal static class ConfigEndpoints
         group.MapGet("/config", GetSummary).RequireAuthorization(Policies.Admin).WithTags("Config").WithName("GetConfigSummary")
             .WithDescription("Loaded skills, templates, MCP servers, risk rules, models and satellites, plus the last load error per file.");
         group.MapMcpToolApprovalEndpoints();
+        group.MapConfigEditingEndpoints();
         return group;
     }
 
@@ -38,21 +40,16 @@ internal static class ConfigEndpoints
         ITemplateCatalog templates,
         IMcpServerCatalog servers,
         McpToolSources mcp,
-        IOptions<ModelRoutingOptions> models)
+        IOptions<ModelRoutingOptions> models,
+        IConfigDemoMode demo,
+        IConfigFileStore store)
     {
-        // Hot-reloaded single files keep their previous version on a failed reload; directory entries are skipped.
-        List<ConfigError> errors =
-        [
-            .. new[] { (risk.FileName, risk.LastError), (satellites.FileName, satellites.LastError) }.Where(file => file.LastError is not null)
-                .Select(file => new ConfigError(file.FileName, file.LastError!, PreviousVersionActive: true)),
-            .. Prefixed(CoreServiceCollectionExtensions.McpDirectory, servers.Errors),
-            .. Prefixed(CoreServiceCollectionExtensions.SkillsDirectory, skills.Errors),
-            .. Prefixed(CoreServiceCollectionExtensions.TemplatesDirectory, templates.Errors),
-        ];
+        List<ConfigError> errors = LoadErrors(risk, satellites, skills, templates, servers);
 
         var statuses = mcp.Statuses.ToDictionary(status => status.ServerId, StringComparer.Ordinal);
         Result<IReadOnlyList<RiskRule>> rules = RiskRulesFile.Compile(risk.CurrentValue);
 
+        string? blocked = ConfigEditingEndpoints.Blocked(demo, store);
         return TypedResults.Ok(new ConfigSummary(
             errors,
             [.. skills.Skills.Select(skill => new SkillSummary(skill.Name, skill.Description, [.. skill.Files.Keys.Order(StringComparer.Ordinal)]))],
@@ -65,8 +62,22 @@ internal static class ConfigEndpoints
                 model.Key, model.Value.Tier, model.Value.Provider, model.Value.Model, model.Value.Endpoint?.ToString(), model.Value.ApiKeySecret,
                 model.Value.Vision, model.Value.Tools, model.Value.ContextLength))],
             [.. satellites.CurrentValue.Satellites.OrderBy(satellite => satellite.Key, StringComparer.Ordinal).Select(satellite => new SatelliteSummary(
-                satellite.Key, satellite.Value.Verbosity, satellite.Value.Notes, satellite.Value.DenyTools, satellite.Value.DenyConfirm))]));
+                satellite.Key, satellite.Value.Verbosity, satellite.Value.Notes, satellite.Value.DenyTools, satellite.Value.DenyConfirm))],
+            blocked is null,
+            blocked));
     }
+
+    /// <summary>Files whose last load failed, as paths relative to <c>/config</c>.</summary>
+    internal static List<ConfigError> LoadErrors(
+        YamlConfigFile<RiskRulesFile> risk, YamlConfigFile<SatellitesFile> satellites, ISkillCatalog skills, ITemplateCatalog templates, IMcpServerCatalog servers) =>
+        // Hot-reloaded single files keep their previous version on a failed reload; directory entries are skipped.
+        [
+            .. new[] { (risk.FileName, risk.LastError), (satellites.FileName, satellites.LastError) }.Where(file => file.LastError is not null)
+                .Select(file => new ConfigError(file.FileName, file.LastError!, PreviousVersionActive: true)),
+            .. Prefixed(CoreServiceCollectionExtensions.McpDirectory, servers.Errors),
+            .. Prefixed(CoreServiceCollectionExtensions.SkillsDirectory, skills.Errors),
+            .. Prefixed(CoreServiceCollectionExtensions.TemplatesDirectory, templates.Errors),
+        ];
 
     private static IEnumerable<ConfigError> Prefixed(string directory, IReadOnlyList<ConfigFileError> errors) =>
         errors.Select(error => new ConfigError($"{directory}/{error.File}", error.Message, PreviousVersionActive: false));
@@ -95,6 +106,8 @@ internal static class ConfigEndpoints
 /// <param name="RiskRules">Active risk rules in evaluation order (first match wins).</param>
 /// <param name="Models">Configured models; API keys by secret name only.</param>
 /// <param name="Satellites">Satellite profiles.</param>
+/// <param name="Editable">True when the config editor can save: <c>/config</c> accepts writes and demo mode is off.</param>
+/// <param name="EditBlockedReason"><c>demo</c> or <c>readOnly</c> when <paramref name="Editable"/> is false, else null.</param>
 public sealed record ConfigSummary(
     IReadOnlyList<ConfigError> Errors,
     IReadOnlyList<SkillSummary> Skills,
@@ -102,7 +115,9 @@ public sealed record ConfigSummary(
     IReadOnlyList<McpServerSummary> McpServers,
     IReadOnlyList<RiskRuleSummary> RiskRules,
     IReadOnlyList<ModelSummary> Models,
-    IReadOnlyList<SatelliteSummary> Satellites);
+    IReadOnlyList<SatelliteSummary> Satellites,
+    bool Editable,
+    string? EditBlockedReason);
 
 /// <summary>A config file whose last load failed.</summary>
 /// <param name="File">Path relative to <c>/config</c>.</param>
