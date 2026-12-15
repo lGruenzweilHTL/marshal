@@ -15,6 +15,7 @@ Die Diagramme sind [Mermaid](https://mermaid.js.org)-Snippets in `docs/_diagrams
 | Sprach-Turn | `voice-turn-request`, `voice-turn-agent-loop` | Eine Datei pro Sprache | [Architektur](../concepts/architecture.md#wie-eine-anfrage-hindurchläuft) |
 | Aktion der Bestätigungsstufe | `confirm-tier-freeze`, `confirm-tier-confirm` | Eine Datei pro Sprache | [Risiko und Bestätigung](../concepts/risk-and-confirmation.md#eingefrorene-ausstehende-aktionen) |
 | Lebenszyklus einer Aufgabe | `task-lifecycle`, `task-run` | Eine Datei pro Sprache | [Aufgaben und Zeitplanung](../concepts/tasks-and-scheduling.md#der-lebenszyklus-eines-durchlaufs) |
+| Speichern im Konfigurationseditor | `config-save` | Eine Datei pro Sprache | [Konfigurationseditor](../configuration/config-editor.md#ablauf-des-speicherns) |
 | Datenmodell | `erd-<area>-<part>.md` | Eine Datei | [Datenmodell](erd.md) |
 
 Diagramme des Codes (Namen von Projekten, Entitäten und Spalten) werden nie übersetzt. Ablaufdiagramme haben eine deutsche Kopie (`<name>.de.md`) mit denselben Teilnehmern, Zuständen und Pfeilen in derselben Reihenfolge; ändere beide im selben Commit.

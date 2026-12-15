@@ -15,6 +15,7 @@ The diagrams are [Mermaid](https://mermaid.js.org) snippets in `docs/_diagrams/`
 | Voice turn | `voice-turn-request`, `voice-turn-agent-loop` | One file per language | [Architecture](../concepts/architecture.md#how-a-request-moves-through-it) |
 | Confirm-tier action | `confirm-tier-freeze`, `confirm-tier-confirm` | One file per language | [Risk and confirmation](../concepts/risk-and-confirmation.md#frozen-pending-actions) |
 | Task lifecycle | `task-lifecycle`, `task-run` | One file per language | [Tasks and scheduling](../concepts/tasks-and-scheduling.md#the-lifecycle-of-a-run) |
+| Config editor save | `config-save` | One file per language | [Config editor](../configuration/config-editor.md#save-flow) |
 | Data model | `erd-<area>-<part>.md` | One file | [Data model](erd.md) |
 
 Code diagrams (project, entity and column names) are never translated. Flow diagrams have a German copy (`<name>.de.md`) with the same participants, states and arrows in the same order; change both in the same commit.

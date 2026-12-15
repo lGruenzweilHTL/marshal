@@ -119,13 +119,15 @@ Nach der Migration der Datenbank löst Marshal jeden Secret-Verweis auf, der in 
 
 ## Konfigurationsansicht in der Weboberfläche
 
-Admins sehen **System > Konfiguration** (`/system/config`, API `GET /api/v1/config`, Scope `admin`). Sie ist schreibgeschützt und zeigt:
+Admins sehen **System > Konfiguration** (`/system/config`, API `GET /api/v1/config`, Scope `admin`). Sie zeigt:
 
 - geladene Skills, Templates, MCP-Server (mit Status und Anzahl der Werkzeuge), Risikoregeln, Modelle und Satellitenprofile;
 - nur Secret-Namen, nie Werte;
 - den letzten Ladefehler pro Datei und ob die vorherige Version aktiv bleibt (`risk.yaml`, `satellites.yaml`) oder der Eintrag übersprungen wurde.
 
 Benutzer ohne die Rolle `admin` bekommen 403 und sehen keinen Link. Die Ansicht zeigt die Abschnitte von `marshal.yaml` außer den Modellen nicht, nutze sie also zusammen mit den Seiten unten.
+
+Dieselbe Seite bearbeitet die Dateien in `/config`, wenn das Verzeichnis mit Schreibrechten eingebunden ist. Marshal ersetzt Dateien dann atomar, führt einen Verlauf und meldet für `marshal.yaml` einen ausstehenden Neustart. Siehe [Konfigurationseditor](config-editor.md).
 
 ## Abschnitte von marshal.yaml
 
@@ -156,6 +158,7 @@ Benutzer ohne die Rolle `admin` bekommen 403 und sehen keinen Link. Die Ansicht 
 ## Verwandte Seiten
 
 ::: cards
+- [Konfigurationseditor](config-editor.md)
 - [Umgebungsvariablen](environment-variables.md)
 - [Secrets-Referenz](secrets-reference.md)
 - [Volumes und Aufbau](../installation/volumes-and-layout.md)

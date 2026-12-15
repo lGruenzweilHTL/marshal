@@ -119,13 +119,15 @@ After the database is migrated, Marshal resolves every secret reference that fee
 
 ## Config view in the web UI
 
-Admins see **System > Configuration** (`/system/config`, API `GET /api/v1/config`, scope `admin`). It is read-only and shows:
+Admins see **System > Configuration** (`/system/config`, API `GET /api/v1/config`, scope `admin`). It shows:
 
 - loaded skills, templates, MCP servers (with status and tool count), risk rules, models and satellite profiles;
 - secret names only, never values;
 - the last load error per file, and whether the previous version stays active (`risk.yaml`, `satellites.yaml`) or the entry was skipped.
 
 Users without the `admin` role get 403 and see no link. The view does not show the `marshal.yaml` sections other than models, so use it together with the pages below.
+
+The same page edits the files in `/config` when the directory is mounted read-write. Marshal then replaces files atomically, keeps a history and reports a restart pending for `marshal.yaml`. See the [config editor](config-editor.md).
 
 ## marshal.yaml sections
 
@@ -156,6 +158,7 @@ Users without the `admin` role get 403 and see no link. The view does not show t
 ## Related
 
 ::: cards
+- [Config editor](config-editor.md)
 - [Environment variables](environment-variables.md)
 - [Secrets reference](secrets-reference.md)
 - [Volumes and layout](../installation/volumes-and-layout.md)

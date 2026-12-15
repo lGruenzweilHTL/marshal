@@ -45,7 +45,9 @@ src/                         .NET projects
   Marshal.Abstractions/      small shared interfaces (providers, channels, executors, ...)
   Marshal.Core/              agent harness: loop, tool registry, risk engine + guard,
                              context builder, model router, sessions, AI task runner + structured output shaper,
-                             calendar tools over the composite calendar provider (HA and CalDAV sources)
+                             calendar tools over the composite calendar provider (HA and CalDAV sources),
+                             config editing (comment-preserving YAML patcher, config file kinds, atomic file store,
+                             history, editor save pipeline, form schemas)
   Marshal.Memory/            memory chunks, versions and edges, hybrid retrieval, project activation,
                              consolidation (entities and migrations live in Marshal.Data)
   Marshal.Tasks/             durable tasks, scheduler + worker pool, event bus, trigger matcher, deliveries,
