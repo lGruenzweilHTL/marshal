@@ -30,31 +30,37 @@ A token is authorized by its own scopes only. A token with `tasks:read` that cal
 | `aitasks:write` | `POST /api/v1/ai-tasks` ([AI tasks](ai-tasks.md)) |
 | `mcp:read` | Marshal's MCP server at `/mcp`, read tools ([MCP clients](../guides/integrations/mcp-clients.md)) |
 | `mcp:write` | Marshal's MCP server, also `tasks_create` and `ask_marshal` |
-| `admin` | Administrative endpoints |
+| `stats:cost` | `GET /api/v1/stats`, section `cost` ([stats](stats.md)) |
+| `stats:attention` | `GET /api/v1/stats`, section `attention` |
+| `stats:tasks` | `GET /api/v1/stats`, section `tasks`; the `health` [live topic](live-events.md) |
+| `stats:schedule` | `GET /api/v1/stats/schedule` |
+| `admin` | Administrative endpoints and every [live topic](live-events.md) |
 | `hooks:uptime-kuma` | Posting Uptime Kuma [webhooks](webhooks.md) |
 | `hooks:proxmox` | Posting Proxmox VE webhooks |
 | `hooks:seerr` | Posting Seerr webhooks |
 
-Any valid token can call `GET /api/v1/me` and `GET /api/v1/events`. Most other endpoints are for the web interface and need a cookie session; a token never reaches them regardless of its scopes. See [API overview](index.md#spa-internal-endpoints). Every operation in the [API v1 reference](v1/index.md) lists the credentials it accepts.
+Any valid token can call `GET /api/v1/me`. `GET /api/v1/events` needs a scope per topic (see [live events](live-events.md#topic-scopes)). Most other endpoints are for the web interface and need a cookie session; a token never reaches them regardless of its scopes. See [API overview](index.md#spa-internal-endpoints). Every operation in the [API v1 reference](v1/index.md) lists the credentials it accepts.
 
-Grant a token only the scopes its client needs. The Home Assistant component needs `conversation:write` for Assist and `aitasks:write` for its AI Task entity, and nothing else.
+Scopes belong to groups (`stats`, `tasks`, `mcp`, `hooks`), and the preset `home-assistant` selects what the Home Assistant component uses. When you create a token, Marshal resolves a group or preset name to its individual scopes and stores only those, so a group that grows later never widens an existing token. See [machine tokens](../guides/authentication/machine-tokens.md#groups-and-presets).
+
+Grant a token only the scopes its client needs. The Home Assistant component needs `conversation:write` for Assist and `aitasks:write` for its AI Task entity. For the sensors and the calendar it also needs the `stats:` scopes.
 
 ### Create a token
 
 On the Marshal host, in the directory of your `docker-compose.yml`:
 
 ```sh
-docker compose exec marshal marshal tokens create --name home-assistant --scope conversation:write --scope aitasks:write
+docker compose exec marshal marshal tokens create --name home-assistant --scope home-assistant
 ```
 
-The command works without a web login, creates the token for the instance owner and prints the plaintext once. Repeat `--scope` for more scopes and add `--expires-in-days <days>` for an expiring token.
+The command works without a web login, creates the token for the instance owner and prints the plaintext once. Repeat `--scope` for more scopes or group names, and add `--expires-in-days <days>` for an expiring token.
 
 ```sh
 docker compose exec marshal marshal tokens list
 docker compose exec marshal marshal tokens revoke <token-id>
 ```
 
-In the web interface, open **Security** to list, create and revoke your own tokens. You can grant only scopes you hold yourself, so a user with the `user` role cannot create an `admin` token. Every create and revoke is recorded in the audit log with you as the actor.
+In the web interface, open **Security** to list, create and revoke your own tokens. You can grant only scopes you hold yourself, so a user with the `user` role cannot create an `admin` token or a `hooks` token. Every create and revoke is recorded in the audit log with you as the actor.
 
 Tokens of kind `executor_callback` belong to the coding executor. They show up read-only in the list and you cannot create or revoke them.
 

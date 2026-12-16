@@ -22,6 +22,8 @@ JSON ist camelCase. Zeitstempel sind ISO-8601-Zeichenketten.
 | `POST /api/v1/conversation/turns` | ja | Token oder Sitzung | [Ein Turn einer Unterhaltung, gestreamt](conversation.md) |
 | `POST /api/v1/ai-tasks` | ja | Token | [Ein AI-Task aus einer Automatisierung, als JSON beantwortet](ai-tasks.md) |
 | `GET /api/v1/events` | ja | Token oder Sitzung | [Strom der Live-Aktualisierungen](live-events.md) |
+| `GET /api/v1/stats` | ja | Token oder Sitzung mit einem `stats:`-Scope | [Zahlen und Zustände für Dashboards](stats.md) |
+| `GET /api/v1/stats/schedule` | ja | Token oder Sitzung mit `stats:schedule` | [Kommende Läufe geplanter Aufgaben](stats.md#zeitplan) |
 | `POST /api/v1/hooks/{source}` | ja | Token | [Eingehende Webhooks](webhooks.md) |
 | `GET /api/v1/me` | ja | Token oder Sitzung | Aktueller Principal: ID, Anzeigename, Rollen, Scopes, Demo-Modus |
 | `POST /mcp` | nein (das MCP-Protokoll versioniert sich selbst) | Token mit `mcp:read` oder `mcp:write` | [Marshals MCP-Server](../guides/integrations/mcp-clients.md), Streamable HTTP, zustandslos |
@@ -132,6 +134,7 @@ Die Weboberfläche nutzt die folgenden Gruppen. Sie brauchen eine angemeldete Pe
 - [Unterhaltungsendpunkt](conversation.md)
 - [AI-Tasks](ai-tasks.md)
 - [Live-Ereignisse](live-events.md)
+- [Stats](stats.md)
 - [Webhooks](webhooks.md)
 - [OpenAPI und Client-Generierung](openapi.md)
 - [Beispiele](examples.md)

@@ -34,13 +34,13 @@ Manages API tokens for machine clients. The commands read `/config/marshal.yaml`
 Creates a token and prints its plaintext once.
 
 ```sh
-marshal tokens create --name <name> --scope <scope> [--scope <scope>...] [--expires-in-days <days>]
+marshal tokens create --name <name> --scope <scope|group|preset> [--scope ...] [--expires-in-days <days>]
 ```
 
 | Flag | Required | Description |
 |---|---|---|
 | `--name <name>` | yes | A label for the token. |
-| `--scope <scope>` | yes, repeatable | A scope to grant. At least one is required. |
+| `--scope <name>` | yes, repeatable | A scope, a scope group or a preset to grant. At least one is required. |
 | `--expires-in-days <days>` | no | Days until the token expires. A positive whole number. Without it the token does not expire. |
 
 Known scopes:
@@ -50,12 +50,26 @@ Known scopes:
 | `conversation:write` | Send conversation requests (the Home Assistant component). |
 | `tasks:read` | Read tasks. |
 | `tasks:write` | Create and change tasks. |
+| `stats:cost` | Read the cost section of `GET /api/v1/stats`. |
+| `stats:attention` | Read the attention section of `GET /api/v1/stats`. |
+| `stats:tasks` | Read the tasks section of `GET /api/v1/stats` and the `health` live topic. |
+| `stats:schedule` | Read `GET /api/v1/stats/schedule`. |
 | `admin` | Administrative endpoints. |
 | `hooks:uptime-kuma` | Post Uptime Kuma webhooks. |
 | `hooks:proxmox` | Post Proxmox VE webhooks. |
 | `hooks:seerr` | Post Seerr webhooks. |
 
-An unknown scope fails with `token.invalid_scope` and the list of known scopes.
+Groups and presets expand to their individual scopes before the token is created:
+
+| Name | Kind | Scopes |
+|---|---|---|
+| `stats` | group | `stats:cost`, `stats:attention`, `stats:tasks`, `stats:schedule` |
+| `tasks` | group | `tasks:read`, `tasks:write` |
+| `mcp` | group | `mcp:read`, `mcp:write` |
+| `hooks` | group | `hooks:uptime-kuma`, `hooks:proxmox`, `hooks:seerr` |
+| `home-assistant` | preset | `conversation:write`, `aitasks:write` and the `stats` group |
+
+The token stores and prints the individual scopes. No group or preset contains `admin`. An unknown scope fails with `token.invalid_scope` and the list of known scopes.
 
 Output on success:
 

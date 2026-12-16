@@ -19,7 +19,7 @@ Accept: text/event-stream
 |---|---|
 | `topics` | Kommagetrennte Namen von Themen. Pflicht. |
 
-Jeder authentifizierte Principal (Cookie-Sitzung oder gültiges Token) darf abonnieren. Ein leeres `topics` gibt `400` `events.topics_required` zurück; ein unbekanntes Thema gibt `400` `events.unknown_topic` mit seinem Namen zurück.
+Eine Browser-Sitzung darf jedes Thema abonnieren. Ein Token braucht für jedes angefragte Thema einen Scope, der es erlaubt (siehe [Scopes der Themen](#scopes-der-themen)); eine Anfrage mit einem Thema, das das Token nicht lesen darf, bekommt `403` `events.topic_forbidden` mit dem Namen des Themas, und es wird kein Ereignis geliefert. Ein leeres `topics` gibt `400` `events.topics_required` zurück; ein unbekanntes Thema gibt `400` `events.unknown_topic` mit seinem Namen zurück.
 
 ## Format des Stroms
 
@@ -46,6 +46,20 @@ Marshal schickt alle 25 Sekunden ein Ereignis `ping` (`{"topic":"system","type":
 | `artifacts` | `artifact.deleted` | `id` |
 | `health` | `health.changed` | `warnings`: die aktuellen [Warnungen zum Zustand](../reference/health-endpoints.md#warnungen-zum-zustand), jeweils mit `component`, `code`, `severity`, `message` (`de`, `en`), `link`, `since` |
 | `conversations` | `conversation.result` | `sessionId`, `taskId`, `resultAt`, `body`: Eine Hintergrundaufgabe hat Arbeit beendet, die diese Sitzung abgegeben hat |
+
+### Scopes der Themen
+
+| Thema | Scope des Tokens |
+|---|---|
+| `runs` | `stats:cost` |
+| `tasks` | `tasks:read` |
+| `health` | `stats:tasks` |
+| `notifications`, `conversations`, `artifacts`, `printer` | `admin` |
+
+Ein Token mit `admin` darf jedes Thema abonnieren. Ein Thema ohne Scope steht nur `admin`-Tokens offen.
+
+> [!WARNING]
+> Frühere Versionen ließen jedes gültige Token jedes Thema lesen, auch Texte von Benachrichtigungen und Ergebnisse von Hintergrundunterhaltungen. Ein Token-Client braucht jetzt den oben genannten Scope oder `admin`. Browser-Sitzungen sind nicht betroffen.
 
 Feldnamen sind camelCase. Die genauen Typen der Enum-Werte stehen im [OpenAPI-Dokument](openapi.md); die OpenAPI-Beschreibung deckt nur die Hülle ab, und die Nutzdaten definiert `web/src/live/events.ts` der Weboberfläche.
 

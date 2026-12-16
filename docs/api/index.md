@@ -22,6 +22,8 @@ JSON is camelCase. Time stamps are ISO 8601 strings.
 | `POST /api/v1/conversation/turns` | yes | token or session | [One conversation turn, streamed](conversation.md) |
 | `POST /api/v1/ai-tasks` | yes | token | [One AI task from an automation, answered as JSON](ai-tasks.md) |
 | `GET /api/v1/events` | yes | token or session | [Live update stream](live-events.md) |
+| `GET /api/v1/stats` | yes | token or session with a `stats:` scope | [Counts and states for dashboards](stats.md) |
+| `GET /api/v1/stats/schedule` | yes | token or session with `stats:schedule` | [Upcoming runs of scheduled tasks](stats.md#schedule) |
 | `POST /api/v1/hooks/{source}` | yes | token | [Inbound webhooks](webhooks.md) |
 | `GET /api/v1/me` | yes | token or session | Current principal: id, display name, roles, scopes, demo mode |
 | `POST /mcp` | no (the MCP protocol versions itself) | token with `mcp:read` or `mcp:write` | [Marshal's MCP server](../guides/integrations/mcp-clients.md), streamable HTTP, stateless |
@@ -132,6 +134,7 @@ The web interface uses the following groups. They require a logged-in person (co
 - [Conversation endpoint](conversation.md)
 - [AI tasks](ai-tasks.md)
 - [Live events](live-events.md)
+- [Stats](stats.md)
 - [Webhooks](webhooks.md)
 - [OpenAPI and client generation](openapi.md)
 - [Examples](examples.md)

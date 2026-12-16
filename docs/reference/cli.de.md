@@ -34,13 +34,13 @@ Verwaltet API-Tokens für Maschinen-Clients. Die Befehle lesen `/config/marshal.
 Erstellt ein Token und gibt seinen Klartext einmal aus.
 
 ```sh
-marshal tokens create --name <name> --scope <scope> [--scope <scope>...] [--expires-in-days <days>]
+marshal tokens create --name <name> --scope <scope|group|preset> [--scope ...] [--expires-in-days <days>]
 ```
 
 | Flag | Pflicht | Beschreibung |
 |---|---|---|
 | `--name <name>` | ja | Eine Bezeichnung für das Token. |
-| `--scope <scope>` | ja, wiederholbar | Ein zu vergebender Scope. Mindestens einer ist Pflicht. |
+| `--scope <name>` | ja, wiederholbar | Ein zu vergebender Scope, eine Scope-Gruppe oder eine Voreinstellung. Mindestens einer ist Pflicht. |
 | `--expires-in-days <days>` | nein | Tage, bis das Token abläuft. Eine positive ganze Zahl. Ohne läuft das Token nicht ab. |
 
 Bekannte Scopes:
@@ -50,12 +50,26 @@ Bekannte Scopes:
 | `conversation:write` | Anfragen an die Unterhaltung schicken (die Home-Assistant-Komponente). |
 | `tasks:read` | Aufgaben lesen. |
 | `tasks:write` | Aufgaben anlegen und ändern. |
+| `stats:cost` | Den Abschnitt `cost` von `GET /api/v1/stats` lesen. |
+| `stats:attention` | Den Abschnitt `attention` von `GET /api/v1/stats` lesen. |
+| `stats:tasks` | Den Abschnitt `tasks` von `GET /api/v1/stats` und das Live-Thema `health` lesen. |
+| `stats:schedule` | `GET /api/v1/stats/schedule` lesen. |
 | `admin` | Administrative Endpunkte. |
 | `hooks:uptime-kuma` | Webhooks von Uptime Kuma posten. |
 | `hooks:proxmox` | Webhooks von Proxmox VE posten. |
 | `hooks:seerr` | Webhooks von Seerr posten. |
 
-Ein unbekannter Scope scheitert mit `token.invalid_scope` und der Liste der bekannten Scopes.
+Gruppen und Voreinstellungen werden vor dem Anlegen des Tokens in einzelne Scopes aufgelöst:
+
+| Name | Art | Scopes |
+|---|---|---|
+| `stats` | Gruppe | `stats:cost`, `stats:attention`, `stats:tasks`, `stats:schedule` |
+| `tasks` | Gruppe | `tasks:read`, `tasks:write` |
+| `mcp` | Gruppe | `mcp:read`, `mcp:write` |
+| `hooks` | Gruppe | `hooks:uptime-kuma`, `hooks:proxmox`, `hooks:seerr` |
+| `home-assistant` | Voreinstellung | `conversation:write`, `aitasks:write` und die Gruppe `stats` |
+
+Das Token speichert und gibt die einzelnen Scopes aus. Keine Gruppe und keine Voreinstellung enthält `admin`. Ein unbekannter Scope scheitert mit `token.invalid_scope` und der Liste der bekannten Scopes.
 
 Ausgabe bei Erfolg:
 

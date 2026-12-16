@@ -23,8 +23,18 @@ Lösungen für die häufigen Probleme beim Einrichten oder Nutzen der Marshal-In
 - **Marshal sieht den Satz nie.** Schalte im Sprachassistenten **Befehle bevorzugt lokal verarbeiten** aus. Sonst beantwortet Home Assistant erkannte Sätze selbst.
 - **Der Assistent nutzt einen anderen Agenten.** Prüfe, dass **Konversationsagent** auf **Marshal** steht.
 - **Gesprochener Fehler „Marshal ist gerade nicht erreichbar“.** Marshal ist ausgefallen, der Netzweg ist unterbrochen, oder der Turn hat 75 Sekunden überschritten. Prüfe `<url>/health`.
-- **Gesprochener Fehler „Marshal hat den Zugriff abgelehnt“.** Das Token wurde widerrufen oder hat kein `conversation:write`. Erstelle ein neues Token und füge die Integration neu hinzu.
+- **Gesprochener Fehler „Marshal hat den Zugriff abgelehnt“.** Das Token wurde widerrufen oder hat kein `conversation:write`. Home Assistant startet außerdem eine erneute Anmeldung unter **Einstellungen > Geräte & Dienste**; gib dort ein neues Token ein.
 - **Gesprochener Fehler „Marshal konnte das gerade nicht bearbeiten“.** Marshal hat einen Fehler geliefert. Prüfe das Log von Home Assistant auf die Warnung `Marshal turn failed` und das Log von Marshal oder den [Verlauf der Durchläufe](../guides/observability.md).
+
+## Statistiken
+
+| Symptom | Ursache und Lösung |
+|---|---|
+| Keine Sensoren oder kein Kalender | Das Token hat keinen `stats:`-Scope, oder Marshal ist älter und antwortet auf `/api/v1/stats` mit `404`. Erstelle ein Token mit `--scope home-assistant` und trage es mit **Neu konfigurieren** ein. Prüfe die Scopes in der Diagnose der Integration. |
+| Die Kostensensoren fehlen, die anderen funktionieren | Dem Token fehlt `stats:cost`. |
+| Sensoren sind nicht verfügbar | Marshal ist nicht erreichbar. Sie erholen sich von selbst, und der Konversationsagent antwortet weiter mit seinem gesprochenen Fehler. |
+| Sensoren erscheinen erst nach einem Neustart | Marshal war beim Start von Home Assistant nicht erreichbar. Sie erscheinen innerhalb einer Minute, sobald Marshal wieder da ist. |
+| Die Kostensensoren zeigen keine Währung | Lege unter **Konfigurieren** eine fest; siehe [Optionen](configuration.md#optionen). |
 
 ## Verhalten
 

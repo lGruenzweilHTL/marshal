@@ -30,31 +30,37 @@ Ein Token wird nur über seine eigenen Scopes autorisiert. Ein Token mit `tasks:
 | `aitasks:write` | `POST /api/v1/ai-tasks` ([AI-Tasks](ai-tasks.md)) |
 | `mcp:read` | Marshals MCP-Server unter `/mcp`, lesende Werkzeuge ([MCP-Clients](../guides/integrations/mcp-clients.md)) |
 | `mcp:write` | Marshals MCP-Server, zusätzlich `tasks_create` und `ask_marshal` |
-| `admin` | Administrative Endpunkte |
+| `stats:cost` | `GET /api/v1/stats`, Abschnitt `cost` ([Stats](stats.md)) |
+| `stats:attention` | `GET /api/v1/stats`, Abschnitt `attention` |
+| `stats:tasks` | `GET /api/v1/stats`, Abschnitt `tasks`; das [Live-Thema](live-events.md) `health` |
+| `stats:schedule` | `GET /api/v1/stats/schedule` |
+| `admin` | Administrative Endpunkte und jedes [Live-Thema](live-events.md) |
 | `hooks:uptime-kuma` | [Webhooks](webhooks.md) von Uptime Kuma senden |
 | `hooks:proxmox` | Webhooks von Proxmox VE senden |
 | `hooks:seerr` | Webhooks von Seerr senden |
 
-Jedes gültige Token kann `GET /api/v1/me` und `GET /api/v1/events` aufrufen. Die meisten anderen Endpunkte sind für die Weboberfläche da und brauchen eine Cookie-Sitzung; ein Token erreicht sie nie, egal welche Scopes es hat. Siehe [API-Überblick](index.md#interne-endpunkte-der-spa). Jede Operation in der [API-v1-Referenz](v1/index.md) nennt die Zugangsdaten, die sie annimmt.
+Jedes gültige Token kann `GET /api/v1/me` aufrufen. `GET /api/v1/events` braucht einen Scope pro Thema (siehe [Live-Ereignisse](live-events.md#scopes-der-themen)). Die meisten anderen Endpunkte sind für die Weboberfläche da und brauchen eine Cookie-Sitzung; ein Token erreicht sie nie, egal welche Scopes es hat. Siehe [API-Überblick](index.md#interne-endpunkte-der-spa). Jede Operation in der [API-v1-Referenz](v1/index.md) nennt die Zugangsdaten, die sie annimmt.
 
-Gib einem Token nur die Scopes, die sein Client braucht. Die Home-Assistant-Komponente braucht `conversation:write` für Assist und `aitasks:write` für ihre AI-Task-Entität, sonst nichts.
+Scopes gehören zu Gruppen (`stats`, `tasks`, `mcp`, `hooks`), und die Voreinstellung `home-assistant` wählt aus, was die Home-Assistant-Komponente nutzt. Beim Anlegen eines Tokens löst Marshal einen Gruppen- oder Voreinstellungsnamen in einzelne Scopes auf und speichert nur diese; eine Gruppe, die später wächst, erweitert also nie ein bestehendes Token. Siehe [Maschinen-Tokens](../guides/authentication/machine-tokens.md#gruppen-und-voreinstellungen).
+
+Gib einem Token nur die Scopes, die sein Client braucht. Die Home-Assistant-Komponente braucht `conversation:write` für Assist und `aitasks:write` für ihre AI-Task-Entität. Für die Sensoren und den Kalender braucht sie zusätzlich die `stats:`-Scopes.
 
 ### Ein Token anlegen
 
 Auf dem Marshal-Host, im Verzeichnis deiner `docker-compose.yml`:
 
 ```sh
-docker compose exec marshal marshal tokens create --name home-assistant --scope conversation:write --scope aitasks:write
+docker compose exec marshal marshal tokens create --name home-assistant --scope home-assistant
 ```
 
-Der Befehl funktioniert ohne Anmeldung im Web, legt das Token für den Eigentümer der Instanz an und gibt den Klartext einmal aus. Wiederhole `--scope` für weitere Scopes und ergänze `--expires-in-days <days>` für ein Token mit Ablauf.
+Der Befehl funktioniert ohne Anmeldung im Web, legt das Token für den Eigentümer der Instanz an und gibt den Klartext einmal aus. Wiederhole `--scope` für weitere Scopes oder Gruppennamen und ergänze `--expires-in-days <days>` für ein Token mit Ablauf.
 
 ```sh
 docker compose exec marshal marshal tokens list
 docker compose exec marshal marshal tokens revoke <token-id>
 ```
 
-Öffne in der Weboberfläche **Sicherheit**, um deine eigenen Tokens zu listen, anzulegen und zu widerrufen. Du kannst nur Scopes vergeben, die du selbst hast; ein Benutzer mit der Rolle `user` kann also kein `admin`-Token anlegen. Jedes Anlegen und jeder Widerruf steht im Audit-Log, mit dir als Akteur.
+Öffne in der Weboberfläche **Sicherheit**, um deine eigenen Tokens zu listen, anzulegen und zu widerrufen. Du kannst nur Scopes vergeben, die du selbst hast; ein Benutzer mit der Rolle `user` kann also kein `admin`- und kein `hooks`-Token anlegen. Jedes Anlegen und jeder Widerruf steht im Audit-Log, mit dir als Akteur.
 
 Tokens der Art `executor_callback` gehören zum Coding-Executor. Sie erscheinen schreibgeschützt in der Liste; du kannst sie weder anlegen noch widerrufen.
 

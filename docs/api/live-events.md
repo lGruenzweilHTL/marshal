@@ -19,7 +19,7 @@ Accept: text/event-stream
 |---|---|
 | `topics` | Comma-separated topic names. Required. |
 
-Any authenticated principal (cookie session or valid token) may subscribe. An empty `topics` returns `400` `events.topics_required`; an unknown topic returns `400` `events.unknown_topic` naming it.
+A browser session may subscribe to every topic. A token needs a scope that allows each requested topic (see [topic scopes](#topic-scopes)); a request naming a topic the token may not read gets `403` `events.topic_forbidden` naming the topic, and no event is delivered. An empty `topics` returns `400` `events.topics_required`; an unknown topic returns `400` `events.unknown_topic` naming it.
 
 ## Stream format
 
@@ -46,6 +46,20 @@ Marshal sends a `ping` event (`{"topic":"system","type":"ping","id":"","payload"
 | `artifacts` | `artifact.deleted` | `id` |
 | `health` | `health.changed` | `warnings`: the current [health warnings](../reference/health-endpoints.md#health-warnings), each with `component`, `code`, `severity`, `message` (`de`, `en`), `link`, `since` |
 | `conversations` | `conversation.result` | `sessionId`, `taskId`, `resultAt`, `body`: a background task finished work handed off from that session |
+
+### Topic scopes
+
+| Topic | Token scope |
+|---|---|
+| `runs` | `stats:cost` |
+| `tasks` | `tasks:read` |
+| `health` | `stats:tasks` |
+| `notifications`, `conversations`, `artifacts`, `printer` | `admin` |
+
+A token with `admin` may subscribe to every topic. A topic without a scope is open to `admin` tokens only.
+
+> [!WARNING]
+> Earlier versions let any valid token read every topic, including notification texts and background conversation results. A token client now needs the scope above, or `admin`. Browser sessions are unaffected.
 
 Field names are camelCase. For the exact types of enum values, see the [OpenAPI document](openapi.md); the OpenAPI description covers only the envelope, and the payloads are defined by the web interface's `web/src/live/events.ts`.
 
