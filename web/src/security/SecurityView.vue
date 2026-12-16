@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Ban, Copy, Fingerprint, KeyRound, Plus } from 'lucide-vue-next'
+import { Ban, Copy, Fingerprint, KeyRound, Plus, ShieldAlert } from 'lucide-vue-next'
 import { computed, reactive, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Schemas } from '../api/client'
@@ -8,15 +8,13 @@ import { useLoad } from '../api/useLoad'
 import { useSubmit } from '../api/useSubmit'
 import { usePasskeys } from '../auth/passkeys'
 import { useFormat } from '../i18n/locale'
-import { useUserSession } from '../session'
-import { AppButton, Badge, Banner, Card, Checkbox, CodeBlock, Dialog, ErrorBanner, Field, IconTile, ListCard, ListRow, LoadBoundary, Page, PageHeader, Section, useDesktop, type Tone } from '../ui'
+import { AppButton, AppIcon, Badge, Banner, Card, Checkbox, CodeBlock, Dialog, ErrorBanner, Field, IconTile, ListCard, ListRow, LoadBoundary, Page, PageHeader, Section, useDesktop, type Tone } from '../ui'
 import SecurityTabs from './SecurityTabs.vue'
 
 /** API tokens (the plaintext is shown once, right after creating) and, with local sign-in, passkeys. */
 type Token = Schemas['ApiTokenResponse']
 
 const api = useApi()
-const user = useUserSession()
 const passkeys = usePasskeys()
 const desktop = useDesktop()
 const format = useFormat()
@@ -25,9 +23,25 @@ const { t } = useI18n()
 const tokens = useLoad(() => api.call((client) => client.GET('/api/v1/me/tokens')), { isEmpty: () => false })
 const providers = useLoad(() => api.call((client) => client.GET('/api/v1/auth/providers')))
 const localLogin = computed(() => providers.data.value?.some((provider) => provider.type === 'local') === true && passkeys.supported())
-const ownScopes = computed(() => user.current.value?.scopes ?? [])
-const scopeHelpKeys: Record<string, 'mcpRead' | 'mcpWrite'> = { 'mcp:read': 'mcpRead', 'mcp:write': 'mcpWrite' }
-const scopeHelp = (scope: string) => (scopeHelpKeys[scope] ? t(`security.tokens.scopeHelp.${scopeHelpKeys[scope]}`) : undefined)
+const scopes = useLoad(() => api.call((client) => client.GET('/api/v1/me/tokens/scopes')), { isEmpty: () => false })
+const { te } = useI18n()
+/** The explanation of a scope; a scope without one (a newer server) is shown by its name only. */
+const scopeHelp = (scope: string) => (te(`security.tokens.scopeHelp.${scope}`) ? t(`security.tokens.scopeHelp.${scope}`) : undefined)
+const groupLabel = (name: string) => (te(`security.tokens.groups.${name}`) ? t(`security.tokens.groups.${name}`) : name)
+const presetLabel = (name: string) => (te(`security.tokens.presets.${name}`) ? t(`security.tokens.presets.${name}`) : name)
+
+const selectedIn = (names: string[]) => names.filter((name) => draft.scopes.includes(name)).length
+const allSelected = (names: string[]) => names.length > 0 && selectedIn(names) === names.length
+const someSelected = (names: string[]) => selectedIn(names) > 0 && !allSelected(names)
+/** Selects every scope of the group, or clears them all when they are all selected already. */
+function setGroup(names: string[], on: boolean) {
+  const rest = draft.scopes.filter((scope) => !names.includes(scope))
+  draft.scopes = on ? [...rest, ...names] : rest
+}
+/** A preset only selects; each of its scopes stays removable. */
+function applyPreset(names: string[]) {
+  draft.scopes = [...draft.scopes, ...names.filter((name) => !draft.scopes.includes(name))]
+}
 
 const draft = reactive({ name: '', scopes: [] as string[], expiresOn: '' })
 const plaintext = shallowRef<string | null>(null)
@@ -160,9 +174,38 @@ const addPasskey = useSubmit(async () => {
           <fieldset class="scopes-field">
             <legend class="t-label">{{ t('security.tokens.scopes') }}</legend>
             <span class="t-body-s ink-3">{{ t('security.tokens.scopesHint') }}</span>
-            <div class="scope-grid" :class="{ two: desktop }">
-              <Checkbox v-for="scope in ownScopes" :key="scope" v-model="draft.scopes" name="scope" :value="scope" :label="scope" :description="scopeHelp(scope)" mono />
-            </div>
+            <LoadBoundary :load="scopes">
+              <template #default="{ data }">
+                <div v-if="data.presets.length" class="presets" role="group" :aria-label="t('security.tokens.presetsLabel')">
+                  <span class="t-body-s ink-3" aria-hidden="true">{{ t('security.tokens.presetsLabel') }}</span>
+                  <AppButton v-for="preset in data.presets" :key="preset.name" :data-preset="preset.name" :variant="allSelected(preset.scopes) ? 'tonal' : 'secondary'" :aria-pressed="allSelected(preset.scopes)" @click="applyPreset(preset.scopes)">
+                    {{ presetLabel(preset.name) }}
+                  </AppButton>
+                </div>
+                <div class="scope-list">
+                  <Checkbox v-for="scope in data.standalone.filter((name) => name !== 'admin')" :key="scope" v-model="draft.scopes" name="scope" :value="scope" :label="scope" :description="scopeHelp(scope)" mono />
+                  <div v-for="group in data.groups" :key="group.name" class="group" role="group" :aria-label="groupLabel(group.name)">
+                    <Checkbox
+                      :model-value="allSelected(group.scopes)"
+                      name="scope-group"
+                      :value="group.name"
+                      :label="groupLabel(group.name)"
+                      :indeterminate="someSelected(group.scopes)"
+                      @update:model-value="setGroup(group.scopes, $event as boolean)"
+                    />
+                    <div class="group-scopes">
+                      <Checkbox v-for="scope in group.scopes" :key="scope" v-model="draft.scopes" name="scope" :value="scope" :label="scope" :description="scopeHelp(scope)" mono />
+                    </div>
+                  </div>
+                  <div v-if="data.standalone.includes('admin')" class="admin" data-admin>
+                    <Badge tone="danger" class="admin-badge">
+                      <AppIcon :icon="ShieldAlert" :size="14" />{{ t('security.tokens.fullAccess') }}
+                    </Badge>
+                    <Checkbox v-model="draft.scopes" name="scope" value="admin" label="admin" :description="scopeHelp('admin')" mono />
+                  </div>
+                </div>
+              </template>
+            </LoadBoundary>
           </fieldset>
           <Field v-model="draft.expiresOn" kind="date" name="expiresAt" :label="t('security.tokens.expiresOn')" :hint="t('security.tokens.expiresHint')" />
           <ErrorBanner v-if="create.error.value" :error="create.error.value" />
@@ -239,12 +282,40 @@ const addPasskey = useSubmit(async () => {
   padding: 0;
   border: 0;
 }
-.scope-grid {
-  display: grid;
-  column-gap: var(--space-4);
+.presets {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
 }
-.scope-grid.two {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.scope-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.group-scopes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-left: 10px;
+  padding-left: calc(var(--space-3) + 10px);
+  border-left: 1px solid var(--line);
+}
+.admin-badge :deep(span) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.admin {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-md);
+  background: var(--danger-soft);
 }
 .passkey-head {
   display: flex;

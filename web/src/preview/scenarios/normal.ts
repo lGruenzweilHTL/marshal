@@ -1097,6 +1097,16 @@ export const normal = {
     { id: id(14, 2), name: 'Backup script', scopes: ['memory:read'], kind: 'standard', createdAt: at(-40 * 1440), expiresAt: at(50 * 1440), revokedAt: null, readOnly: false },
     { id: id(14, 3), name: 'Old laptop', scopes: ['conversation:write', 'tasks:read'], kind: 'standard', createdAt: at(-200 * 1440), expiresAt: null, revokedAt: at(-30 * 1440), readOnly: false },
   ],
+  '/api/v1/me/tokens/scopes': {
+    standalone: ['conversation:write', 'aitasks:write', 'admin'],
+    groups: [
+      { name: 'stats', scopes: ['stats:cost', 'stats:attention', 'stats:tasks', 'stats:schedule'] },
+      { name: 'tasks', scopes: ['tasks:read', 'tasks:write'] },
+      { name: 'mcp', scopes: ['mcp:read', 'mcp:write'] },
+      { name: 'hooks', scopes: ['hooks:uptime-kuma', 'hooks:proxmox', 'hooks:seerr'] },
+    ],
+    presets: [{ name: 'home-assistant', scopes: ['conversation:write', 'aitasks:write', 'stats:cost', 'stats:attention', 'stats:tasks', 'stats:schedule'] }],
+  } satisfies Schemas['GrantableScopesResponse'],
   '/api/v1/me/secrets': {
     secrets: [
       { name: 'freshrss_api', scope: 'user', origin: 'database', updatedAt: at(-12 * 1440), readOnly: false },

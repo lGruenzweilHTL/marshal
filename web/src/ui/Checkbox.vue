@@ -1,17 +1,22 @@
 <script setup lang="ts">
-import { Check } from 'lucide-vue-next'
-import { useId } from 'vue'
+import { Check, Minus } from 'lucide-vue-next'
+import { useId, useTemplateRef, watchEffect } from 'vue'
 import AppIcon from './AppIcon.vue'
 
-defineProps<{ label: string; description?: string; mono?: boolean; disabled?: boolean; value?: string; name?: string }>()
+const props = defineProps<{ label: string; description?: string; mono?: boolean; disabled?: boolean; value?: string; name?: string; indeterminate?: boolean }>()
 const model = defineModel<boolean | string[]>({ required: true })
 const id = useId()
+/** The mixed state exists only as a DOM property; it also tells assistive technology the box is neither on nor off. */
+const input = useTemplateRef<HTMLInputElement>('input')
+watchEffect(() => {
+  if (input.value) input.value.indeterminate = props.indeterminate === true
+})
 </script>
 
 <template>
   <label class="checkbox" :for="id" :class="{ disabled }">
-    <input :id="id" v-model="model" type="checkbox" :name="name" :value="value" :disabled="disabled" />
-    <span class="box" aria-hidden="true"><AppIcon :icon="Check" :size="14" :stroke="2.5" /></span>
+    <input :id="id" ref="input" v-model="model" type="checkbox" :name="name" :value="value" :disabled="disabled" />
+    <span class="box" aria-hidden="true"><AppIcon :icon="indeterminate ? Minus : Check" :size="14" :stroke="2.5" /></span>
     <span class="text">
       <span :class="{ 't-mono': mono }">{{ label }}</span>
       <span v-if="description" class="description">{{ description }}</span>
@@ -46,7 +51,8 @@ input {
   background: var(--surface);
   color: transparent;
 }
-input:checked + .box {
+input:checked + .box,
+input:indeterminate + .box {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-ink);

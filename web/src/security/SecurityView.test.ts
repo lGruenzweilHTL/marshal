@@ -7,6 +7,17 @@ import { me, mountOptions } from '../testing/mountApp'
 
 const user = { ...me, scopes: ['conversation:write', 'tasks:read', 'tasks:write'] }
 
+const stats = ['stats:cost', 'stats:attention', 'stats:tasks', 'stats:schedule']
+const grantable = {
+  standalone: ['conversation:write', 'aitasks:write'],
+  groups: [
+    { name: 'stats', scopes: stats },
+    { name: 'tasks', scopes: ['tasks:read', 'tasks:write'] },
+    { name: 'mcp', scopes: ['mcp:read', 'mcp:write'] },
+  ],
+  presets: [{ name: 'home-assistant', scopes: ['conversation:write', 'aitasks:write', ...stats] }],
+}
+
 function token(overrides: Record<string, unknown> = {}) {
   return { id: 't-1', name: 'Home Assistant', scopes: ['conversation:write'], kind: 'standard', createdAt: '2026-09-01T10:00:00Z', expiresAt: null, revokedAt: null, readOnly: false, ...overrides }
 }
@@ -16,6 +27,7 @@ function server(providers = [{ name: 'local', type: 'local', displayName: 'Local
     .antiforgery('t')
     .on('GET', '/api/v1/me', 200, user)
     .on('GET', '/api/v1/auth/providers', 200, providers)
+    .on('GET', '/api/v1/me/tokens/scopes', 200, grantable)
     .on('GET', '/api/v1/me/tokens', 200, [
       token(),
       token({ id: 't-2', name: 'old', revokedAt: '2026-09-02T10:00:00Z' }),
@@ -56,7 +68,9 @@ describe('SecurityView', () => {
     const fake = server().on('POST', '/api/v1/me/tokens', 201, { info: token({ id: 't-9', name: 'script' }), token: 'mrs_secret_value' })
     const wrapper = await mountSecurity(fake)
 
-    expect(wrapper.findAll('input[name="scope"]').map((input) => input.attributes('value'))).toEqual(user.scopes)
+    const offered = wrapper.findAll('input[name="scope"]').map((input) => input.attributes('value'))
+    expect(offered).toEqual(['conversation:write', 'aitasks:write', ...stats, 'tasks:read', 'tasks:write', 'mcp:read', 'mcp:write'])
+    expect(new Set(offered).size).toBe(offered.length)
     await wrapper.get('input[name="tokenName"]').setValue('script')
     await wrapper.get('input[name="scope"][value="tasks:read"]').setValue(true)
     await wrapper.get('form[data-test="create-token"]').trigger('submit')
@@ -71,18 +85,82 @@ describe('SecurityView', () => {
   })
 
   it('explains the MCP scopes in the token dialog, in English and German', async () => {
-    const mcpUser = { ...user, scopes: [...user.scopes, 'mcp:read', 'mcp:write'] }
-    const english = await mountSecurity(server().on('GET', '/api/v1/me', 200, mcpUser))
+    const english = await mountSecurity(server())
     const read = english.get('input[name="scope"][value="mcp:read"]').element.closest('label')!
     const write = english.get('input[name="scope"][value="mcp:write"]').element.closest('label')!
 
     expect(read.textContent).toContain('memory, notes and tasks')
     expect(write.textContent).toContain('ask Marshal to act')
-    expect(english.get('input[name="scope"][value="tasks:read"]').element.closest('label')!.querySelector('.description')).toBeNull()
+    expect(english.get('input[name="scope"][value="stats:cost"]').element.closest('label')!.querySelector('.description')).not.toBeNull()
 
     document.body.innerHTML = ''
-    const german = await mountSecurity(server().on('GET', '/api/v1/me', 200, mcpUser), 'de')
+    const german = await mountSecurity(server(), 'de')
     expect(german.get('input[name="scope"][value="mcp:write"]').element.closest('label')!.textContent).toContain('Marshal handeln lassen')
+  })
+
+  it('shows a scope without a translation by its name', async () => {
+    const fake = server().on('GET', '/api/v1/me/tokens/scopes', 200, { ...grantable, standalone: ['future:scope'], groups: [{ name: 'later', scopes: ['later:a'] }], presets: [] })
+    const wrapper = await mountSecurity(fake)
+
+    const label = wrapper.get('input[name="scope"][value="future:scope"]').element.closest('label')!
+    expect(label.textContent).toContain('future:scope')
+    expect(label.querySelector('.description')).toBeNull()
+    expect(wrapper.get('input[name="scope-group"][value="later"]').element.closest('label')!.textContent).toContain('later')
+  })
+
+  it('selects and clears a whole group and shows the mixed state', async () => {
+    const wrapper = await mountSecurity(server())
+    const group = () => wrapper.get('input[name="scope-group"][value="stats"]')
+    const checked = () => wrapper.findAll('input[name="scope"]').filter((input) => (input.element as HTMLInputElement).checked).map((input) => input.attributes('value'))
+
+    await group().setValue(true)
+    expect(checked()).toEqual(stats)
+    expect((group().element as HTMLInputElement).checked).toBe(true)
+    expect((group().element as HTMLInputElement).indeterminate).toBe(false)
+
+    await wrapper.get('input[name="scope"][value="stats:cost"]').setValue(false)
+    expect((group().element as HTMLInputElement).indeterminate).toBe(true)
+    expect((group().element as HTMLInputElement).checked).toBe(false)
+
+    await group().setValue(true)
+    expect(checked()).toEqual(stats)
+    await group().setValue(false)
+    expect(checked()).toEqual([])
+    expect((group().element as HTMLInputElement).indeterminate).toBe(false)
+  })
+
+  it('selects the scopes of a preset, keeps each removable and sends only individual scopes', async () => {
+    const fake = server().on('POST', '/api/v1/me/tokens', 201, { info: token(), token: 'x' })
+    const wrapper = await mountSecurity(fake)
+
+    await wrapper.get('[data-preset="home-assistant"]').trigger('click')
+    await wrapper.get('input[name="scope"][value="stats:cost"]').setValue(false)
+    expect((wrapper.get('input[name="scope-group"][value="stats"]').element as HTMLInputElement).indeterminate).toBe(true)
+
+    await wrapper.get('input[name="tokenName"]').setValue('ha')
+    await wrapper.get('form[data-test="create-token"]').trigger('submit')
+    await flushPromises()
+
+    const body = JSON.parse(fake.request('POST', '/api/v1/me/tokens')!.body)
+    expect(body.scopes.slice().sort()).toEqual(['aitasks:write', 'conversation:write', 'stats:attention', 'stats:schedule', 'stats:tasks'])
+  })
+
+  it('marks admin as full access', async () => {
+    const fake = server().on('GET', '/api/v1/me/tokens/scopes', 200, { ...grantable, standalone: [...grantable.standalone, 'admin'] })
+    const wrapper = await mountSecurity(fake)
+
+    const row = wrapper.get('input[name="scope"][value="admin"]').element.closest('label')!
+    expect(row.closest('[data-admin]')!.textContent).toContain('Full access')
+    expect(row.closest('[data-admin]')).not.toBeNull()
+  })
+
+  it('shows an error with retry when the scopes cannot be loaded', async () => {
+    const fake = server().on('GET', '/api/v1/me/tokens/scopes', 500, { title: 'boom' })
+    const wrapper = await mountSecurity(fake)
+
+    expect(wrapper.find('input[name="scope"]').exists()).toBe(false)
+    expect(wrapper.find('form[data-test="create-token"] .load-state.error').exists()).toBe(true)
+    expect(wrapper.get('form[data-test="create-token"] button[type="submit"]').attributes('disabled')).toBeDefined()
   })
 
   it('sends the expiry as the end of the chosen day', async () => {
