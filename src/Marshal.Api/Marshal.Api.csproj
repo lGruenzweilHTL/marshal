@@ -35,6 +35,8 @@
     <PackageReference Include="Asp.Versioning.OpenApi" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
+    <!-- Pins a vulnerable transitive version; see Directory.Packages.props. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" />
