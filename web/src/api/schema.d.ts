@@ -788,6 +788,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/tokens/scopes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * /me/tokens/scopes
+         * @description The standalone scopes, scope groups and presets the user can grant, reduced to the scopes the user holds.
+         */
+        get: operations["ListGrantableTokenScopes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/tokens/{id}": {
         parameters: {
             query?: never;
@@ -913,6 +933,46 @@ export interface paths {
          * @description Replaces the user's preferences.
          */
         put: operations["UpdatePreferences"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * /stats
+         * @description Counts and states for dashboards: cost and usage (stats:cost), what needs attention (stats:attention) and tasks and health (stats:tasks). Needs at least one of these scopes; a section the scopes do not allow is absent. Never contains texts.
+         */
+        get: operations["GetStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stats/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * /stats/schedule
+         * @description Upcoming runs of scheduled tasks from `from` (inclusive) to `to` (exclusive), at most 62 days and 500 runs, in the user's time zone for recurring tasks.
+         */
+        get: operations["GetStatsSchedule"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -2731,6 +2791,29 @@ export interface components {
         };
         /** @enum {unknown} */
         ArtifactSource: "upload" | "executor" | "printer" | "mail" | "github";
+        /** @description Counts of what waits for the user. */
+        AttentionStats: {
+            /**
+             * Format: int32
+             * @description Open approvals.
+             */
+            approvals: number;
+            /**
+             * Format: int32
+             * @description Pending input requests.
+             */
+            inputRequests: number;
+            /**
+             * Format: int32
+             * @description Open suggestions.
+             */
+            suggestions: number;
+            /**
+             * Format: int32
+             * @description Unread inbox items.
+             */
+            inbox: number;
+        };
         BabysitterCheck: {
             /** Format: date-time */
             at: string;
@@ -3064,11 +3147,39 @@ export interface components {
             /** Format: double */
             advisor: number;
         };
+        /** @description Cost and usage. Day and month follow the user's time zone; costs are in the configured price unit, without a currency. */
+        CostStats: {
+            /**
+             * Format: double
+             * @description Cost of today.
+             */
+            today: number;
+            /**
+             * Format: double
+             * @description Cost of the current month so far.
+             */
+            month: number;
+            /**
+             * Format: int32
+             * @description Runs that started today.
+             */
+            runsToday: number;
+            /**
+             * Format: int32
+             * @description Of those, runs that ended with an error.
+             */
+            failedRunsToday: number;
+            /**
+             * Format: int32
+             * @description Median milliseconds to the first reply over the last 24 hours; null when no run recorded one.
+             */
+            medianFirstReplyMs: null | number;
+        };
         /** @description A new token. */
         CreateApiTokenRequest: {
             /** @description Label, e.g. the client using it. */
             name: string;
-            /** @description Scopes to grant; each must be one the user holds. */
+            /** @description Scopes to grant; each must be one the user holds. Group and preset names stand for their scopes. */
             scopes: string[];
             /**
              * Format: date-time
@@ -3311,6 +3422,15 @@ export interface components {
         };
         /** @enum {unknown} */
         ExecutorSessionStatus: "starting" | "running" | "done" | "failed" | "cancelled";
+        /** @description What the signed-in user can grant when creating a token. */
+        GrantableScopesResponse: {
+            /** @description Scopes that belong to no group. */
+            standalone: string[];
+            /** @description Groups, reduced to the scopes the user holds; groups without any are left out. */
+            groups: components["schemas"]["ScopeSetResponse"][];
+            /** @description Presets whose scopes the user holds completely. */
+            presets: components["schemas"]["ScopeSetResponse"][];
+        };
         /** @enum {unknown} */
         GuardDecision: "safe" | "pending" | "confirmedByKeyword" | "judgePositive" | "judgeNeutral" | "judgeNegative" | "escalatedByTaint" | "denied" | "expired" | "confirmedInUi" | null;
         /** @description A message in Marshal's two languages. */
@@ -4120,6 +4240,32 @@ export interface components {
             /** @description Tool globs whose confirm-tier calls are refused on this satellite. */
             denyConfirm: string[];
         };
+        /** @description One upcoming run; never the task's goal. */
+        ScheduledRunResponse: {
+            /** @description The task. */
+            taskId: components["schemas"]["TaskId"];
+            /** @description The task's name; null when it has none. */
+            name: null | string;
+            /**
+             * Format: date-time
+             * @description When the run is due.
+             */
+            startsAt: string;
+        };
+        /** @description Upcoming runs of scheduled tasks. */
+        ScheduleResponse: {
+            /** @description Runs ordered by time. */
+            runs: components["schemas"]["ScheduledRunResponse"][];
+            /** @description True when more runs followed the last one listed. */
+            truncated: boolean;
+        };
+        /** @description A scope group or preset with the scopes the user can grant from it. */
+        ScopeSetResponse: {
+            /** @description Name accepted in a token request. */
+            name: string;
+            /** @description Individual scopes. */
+            scopes: string[];
+        };
         /** @description A secret without its value. */
         SecretItem: {
             /** @description Secret name. */
@@ -4212,6 +4358,18 @@ export interface components {
         StartMailOAuthResponse: {
             /** Format: uri */
             authorizationUrl: string;
+        };
+        /**
+         * @description The sections of `GET /stats`. Numbers, states, times and the version only: never the text of a notification,
+         *     approval, suggestion, task or health warning. A section the caller may not read is absent.
+         */
+        StatsResponse: {
+            /** @description Cost and usage; present with `stats:cost`. */
+            cost: null | components["schemas"]["CostStats"];
+            /** @description What waits for the user; present with `stats:attention`. */
+            attention: null | components["schemas"]["AttentionStats"];
+            /** @description Background tasks and health; present with `stats:tasks`. */
+            tasks: null | components["schemas"]["TaskStats"];
         };
         /** @description The answered suggestion and what its proposed action returned. */
         SuggestionAnswerItem: {
@@ -4457,6 +4615,40 @@ export interface components {
              * @description Runs.
              */
             runs: number;
+        };
+        /** @description Background tasks, kill switch, health summary and version. */
+        TaskStats: {
+            /**
+             * Format: int32
+             * @description Running agent tasks.
+             */
+            running: number;
+            /**
+             * Format: int32
+             * @description Waiting agent tasks.
+             */
+            waiting: number;
+            /**
+             * Format: int32
+             * @description Agent tasks that failed in the last 24 hours.
+             */
+            failedLastDay: number;
+            /**
+             * Format: date-time
+             * @description The next scheduled run of an agent task; null when none is scheduled.
+             */
+            nextRunAt: null | string;
+            /** @description Whether the kill switch is active. */
+            killSwitchActive: boolean;
+            /**
+             * Format: int32
+             * @description Number of current health warnings.
+             */
+            healthWarnings: number;
+            /** @description Highest severity (`warning` or `error`); null without warnings. */
+            healthSeverity: null | components["schemas"]["HealthSeverity"];
+            /** @description Marshal's version. */
+            version: string;
         };
         /** @description A new tool policy for a task. */
         TaskToolPolicyUpdate: {
@@ -5638,6 +5830,26 @@ export interface operations {
             };
         };
     };
+    ListGrantableTokenScopes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrantableScopesResponse"];
+                };
+            };
+        };
+    };
     RevokeApiToken: {
         parameters: {
             query?: never;
@@ -5825,6 +6037,49 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    GetStats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatsResponse"];
+                };
+            };
+        };
+    };
+    GetStatsSchedule: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleResponse"];
+                };
             };
         };
     };

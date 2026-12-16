@@ -184,6 +184,21 @@ public sealed class EfRunQueriesTests
     }
 
     [Fact]
+    public async Task Cost_RunJustAfterLocalMidnight_CountsForTheLocalDay_EvenWhenItIsStillYesterdayInUtc()
+    {
+        await using TestDatabase database = await TestDatabase.CreateAsync();
+        _time.Advance(TimeSpan.FromHours(1)); // 22:30 UTC on the 27th is 00:30 on the 28th in Vienna.
+        await RecordAsync(database, Text(OwnerA), RunOutcome.Ok, ("fast", 0.10m));
+        EfRunQueries queries = Queries(database, OwnerA);
+
+        CostReport onTheDay = await queries.CostAsync(new DateOnly(2026, 9, 28), new DateOnly(2026, 9, 28), _vienna, Ct);
+        CostReport dayBefore = await queries.CostAsync(new DateOnly(2026, 9, 27), new DateOnly(2026, 9, 27), _vienna, Ct);
+
+        Assert.Equal(0.10m, onTheDay.Total);
+        Assert.Equal(0m, dayBefore.Total);
+    }
+
+    [Fact]
     public async Task Cost_OutsideTheRange_IsExcluded()
     {
         await using TestDatabase database = await TestDatabase.CreateAsync();
@@ -193,6 +208,50 @@ public sealed class EfRunQueriesTests
 
         Assert.Empty(report.Days);
         Assert.Equal(0m, report.Total);
+    }
+
+    [Fact]
+    public async Task Stats_CountsRunsFailuresAndTheMedianFirstReply_InAHalfOpenRange()
+    {
+        await using TestDatabase database = await TestDatabase.CreateAsync();
+        // _time starts at 2026-09-27 21:30 UTC = 23:30 in Vienna; the run after the next advance is 00:30 on 28 September there.
+        await RecordWithFirstDeltaAsync(database, Text(OwnerA), RunOutcome.Ok, 400);
+        await RecordWithFirstDeltaAsync(database, Text(OwnerA), RunOutcome.Error, 1000);
+        await RecordWithFirstDeltaAsync(database, Text(OwnerA), RunOutcome.Ok, null);
+        _time.Advance(TimeSpan.FromHours(1));
+        await RecordWithFirstDeltaAsync(database, Text(OwnerA), RunOutcome.Ok, 9000);
+        EfRunQueries queries = Queries(database, OwnerA);
+        DateTimeOffset viennaMidnight = new(2026, 9, 28, 0, 0, 0, TimeSpan.FromHours(2));
+
+        RunStats before = await queries.StatsAsync(new DateTimeOffset(2026, 9, 27, 0, 0, 0, TimeSpan.FromHours(2)), viennaMidnight, Ct);
+        RunStats after = await queries.StatsAsync(viennaMidnight, viennaMidnight.AddDays(1), Ct);
+
+        Assert.Equal((3, 1, 700), (before.Count, before.Failed, before.MedianTimeToFirstDeltaMs));
+        Assert.Equal((1, 0, 9000), (after.Count, after.Failed, after.MedianTimeToFirstDeltaMs));
+    }
+
+    [Fact]
+    public async Task Stats_NoRuns_HasNoMedian()
+    {
+        await using TestDatabase database = await TestDatabase.CreateAsync();
+        await RecordWithFirstDeltaAsync(database, Text(OwnerA), RunOutcome.Ok, null);
+
+        RunStats stats = await Queries(database, OwnerA).StatsAsync(_time.GetUtcNow().AddDays(-1), _time.GetUtcNow().AddDays(1), Ct);
+        RunStats empty = await Queries(database, OwnerA).StatsAsync(_time.GetUtcNow().AddDays(5), _time.GetUtcNow().AddDays(6), Ct);
+
+        Assert.Equal((1, 0, (int?)null), (stats.Count, stats.Failed, stats.MedianTimeToFirstDeltaMs));
+        Assert.Equal((0, 0, (int?)null), (empty.Count, empty.Failed, empty.MedianTimeToFirstDeltaMs));
+    }
+
+    [Fact]
+    public async Task Stats_OtherOwnersRuns_AreNotCounted()
+    {
+        await using TestDatabase database = await TestDatabase.CreateAsync();
+        await RecordWithFirstDeltaAsync(database, Text(OwnerB), RunOutcome.Error, 100);
+
+        RunStats stats = await Queries(database, OwnerA).StatsAsync(_time.GetUtcNow().AddDays(-1), _time.GetUtcNow().AddDays(1), Ct);
+
+        Assert.Equal((0, 0, (int?)null), (stats.Count, stats.Failed, stats.MedianTimeToFirstDeltaMs));
     }
 
     private EfRunQueries Queries(TestDatabase database, Abstractions.Identity.OwnerId owner)
@@ -215,5 +274,13 @@ public sealed class EfRunQueriesTests
         await recorder.CompleteRunAsync(run, new RunCompletion(outcome, null, []), Ct);
         _time.Advance(TimeSpan.FromSeconds(1));
         return run;
+    }
+
+    private async Task RecordWithFirstDeltaAsync(TestDatabase database, MarshalExecutionContext context, RunOutcome outcome, int? firstDeltaMs)
+    {
+        database.Accessor.Current = context;
+        RunId run = await Recorder(database).StartRunAsync(new RunStart(context, "turn"), Ct);
+        await Recorder(database).CompleteRunAsync(run, new RunCompletion(outcome, null, []) { TimeToFirstDeltaMs = firstDeltaMs }, Ct);
+        _time.Advance(TimeSpan.FromSeconds(1));
     }
 }

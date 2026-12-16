@@ -20,6 +20,7 @@ using Marshal.Abstractions.Satellites;
 using Marshal.Abstractions.Secrets;
 using Marshal.Abstractions.Skills;
 using Marshal.Abstractions.Templates;
+using Marshal.Abstractions.Tokens;
 using Marshal.Abstractions.Tools;
 using Marshal.Core.Agent;
 using Marshal.Core.AiTasks;
@@ -254,7 +255,7 @@ public static class CoreServiceCollectionExtensions
         services.AddSingleton<InProcessLiveEvents>();
         services.AddSingleton<ILiveEventPublisher>(provider => provider.GetRequiredService<InProcessLiveEvents>());
         services.AddSingleton<ILiveEventSource>(provider => provider.GetRequiredService<InProcessLiveEvents>());
-        services.AddSingleton(new LiveTopic(LiveTopics.Runs));
+        services.AddSingleton(new LiveTopic(LiveTopics.Runs, ApiScopes.StatsCost));
         services.AddSingleton<IRunObserver, LiveRunObserver>();
         return services;
     }

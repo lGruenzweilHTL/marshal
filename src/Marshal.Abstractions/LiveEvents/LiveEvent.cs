@@ -17,4 +17,8 @@ public sealed record LiveEvent(string Topic, string Type, string Id, OwnerId Own
 /// A topic clients can subscribe to. Each feature registers its own.
 /// </summary>
 /// <param name="Name">Topic name used in <c>?topics=</c>.</param>
-public sealed record LiveTopic(string Name);
+/// <param name="TokenScope">
+/// The scope a machine token needs to subscribe. <see langword="null"/> means only <c>admin</c> tokens may: a topic
+/// without a scope is closed to tokens. Browser sessions may subscribe to every topic.
+/// </param>
+public sealed record LiveTopic(string Name, string? TokenScope = null);

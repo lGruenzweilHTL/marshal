@@ -33,6 +33,24 @@ public sealed class EfSuggestionStoreTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task CountOpen_CountsOnlyOpenSuggestionsOfTheOwner()
+    {
+        SuggestionRecord open = Record(OwnerA, "window_rain", "a");
+        SuggestionRecord accepted = Record(OwnerA, "window_rain", "b");
+        SuggestionRecord expired = Record(OwnerA, "window_rain", "c");
+        SuggestionRecord dismissed = Record(OwnerA, "window_rain", "d");
+        foreach (SuggestionRecord record in new[] { open, accepted, expired, dismissed })
+            await AsAsync(OwnerA, store => store.AddAsync(record, Ct));
+        await AsAsync(OwnerB, store => store.AddAsync(Record(OwnerB, "window_rain", "a"), Ct));
+        await AsAsync(OwnerA, store => store.DecideAsync(accepted.Id, SuggestionStatus.Accepted, Now, Ct));
+        await AsAsync(OwnerA, store => store.DecideAsync(expired.Id, SuggestionStatus.Expired, Now, Ct));
+        await AsAsync(OwnerA, store => store.DecideAsync(dismissed.Id, SuggestionStatus.Dismissed, Now, Ct));
+
+        Assert.Equal(1, await AsAsync(OwnerA, store => store.CountOpenAsync(Ct)));
+        Assert.Equal(1, await AsAsync(OwnerB, store => store.CountOpenAsync(Ct)));
+    }
+
+    [Fact]
     public async Task SentSince_DedupeKeyWithinWindow()
     {
         await AsAsync(OwnerA, store => store.AddAsync(Record(OwnerA, "window_rain", "bedroom"), Ct));

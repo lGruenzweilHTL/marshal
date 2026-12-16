@@ -60,6 +60,8 @@ public sealed class OpenApiDocumentTests : IAsyncLifetime
     [InlineData("ListApiTokens", "session")]
     [InlineData("GetSystemHealth", "apiToken:admin|session")]
     [InlineData("PostWebhook", "apiToken")]
+    [InlineData("GetStats", "apiToken:stats:cost|apiToken:stats:attention|apiToken:stats:tasks|session")]
+    [InlineData("GetStatsSchedule", "apiToken:stats:schedule|session")]
     [InlineData("ListLoginProviders", "")]
     public void Operation_RequiresTheCredentialsItsEndpointEnforces(string operationId, string expected)
     {

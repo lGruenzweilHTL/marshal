@@ -77,6 +77,31 @@ public sealed class TokenCommandTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Create_PresetName_StoresAndPrintsTheIndividualScopes()
+    {
+        await using MarshalDbContext context = await ContextAsync();
+
+        int exit = await Command().RunAsync(["create", "--name", "ha", "--scope", "home-assistant"], Ct);
+
+        Assert.Equal(0, exit);
+        string[] expected = [ApiScopes.ConversationWrite, ApiScopes.AiTasksWrite, ApiScopes.StatsCost, ApiScopes.StatsAttention, ApiScopes.StatsTasks, ApiScopes.StatsSchedule];
+        Assert.Contains($"with scopes: {string.Join(", ", expected)}", _output.ToString(), StringComparison.Ordinal);
+        OwnerId owner = await new EfInstanceOwner(Factory).GetAsync(Ct);
+        using (_accessor.Use(new Abstractions.Execution.MarshalExecutionContext { OwnerId = owner, Source = Abstractions.Execution.SessionSource.Api }))
+            Assert.Equal(expected, Assert.Single(await new ApiTokenService(Factory, _accessor, _time).ListAsync(Ct)).Scopes);
+    }
+
+    [Fact]
+    public async Task Create_GroupNameAndScope_StoreTheUnionWithoutDuplicates()
+    {
+        await using MarshalDbContext context = await ContextAsync();
+
+        await Command().RunAsync(["create", "--name", "x", "--scope", "stats", "--scope", "stats:cost", "--scope", "tasks:read"], Ct);
+
+        Assert.Contains("with scopes: stats:cost, stats:attention, stats:tasks, stats:schedule, tasks:read", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Create_UnknownScope_FailsWithMessage()
     {
         await using MarshalDbContext context = await ContextAsync();

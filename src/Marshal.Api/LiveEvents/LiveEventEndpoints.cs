@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Security.Claims;
 using Marshal.Abstractions;
 using Marshal.Abstractions.LiveEvents;
+using Marshal.Abstractions.Tokens;
 using Marshal.Api.Auth;
 using Marshal.Api.Problems;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -38,6 +39,22 @@ internal static class LiveEventEndpoints
         List<string> unknown = [.. requested.Where(topic => !available.Contains(topic)).Order(StringComparer.Ordinal)];
         if (unknown.Count > 0)
             return new Error("events.unknown_topic", $"Unknown topic(s): {string.Join(", ", unknown)}.", ErrorType.Validation).ToProblem();
+
+        // Browser sessions may read every topic; a token needs the topic's scope, or admin. A topic without a scope is admin-only.
+        if (user.Identity?.AuthenticationType != MarshalAuthSchemes.Cookie)
+        {
+            IReadOnlySet<string> scopes = user.Scopes();
+            if (!scopes.Contains(ApiScopes.Admin))
+            {
+                List<string> refused = [.. known
+                    .Where(topic => requested.Contains(topic.Name) && !scopes.Contains(topic.TokenScope ?? ApiScopes.Admin))
+                    .Select(topic => topic.Name)
+                    .Distinct(StringComparer.Ordinal)
+                    .Order(StringComparer.Ordinal)];
+                if (refused.Count > 0)
+                    return new Error("events.topic_forbidden", $"The token's scopes do not allow topic(s): {string.Join(", ", refused)}.", ErrorType.Forbidden).ToProblem();
+            }
+        }
 
         // Subscribe before the response starts so nothing published in between is lost.
         ILiveSubscription subscription = source.Subscribe(user.Owner(), requested);

@@ -15,4 +15,10 @@ public interface IRunQueries
     /// Cost per local day and model tier from the recorded model calls (the numbers budgets use), advisor separately.
     /// </summary>
     Task<CostReport> CostAsync(DateOnly from, DateOnly to, TimeZoneInfo timeZone, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Count, failures and median time to first reply of the runs that started from <paramref name="from"/> (inclusive)
+    /// to <paramref name="to"/> (exclusive). Loads no run content.
+    /// </summary>
+    Task<RunStats> StatsAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken);
 }

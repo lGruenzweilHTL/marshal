@@ -19,6 +19,18 @@ public static class ApiScopes
     /// <summary>Creating tasks and asking Marshal to act through its MCP server (<c>/mcp</c>).</summary>
     public const string McpWrite = "mcp:write";
 
+    /// <summary>Reading cost, run counts and the median time to first reply (<c>GET /stats</c>, section <c>cost</c>).</summary>
+    public const string StatsCost = "stats:cost";
+
+    /// <summary>Reading the counts of open approvals, input requests, suggestions and inbox items (<c>GET /stats</c>).</summary>
+    public const string StatsAttention = "stats:attention";
+
+    /// <summary>Reading task counts, kill switch, health summary and version (<c>GET /stats</c>).</summary>
+    public const string StatsTasks = "stats:tasks";
+
+    /// <summary>Reading the upcoming runs of scheduled tasks (<c>GET /stats/schedule</c>).</summary>
+    public const string StatsSchedule = "stats:schedule";
+
     /// <summary>Prefix of the per-source webhook scopes (<c>hooks:&lt;source&gt;</c>).</summary>
     public const string HooksPrefix = "hooks:";
 
@@ -32,7 +44,7 @@ public static class ApiScopes
     public const string HooksSeerr = HooksPrefix + "seerr";
 
     /// <summary>Every known scope.</summary>
-    public static IReadOnlySet<string> All { get; } = new HashSet<string>(StringComparer.Ordinal) { ConversationWrite, TasksRead, TasksWrite, AiTasksWrite, McpRead, McpWrite, Admin, HooksUptimeKuma, HooksProxmox, HooksSeerr };
+    public static IReadOnlySet<string> All { get; } = new HashSet<string>(StringComparer.Ordinal) { ConversationWrite, TasksRead, TasksWrite, AiTasksWrite, McpRead, McpWrite, Admin, StatsCost, StatsAttention, StatsTasks, StatsSchedule, HooksUptimeKuma, HooksProxmox, HooksSeerr };
 
     /// <summary>The scope that allows posting webhooks of <paramref name="source"/>.</summary>
     public static string Hooks(string source) => HooksPrefix + source;

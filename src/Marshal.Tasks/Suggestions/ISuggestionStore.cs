@@ -28,6 +28,9 @@ public interface ISuggestionStore
     /// <summary>The owner's open suggestions, newest first.</summary>
     Task<IReadOnlyList<SuggestionRecord>> ListOpenAsync(CancellationToken cancellationToken);
 
+    /// <summary>How many suggestions of the owner are open, without loading them.</summary>
+    Task<int> CountOpenAsync(CancellationToken cancellationToken);
+
     /// <summary>
     /// Moves an open suggestion to <paramref name="status"/>; accepted and dismissed ones count for the detector,
     /// expired ones do not. Fails when it is unknown or no longer open.

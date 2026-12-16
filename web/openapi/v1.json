@@ -1815,6 +1815,33 @@
         ]
       }
     },
+    "/api/v1/me/tokens/scopes": {
+      "get": {
+        "tags": [
+          "Tokens"
+        ],
+        "summary": "/me/tokens/scopes",
+        "description": "The standalone scopes, scope groups and presets the user can grant, reduced to the scopes the user holds.",
+        "operationId": "ListGrantableTokenScopes",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantableScopesResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v1/me/tokens/{id}": {
       "delete": {
         "tags": [
@@ -2092,6 +2119,100 @@
           }
         },
         "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/stats": {
+      "get": {
+        "tags": [
+          "Stats"
+        ],
+        "summary": "/stats",
+        "description": "Counts and states for dashboards: cost and usage (stats:cost), what needs attention (stats:attention) and tasks and health (stats:tasks). Needs at least one of these scopes; a section the scopes do not allow is absent. Never contains texts.",
+        "operationId": "GetStats",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": [
+              "stats:cost"
+            ]
+          },
+          {
+            "apiToken": [
+              "stats:attention"
+            ]
+          },
+          {
+            "apiToken": [
+              "stats:tasks"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/stats/schedule": {
+      "get": {
+        "tags": [
+          "Stats"
+        ],
+        "summary": "/stats/schedule",
+        "description": "Upcoming runs of scheduled tasks from \u0060from\u0060 (inclusive) to \u0060to\u0060 (exclusive), at most 62 days and 500 runs, in the user\u0027s time zone for recurring tasks.",
+        "operationId": "GetStatsSchedule",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": [
+              "stats:schedule"
+            ]
+          },
           {
             "session": []
           }
@@ -6079,6 +6200,38 @@
           "github"
         ]
       },
+      "AttentionStats": {
+        "required": [
+          "approvals",
+          "inputRequests",
+          "suggestions",
+          "inbox"
+        ],
+        "type": "object",
+        "properties": {
+          "approvals": {
+            "type": "integer",
+            "description": "Open approvals.",
+            "format": "int32"
+          },
+          "inputRequests": {
+            "type": "integer",
+            "description": "Pending input requests.",
+            "format": "int32"
+          },
+          "suggestions": {
+            "type": "integer",
+            "description": "Open suggestions.",
+            "format": "int32"
+          },
+          "inbox": {
+            "type": "integer",
+            "description": "Unread inbox items.",
+            "format": "int32"
+          }
+        },
+        "description": "Counts of what waits for the user."
+      },
       "BabysitterCheck": {
         "required": [
           "at",
@@ -7234,6 +7387,47 @@
           }
         }
       },
+      "CostStats": {
+        "required": [
+          "today",
+          "month",
+          "runsToday",
+          "failedRunsToday",
+          "medianFirstReplyMs"
+        ],
+        "type": "object",
+        "properties": {
+          "today": {
+            "type": "number",
+            "description": "Cost of today.",
+            "format": "double"
+          },
+          "month": {
+            "type": "number",
+            "description": "Cost of the current month so far.",
+            "format": "double"
+          },
+          "runsToday": {
+            "type": "integer",
+            "description": "Runs that started today.",
+            "format": "int32"
+          },
+          "failedRunsToday": {
+            "type": "integer",
+            "description": "Of those, runs that ended with an error.",
+            "format": "int32"
+          },
+          "medianFirstReplyMs": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Median milliseconds to the first reply over the last 24 hours; null when no run recorded one.",
+            "format": "int32"
+          }
+        },
+        "description": "Cost and usage. Day and month follow the user\u0027s time zone; costs are in the configured price unit, without a currency."
+      },
       "CreateApiTokenRequest": {
         "required": [
           "name",
@@ -7252,7 +7446,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Scopes to grant; each must be one the user holds."
+            "description": "Scopes to grant; each must be one the user holds. Group and preset names stand for their scopes."
           },
           "expiresAt": {
             "type": [
@@ -7971,6 +8165,38 @@
           "failed",
           "cancelled"
         ]
+      },
+      "GrantableScopesResponse": {
+        "required": [
+          "standalone",
+          "groups",
+          "presets"
+        ],
+        "type": "object",
+        "properties": {
+          "standalone": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Scopes that belong to no group."
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScopeSetResponse"
+            },
+            "description": "Groups, reduced to the scopes the user holds; groups without any are left out."
+          },
+          "presets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScopeSetResponse"
+            },
+            "description": "Presets whose scopes the user holds completely."
+          }
+        },
+        "description": "What the signed-in user can grant when creating a token."
       },
       "GuardDecision": {
         "enum": [
@@ -10724,6 +10950,75 @@
         },
         "description": "A satellite profile."
       },
+      "ScheduledRunResponse": {
+        "required": [
+          "taskId",
+          "name",
+          "startsAt"
+        ],
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "description": "The task.",
+            "$ref": "#/components/schemas/TaskId"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The task\u0027s name; null when it has none."
+          },
+          "startsAt": {
+            "type": "string",
+            "description": "When the run is due.",
+            "format": "date-time"
+          }
+        },
+        "description": "One upcoming run; never the task\u0027s goal."
+      },
+      "ScheduleResponse": {
+        "required": [
+          "runs",
+          "truncated"
+        ],
+        "type": "object",
+        "properties": {
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScheduledRunResponse"
+            },
+            "description": "Runs ordered by time."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "True when more runs followed the last one listed."
+          }
+        },
+        "description": "Upcoming runs of scheduled tasks."
+      },
+      "ScopeSetResponse": {
+        "required": [
+          "name",
+          "scopes"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Name accepted in a token request."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Individual scopes."
+          }
+        },
+        "description": "A scope group or preset with the scopes the user can grant from it."
+      },
       "SecretItem": {
         "required": [
           "name",
@@ -11021,6 +11316,50 @@
           }
         },
         "description": "Where the browser goes to sign in with the provider."
+      },
+      "StatsResponse": {
+        "required": [
+          "cost",
+          "attention",
+          "tasks"
+        ],
+        "type": "object",
+        "properties": {
+          "cost": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CostStats"
+              }
+            ],
+            "description": "Cost and usage; present with \u0060stats:cost\u0060."
+          },
+          "attention": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AttentionStats"
+              }
+            ],
+            "description": "What waits for the user; present with \u0060stats:attention\u0060."
+          },
+          "tasks": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TaskStats"
+              }
+            ],
+            "description": "Background tasks and health; present with \u0060stats:tasks\u0060."
+          }
+        },
+        "description": "The sections of \u0060GET /stats\u0060. Numbers, states, times and the version only: never the text of a notification,\napproval, suggestion, task or health warning. A section the caller may not read is absent."
       },
       "SuggestionAnswerItem": {
         "required": [
@@ -11653,6 +11992,69 @@
         },
         "description": "What a task\u0027s current activation has used, in the shape of ."
       },
+      "TaskStats": {
+        "required": [
+          "running",
+          "waiting",
+          "failedLastDay",
+          "nextRunAt",
+          "killSwitchActive",
+          "healthWarnings",
+          "healthSeverity",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "running": {
+            "type": "integer",
+            "description": "Running agent tasks.",
+            "format": "int32"
+          },
+          "waiting": {
+            "type": "integer",
+            "description": "Waiting agent tasks.",
+            "format": "int32"
+          },
+          "failedLastDay": {
+            "type": "integer",
+            "description": "Agent tasks that failed in the last 24 hours.",
+            "format": "int32"
+          },
+          "nextRunAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The next scheduled run of an agent task; null when none is scheduled.",
+            "format": "date-time"
+          },
+          "killSwitchActive": {
+            "type": "boolean",
+            "description": "Whether the kill switch is active."
+          },
+          "healthWarnings": {
+            "type": "integer",
+            "description": "Number of current health warnings.",
+            "format": "int32"
+          },
+          "healthSeverity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HealthSeverity"
+              }
+            ],
+            "description": "Highest severity (\u0060warning\u0060 or \u0060error\u0060); null without warnings."
+          },
+          "version": {
+            "type": "string",
+            "description": "Marshal\u0027s version."
+          }
+        },
+        "description": "Background tasks, kill switch, health summary and version."
+      },
       "TaskToolPolicyUpdate": {
         "required": [
           "tools"
@@ -11973,6 +12375,9 @@
     },
     {
       "name": "Preferences"
+    },
+    {
+      "name": "Stats"
     },
     {
       "name": "Memory"

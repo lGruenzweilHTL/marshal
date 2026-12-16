@@ -35,6 +35,23 @@ internal static class TaskTriggers
         _ => null,
     };
 
+    /// <summary>
+    /// Run times of a <c>cron</c> or <c>at</c> trigger from <paramref name="from"/> (inclusive) to <paramref name="to"/>
+    /// (exclusive), earliest first and evaluated lazily; none for the other kinds (they become due by other means).
+    /// </summary>
+    public static IEnumerable<DateTimeOffset> Occurrences(TaskTrigger trigger, DateTimeOffset from, DateTimeOffset to, TimeZoneInfo zone)
+    {
+        switch (trigger.Kind)
+        {
+            case TaskTriggerKind.At when TryParseTime(trigger.Spec, out DateTimeOffset time) && time >= from && time < to:
+                return [time];
+            case TaskTriggerKind.Cron when TryParseCron(trigger.Spec, out CronExpression? cron):
+                return cron.GetOccurrences(from, to, zone, fromInclusive: true, toInclusive: false);
+            default:
+                return [];
+        }
+    }
+
     /// <summary>Shortest gap between the next <paramref name="samples"/> occurrences of a valid cron trigger (in UTC, so DST gaps count as they happen).</summary>
     public static TimeSpan ShortestPeriod(TaskTrigger trigger, DateTimeOffset from, int samples)
     {

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Marshal.Abstractions.Health;
 using Marshal.Abstractions.LiveEvents;
+using Marshal.Abstractions.Tokens;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
@@ -14,7 +15,7 @@ internal static class HealthEndpoints
     public static IHealthChecksBuilder AddMarshalHealthChecks(this IServiceCollection services)
     {
         services.AddSingleton<ISystemHealth, AggregatedSystemHealth>();
-        services.AddSingleton(new LiveTopic(AggregatedSystemHealth.Topic));
+        services.AddSingleton(new LiveTopic(AggregatedSystemHealth.Topic, ApiScopes.StatsTasks));
         services.AddHostedService<SystemHealthMonitor>();
         services.AddSingleton<IHealthWarningProvider, DatabaseWarnings>();
         services.AddSingleton<IHealthWarningProvider, ConfigurationWarnings>();

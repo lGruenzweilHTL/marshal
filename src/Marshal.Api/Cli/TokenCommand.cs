@@ -23,7 +23,7 @@ internal sealed class TokenCommand(
     private const string Actor = "cli";
     private const string Usage = """
         Usage:
-          marshal tokens create --name <name> --scope <scope> [--scope <scope>...] [--expires-in-days <days>]
+          marshal tokens create --name <name> --scope <scope|group|preset> [--scope ...] [--expires-in-days <days>]
           marshal tokens list
           marshal tokens revoke <token-id>
         """;
@@ -75,7 +75,7 @@ internal sealed class TokenCommand(
             return await UsageAsync();
 
         DateTimeOffset? expiresAt = expiresInDays is { } d ? timeProvider.GetUtcNow().AddDays(d) : null;
-        Result<CreatedApiToken> created = await tokens.CreateAsync(name, scopes, expiresAt, ct);
+        Result<CreatedApiToken> created = await tokens.CreateAsync(name, ScopeCatalog.Expand(scopes), expiresAt, ct);
         if (created.IsFailure)
         {
             await error.WriteLineAsync(created.Error.Message);

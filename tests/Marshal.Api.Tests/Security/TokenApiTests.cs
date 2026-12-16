@@ -73,6 +73,96 @@ public sealed class TokenApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Create_GroupName_StoresTheIndividualScopes()
+    {
+        (HttpClient browser, _) = await Browser.SignInAsync(_factory, "user");
+
+        HttpResponseMessage response = await browser.PostAsJsonAsync(Tokens, new { name = "stats", scopes = new[] { "stats" } }, Ct);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal([ApiScopes.StatsCost, ApiScopes.StatsAttention, ApiScopes.StatsTasks, ApiScopes.StatsSchedule], (await response.Content.ReadFromJsonAsync<CreatedBody>(Ct))!.Info.Scopes);
+    }
+
+    [Fact]
+    public async Task Create_HomeAssistantPreset_StoresExactlyThePresetScopes()
+    {
+        (HttpClient browser, _) = await Browser.SignInAsync(_factory, "user");
+
+        HttpResponseMessage response = await browser.PostAsJsonAsync(Tokens, new { name = "ha", scopes = new[] { "home-assistant" } }, Ct);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(
+            [ApiScopes.ConversationWrite, ApiScopes.AiTasksWrite, ApiScopes.StatsCost, ApiScopes.StatsAttention, ApiScopes.StatsTasks, ApiScopes.StatsSchedule],
+            (await response.Content.ReadFromJsonAsync<CreatedBody>(Ct))!.Info.Scopes);
+    }
+
+    [Fact]
+    public async Task Create_HooksGroupAsRoleUser_IsRejectedAndNoTokenIsCreated()
+    {
+        (HttpClient browser, OwnerId user) = await Browser.SignInAsync(_factory, "user");
+
+        HttpResponseMessage response = await browser.PostAsJsonAsync(Tokens, new { name = "hooks", scopes = new[] { "hooks" } }, Ct);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal(0, await _factory.WithDatabaseAsync(user, db => db.ApiTokens.CountAsync(Ct)));
+    }
+
+    [Fact]
+    public async Task Create_HooksGroupAsAdmin_GivesEveryHookScope()
+    {
+        (HttpClient browser, _) = await Browser.SignInAsync(_factory, "admin");
+
+        HttpResponseMessage response = await browser.PostAsJsonAsync(Tokens, new { name = "hooks", scopes = new[] { "hooks" } }, Ct);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal([ApiScopes.HooksUptimeKuma, ApiScopes.HooksProxmox, ApiScopes.HooksSeerr], (await response.Content.ReadFromJsonAsync<CreatedBody>(Ct))!.Info.Scopes);
+    }
+
+    [Fact]
+    public async Task Create_UnknownName_IsRejected()
+    {
+        (HttpClient browser, OwnerId user) = await Browser.SignInAsync(_factory, "admin");
+
+        HttpResponseMessage response = await browser.PostAsJsonAsync(Tokens, new { name = "x", scopes = new[] { "nonsense" } }, Ct);
+
+        Assert.False(response.IsSuccessStatusCode);
+        Assert.Equal(0, await _factory.WithDatabaseAsync(user, db => db.ApiTokens.CountAsync(Ct)));
+    }
+
+    [Fact]
+    public async Task Scopes_RoleUser_ListsWhatTheUserMayGrant()
+    {
+        (HttpClient browser, _) = await Browser.SignInAsync(_factory, "user");
+
+        ScopesBody body = (await browser.GetFromJsonAsync<ScopesBody>($"{Tokens}/scopes", Ct))!;
+
+        Assert.Equal([ApiScopes.ConversationWrite, ApiScopes.AiTasksWrite], body.Standalone);
+        Assert.Equal(["stats", "tasks", "mcp"], body.Groups.Select(group => group.Name));
+        Assert.Equal([ApiScopes.StatsCost, ApiScopes.StatsAttention, ApiScopes.StatsTasks, ApiScopes.StatsSchedule], body.Groups[0].Scopes);
+        Assert.Equal("home-assistant", Assert.Single(body.Presets).Name);
+    }
+
+    [Fact]
+    public async Task Scopes_Admin_ListsEverything()
+    {
+        (HttpClient browser, _) = await Browser.SignInAsync(_factory, "admin");
+
+        ScopesBody body = (await browser.GetFromJsonAsync<ScopesBody>($"{Tokens}/scopes", Ct))!;
+
+        Assert.Equal([ApiScopes.ConversationWrite, ApiScopes.AiTasksWrite, ApiScopes.Admin], body.Standalone);
+        Assert.Equal(["stats", "tasks", "mcp", "hooks"], body.Groups.Select(group => group.Name));
+        Assert.Equal(3, body.Groups[3].Scopes.Count);
+    }
+
+    [Fact]
+    public async Task Scopes_TokenPrincipal_Returns403()
+    {
+        HttpClient machine = await _factory.ClientWithTokenAsync(ApiScopes.Admin);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await machine.GetAsync($"{Tokens}/scopes", Ct)).StatusCode);
+    }
+
+    [Fact]
     public async Task Create_ExecutorCallbackKind_IsRejected()
     {
         (HttpClient browser, _) = await Browser.SignInAsync(_factory, "admin");
@@ -156,6 +246,10 @@ public sealed class TokenApiTests : IAsyncLifetime
     private sealed record MeBody(string Id);
 
     private sealed record InfoBody(string Id, string Name, List<string> Scopes, string Kind, bool ReadOnly);
+
+    private sealed record ScopeSetBody(string Name, List<string> Scopes);
+
+    private sealed record ScopesBody(List<string> Standalone, List<ScopeSetBody> Groups, List<ScopeSetBody> Presets);
 
     private sealed record CreatedBody(InfoBody Info, string Token);
 }

@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text.Json;
 using Marshal.Abstractions.Events;
 using Marshal.Abstractions.Health;
@@ -15,9 +14,6 @@ namespace Marshal.Api.Health;
 /// </summary>
 internal static class SystemEndpoints
 {
-    private static readonly string AppVersion =
-        typeof(SystemEndpoints).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
-
     public static RouteGroupBuilder MapSystemEndpoints(this RouteGroupBuilder group)
     {
         group.MapGet("/system", GetSystem).RequireAuthorization().WithTags("System").WithName("GetSystem")
@@ -29,7 +25,7 @@ internal static class SystemEndpoints
 
     private static Ok<SystemInfo> GetSystem(IEnumerable<IEventSource> sources, IWebhookIngest webhooks, DemoIntegrations demo) =>
         TypedResults.Ok(new SystemInfo(
-            AppVersion,
+            AppVersion.Current,
             [.. ApiVersions.Supported.Select(version => version.ToString())],
             [.. ApiVersions.Deprecated.Select(version => version.ToString())],
             [.. sources.OrderBy(source => source.Source, StringComparer.Ordinal).Select(source => new EventSourceInfo(source.Source, source.IsConnected, webhooks.Sources.Contains(source.Source, StringComparer.Ordinal), source.LastReceivedAt))],

@@ -21,6 +21,12 @@ internal sealed class EfNotificationInbox(IDbContextFactory<MarshalDbContext> co
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<int> CountAsync(CancellationToken cancellationToken)
+    {
+        await using MarshalDbContext db = await contexts.CreateDbContextAsync(cancellationToken);
+        return await db.Notifications.AsNoTracking().CountAsync(row => row.Outcome == NotificationOutcome.Inboxed && row.ConsumedAt == null, cancellationToken);
+    }
+
     public async Task<int> ConsumeAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
     {
         DateTimeOffset now = time.GetUtcNow();

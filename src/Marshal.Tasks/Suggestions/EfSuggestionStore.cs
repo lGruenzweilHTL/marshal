@@ -77,6 +77,12 @@ public sealed class EfSuggestionStore(IDbContextFactory<MarshalDbContext> contex
         return [.. rows.OrderByDescending(row => row.CreatedAt).Select(ToRecord)];
     }
 
+    public async Task<int> CountOpenAsync(CancellationToken cancellationToken)
+    {
+        await using MarshalDbContext db = await contexts.CreateDbContextAsync(cancellationToken);
+        return await db.Suggestions.AsNoTracking().CountAsync(row => row.Status == SuggestionStatus.Open, cancellationToken);
+    }
+
     public async Task<Result<SuggestionRecord>> DecideAsync(Guid id, SuggestionStatus status, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using MarshalDbContext db = await contexts.CreateDbContextAsync(cancellationToken);

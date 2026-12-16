@@ -18,10 +18,18 @@ internal static class Policies
     /// <summary>A logged-in human, or a machine token with <c>admin</c> (e.g. a monitoring script).</summary>
     public const string HumanOrAdmin = "human-or-admin";
 
+    /// <summary>Any of the three stats section scopes (<c>stats:cost</c>, <c>stats:attention</c>, <c>stats:tasks</c>); the endpoint then returns only the sections the scopes allow.</summary>
+    public const string AnyStats = "any-stats";
+
+    private static readonly string[] _statsSectionScopes = [ApiScopes.StatsCost, ApiScopes.StatsAttention, ApiScopes.StatsTasks];
+
     public static void AddScopePolicies(this AuthorizationOptions options)
     {
         foreach (string scope in ApiScopes.All)
             options.AddPolicy(scope, policy => policy.RequireAuthenticatedUser().RequireClaim(MarshalClaims.Scope, scope));
+
+        options.AddPolicy(AnyStats, policy => policy.RequireAuthenticatedUser()
+            .RequireAssertion(context => _statsSectionScopes.Any(scope => context.User.HasClaim(MarshalClaims.Scope, scope))));
 
         options.AddPolicy(Human, policy => policy.RequireAuthenticatedUser()
             .RequireAssertion(context => context.User.Identity?.AuthenticationType == MarshalAuthSchemes.Cookie));
@@ -40,6 +48,7 @@ internal static class Policies
         null => new PolicyCredentials(Session: true, TokenScopes: []),
         Human => new PolicyCredentials(Session: true, TokenScopes: null),
         HumanOrAdmin => new PolicyCredentials(Session: true, TokenScopes: [ApiScopes.Admin]),
+        AnyStats => new PolicyCredentials(Session: true, TokenScopes: _statsSectionScopes, AnyScope: true),
         _ when ApiScopes.All.Contains(policyName) => new PolicyCredentials(Session: true, TokenScopes: [policyName]),
         _ => throw new InvalidOperationException($"Authorization policy '{policyName}' has no credential mapping in Policies.Credentials."),
     };

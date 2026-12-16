@@ -41,7 +41,14 @@ internal sealed class OpenApiSecurity : IOpenApiDocumentTransformer, IOpenApiOpe
             return Task.CompletedTask;
 
         operation.Security = [];
-        if (credentials.TokenScopes is { } scopes)
+        // Scopes within one requirement are all needed; separate requirements are alternatives.
+        IEnumerable<IReadOnlyList<string>> alternatives = credentials switch
+        {
+            { TokenScopes: null } => [],
+            { AnyScope: true } => credentials.TokenScopes.Select(scope => (IReadOnlyList<string>)[scope]),
+            _ => [credentials.TokenScopes],
+        };
+        foreach (IReadOnlyList<string> scopes in alternatives)
             operation.Security.Add(new OpenApiSecurityRequirement { [new OpenApiSecuritySchemeReference(ApiToken, context.Document)] = [.. scopes] });
         if (credentials.Session)
             operation.Security.Add(new OpenApiSecurityRequirement { [new OpenApiSecuritySchemeReference(Session, context.Document)] = [] });

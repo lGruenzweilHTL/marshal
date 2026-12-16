@@ -13,6 +13,7 @@ using Marshal.Abstractions.Secrets;
 using Marshal.Abstractions.Suggestions;
 using Marshal.Abstractions.Tasks;
 using Marshal.Abstractions.Templates;
+using Marshal.Abstractions.Tokens;
 using Marshal.Abstractions.Tools;
 using Marshal.Core.Agent;
 using Marshal.Core.Conversation;
@@ -64,9 +65,10 @@ public static class TasksServiceCollectionExtensions
 
         services.AddSingleton<EfTaskStore>();
         services.AddSingleton<ITaskStore, LiveTaskStore>();
-        services.AddSingleton(new LiveTopic(TaskLiveEvents.Tasks));
-        services.AddSingleton(new LiveTopic(TaskLiveEvents.Notifications));
-        services.AddSingleton(new LiveTopic(ConversationLiveEvents.Conversations));
+        services.AddSingleton<ITaskSchedule, TaskSchedule>();
+        services.AddSingleton(new LiveTopic(TaskLiveEvents.Tasks, ApiScopes.TasksRead));
+        services.AddSingleton(new LiveTopic(TaskLiveEvents.Notifications, ApiScopes.Admin));
+        services.AddSingleton(new LiveTopic(ConversationLiveEvents.Conversations, ApiScopes.Admin));
         services.AddSingleton<ITaskSpending, EfTaskSpending>();
         services.AddSingleton<TaskBudgets>();
         services.AddSingleton<IDailyCostCap>(provider => provider.GetRequiredService<TaskBudgets>());

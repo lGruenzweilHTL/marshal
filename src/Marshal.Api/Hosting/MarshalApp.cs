@@ -22,6 +22,7 @@ using Marshal.Api.Printers;
 using Marshal.Api.Proposals;
 using Marshal.Api.Runs;
 using Marshal.Api.Security;
+using Marshal.Api.Stats;
 using Marshal.Api.Suggestions;
 using Marshal.Api.Tasks;
 using Marshal.Api.Versioning;
@@ -106,6 +107,7 @@ public static class MarshalApp
         v1.MapPreferencesEndpoints();
         v1.MapLiveEventEndpoints();
         v1.MapRunEndpoints();
+        v1.MapStatsEndpoints();
         v1.MapEvalEndpoints();
         v1.MapSystemEndpoints();
         v1.MapConfigEndpoints();

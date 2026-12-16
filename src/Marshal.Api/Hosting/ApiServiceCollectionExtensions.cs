@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Asp.Versioning;
+using Marshal.Abstractions.Tokens;
 using Marshal.Abstractions;
 using Marshal.Abstractions.LiveEvents;
 using Marshal.Abstractions.Memory;
@@ -54,6 +55,7 @@ public static class ApiServiceCollectionExtensions
             provider.GetRequiredService<IConfigDemoMode>(),
             provider.GetRequiredService<IConfigSecretScanner>()));
 
+        services.AddSingleton<Stats.IStatsReader, Stats.StatsReader>();
         services.AddSingleton<ApiSnapshotLinks>();
         services.AddSingleton<ISnapshotLinks>(provider => provider.GetRequiredService<ApiSnapshotLinks>());
         services.AddSingleton<Artifacts.ApiArtifactLinks>();
@@ -63,7 +65,7 @@ public static class ApiServiceCollectionExtensions
         services.AddSingleton<IValidateOptions<Core.Displays.DisplayOptions>, Displays.DisplayBaseUrlValidator>();
         services.AddSingleton<PrinterControlConfirmations>();
         services.AddSingleton<MailOAuthFlows>();
-        services.AddSingleton(new LiveTopic(PrinterLiveEvents.Topic));
+        services.AddSingleton(new LiveTopic(PrinterLiveEvents.Topic, ApiScopes.Admin));
         services.AddHostedService<PrinterLiveEvents>();
 
         services.AddSingleton<IChatClientFactory, ProviderChatClientFactory>();

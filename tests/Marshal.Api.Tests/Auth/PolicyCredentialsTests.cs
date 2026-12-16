@@ -16,6 +16,17 @@ public sealed class PolicyCredentialsTests
     }
 
     [Fact]
+    public void AnyStatsPolicy_NeedsAnyOneOfTheThreeSectionScopes()
+    {
+        PolicyCredentials credentials = Policies.Credentials(Policies.AnyStats);
+
+        Assert.True(credentials.Session);
+        Assert.Equal([ApiScopes.StatsCost, ApiScopes.StatsAttention, ApiScopes.StatsTasks], credentials.TokenScopes);
+        Assert.True(credentials.AnyScope);
+        Assert.Throws<InvalidOperationException>(() => credentials.Combine(Policies.Credentials(ApiScopes.TasksRead)));
+    }
+
+    [Fact]
     public void HumanPolicy_AcceptsTheSessionOnly()
     {
         PolicyCredentials credentials = Policies.Credentials(Policies.Human);

@@ -85,6 +85,26 @@ public sealed class EfRunQueries(IDbContextFactory<MarshalDbContext> contexts) :
             days.Sum(day => day.Advisor));
     }
 
+    public async Task<RunStats> StatsAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken)
+    {
+        // The stored binary form packs the offset, so ranges are compared in UTC like the stored values.
+        DateTimeOffset start = from.ToUniversalTime();
+        DateTimeOffset end = to.ToUniversalTime();
+        await using MarshalDbContext db = await contexts.CreateDbContextAsync(cancellationToken);
+        IQueryable<Run> runs = db.Runs.AsNoTracking().Where(run => run.StartedAt >= start && run.StartedAt < end);
+        int count = await runs.CountAsync(cancellationToken);
+        int failed = await runs.CountAsync(run => run.Outcome == RunOutcome.Error, cancellationToken);
+        List<int> times = [.. (await runs.Where(run => run.TimeToFirstDeltaMs != null).Select(run => run.TimeToFirstDeltaMs!.Value).ToListAsync(cancellationToken)).Order()];
+        return new RunStats(count, failed, Median(times));
+    }
+
+    private static int? Median(List<int> sorted) => sorted.Count switch
+    {
+        0 => null,
+        var n when n % 2 == 1 => sorted[n / 2],
+        var n => (int)(((long)sorted[(n / 2) - 1] + sorted[n / 2]) / 2),
+    };
+
     private static DailyCost Daily(DateOnly date, List<(string Tier, decimal Cost)> calls)
     {
         var byTier = calls.Where(call => call.Tier != AdvisorTier)
@@ -105,7 +125,8 @@ public sealed class EfRunQueries(IDbContextFactory<MarshalDbContext> contexts) :
     private static DateTimeOffset LocalMidnight(DateOnly date, TimeZoneInfo timeZone)
     {
         var local = date.ToDateTime(TimeOnly.MinValue);
-        return new DateTimeOffset(local, timeZone.GetUtcOffset(local));
+        // UTC, because stored times compare by their clock time: a local offset would shift the boundary by that offset.
+        return new DateTimeOffset(local, timeZone.GetUtcOffset(local)).ToUniversalTime();
     }
 
     private static RunSummary Summary(Run run) => new(

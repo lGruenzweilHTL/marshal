@@ -1,5 +1,6 @@
 using Marshal.Abstractions.Artifacts;
 using Marshal.Abstractions.LiveEvents;
+using Marshal.Abstractions.Tokens;
 using Marshal.Abstractions.Tools;
 using Marshal.Artifacts.Models;
 using Microsoft.Extensions.Configuration;
@@ -34,7 +35,7 @@ public static class ArtifactsServiceCollectionExtensions
         services.AddSingleton<ArtifactInspector>();
         services.AddSingleton<ArtifactDisplays>();
         services.AddSingleton<IToolSource, ArtifactToolSource>();
-        services.AddSingleton(new LiveTopic(FileArtifactStore.Topic));
+        services.AddSingleton(new LiveTopic(FileArtifactStore.Topic, ApiScopes.Admin));
         return services;
     }
 
