@@ -27,4 +27,22 @@ public sealed class YamlTextTests
         Assert.True(YamlJson.Parse(Unclosed).IsFailure);
         Assert.Equal(ErrorType.Validation, new YamlTextPatcher().Apply(Unclosed, [new YamlSetOperation("a", 2)]).Error.Type);
     }
+
+    [Theory]
+    [InlineData(101)]
+    [InlineData(200_000)]
+    public void Load_NestedTooDeeply_ThrowsInsteadOfOverflowingTheStack(int depth)
+    {
+        YamlException error = Assert.Throws<YamlException>(() => YamlText.Load("a: " + new string('[', depth) + new string(']', depth)));
+
+        Assert.Equal(1, error.Start.Line);
+        Assert.Contains("nested", error.Message, StringComparison.Ordinal);
+        Assert.Throws<YamlException>(() => YamlText.Load(string.Concat(Enumerable.Range(0, 120).Select(level => new string(' ', level) + "a:\n"))));
+    }
+
+    [Fact]
+    public void Load_NestedAsDeepAsAllowed_Works()
+    {
+        Assert.Single(YamlText.Load("a: " + new string('[', 99) + new string(']', 99)).Documents);
+    }
 }

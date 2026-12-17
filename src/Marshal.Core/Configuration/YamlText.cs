@@ -1,4 +1,5 @@
 using YamlDotNet.Core;
+using YamlDotNet.Core.Events;
 using YamlDotNet.RepresentationModel;
 
 namespace Marshal.Core.Configuration;
@@ -8,12 +9,15 @@ namespace Marshal.Core.Configuration;
 /// </summary>
 public static class YamlText
 {
+    private const int MaxDepth = 100;
+
     /// <summary>The documents of <paramref name="yaml"/>. Throws <see cref="YamlException"/> when it does not parse.</summary>
     public static YamlStream Load(string yaml)
     {
         var stream = new YamlStream();
         try
         {
+            CheckDepth(yaml);
             stream.Load(new StringReader(yaml));
             return stream;
         }
@@ -42,5 +46,24 @@ public static class YamlText
         }
 
         return new YamlException(last, last, "The text is not valid YAML.", exception);
+    }
+
+    // YamlStream builds nodes recursively: deeply nested text would overflow the stack and end the process.
+    private static void CheckDepth(string yaml)
+    {
+        var parser = new Parser(new StringReader(yaml));
+        int depth = 0;
+        while (parser.MoveNext())
+        {
+            ParsingEvent current = parser.Current!;
+            depth += current switch
+            {
+                MappingStart or SequenceStart => 1,
+                MappingEnd or SequenceEnd => -1,
+                _ => 0,
+            };
+            if (depth > MaxDepth)
+                throw new YamlException(current.Start, current.End, $"The text is nested more than {MaxDepth} levels deep.");
+        }
     }
 }
