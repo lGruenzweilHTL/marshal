@@ -88,8 +88,10 @@ web/                         Vue + Vite + TypeScript SPA (API client generated f
                              (src/preview/scenarios: normal, demo, empty, failing, offline), Playwright screenshot sweep
                              in scripts/screenshots.ts
 deploy/                      docker-compose.yml, config.example/ (example /config files: marshal.yaml, risk.yaml,
-                             satellites.yaml, mcp/, skills/, templates/, tasks/ with the example briefing task);
-                             Dockerfile at repo root
+                             satellites.yaml, plugins.yaml, mcp/, skills/, templates/, tasks/ with the example briefing
+                             task); Dockerfile at repo root
+templates/                   starting points for authors: plugins/ (example JavaScript plugin, marshal.d.ts) and
+                             container-plugin/ (small MCP server)
 docs/                        user and contributor documentation (Clay Flavored Markdown, Diátaxis layout; style rules in
                              docs/development/docs-style.md), English with German translations (<page>.de.md), _diagrams/
                              (Mermaid snippets the pages include), diagrams/ (data model page), images/; built into a GitHub Pages site by Clay

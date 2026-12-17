@@ -13,8 +13,8 @@ interface Marshal {
   readonly language: string;
   /** IANA name of the user's time zone, for example `Europe/Vienna`. */
   readonly timeZone: string;
-  /** The current time in milliseconds since 1970, like `Date.now()`. */
-  now(): number;
+  /** The current time in the user's time zone as ISO 8601 text, for example `2026-12-17T20:07:04+01:00`. */
+  now(): string;
   /** Writes a line to Marshal's log. Never log personal data. */
   log(text: unknown): void;
   /**

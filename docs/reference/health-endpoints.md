@@ -92,6 +92,7 @@ Each warning has a `component` (for example `database`, `mcp:paperless`), a stab
 | `mcp.tool_pending` | warning | A tool of an MCP server waits for approval ([tool pinning](../configuration/mcp-servers.md#tool-pinning)). |
 | `plugin.pending` | warning | A plugin is new or changed and waits for [approval](../guides/integrations/plugins.md#approve-a-plugin). |
 | `plugin.invalid` | warning | A plugin has errors and is inactive. |
+| `plugin.tools_rejected` | warning | The tools of an active plugin are missing, because another source, such as an MCP server with the same id, already uses the name. |
 | `tools.unknown_core_namespace` | warning | `tools.core` names a namespace no tool source has. |
 
 The web UI shows the warnings in a banner on every page, and the model can read them with `system.health` (see [tools](tools.md)).

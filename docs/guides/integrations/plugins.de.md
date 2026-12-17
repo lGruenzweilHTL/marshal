@@ -100,6 +100,7 @@ Das Beispiel veröffentlicht keinen Port, nur Container desselben Compose-Netzwe
 | `plugin.failed` | Das Skript hat einen Fehler geworfen. Das Log von Marshal nennt die Zeile. |
 | `<id>.unavailable` | Der Server hat nicht geantwortet, sein Zertifikat wird nicht akzeptiert oder das Secret ist nicht gesetzt. |
 | Das Plugin ist nach einer Änderung inaktiv | Jede Änderung braucht eine neue Freigabe. |
+| Das Plugin ist aktiv, aber seine Werkzeuge fehlen | Eine andere Quelle verwendet seine Id, meist ein MCP-Server. Benenne eines von beiden um. |
 
 ## Verwandt
 

@@ -92,6 +92,7 @@ Jede Warnung hat eine Komponente `component` (zum Beispiel `database`, `mcp:pape
 | `mcp.tool_pending` | warning | Ein Werkzeug eines MCP-Servers wartet auf Freigabe ([Werkzeug-Pinning](../configuration/mcp-servers.md#werkzeug-pinning)). |
 | `plugin.pending` | warning | Ein Plugin ist neu oder geändert und wartet auf [Freigabe](../guides/integrations/plugins.md#ein-plugin-freigeben). |
 | `plugin.invalid` | warning | Ein Plugin hat Fehler und ist inaktiv. |
+| `plugin.tools_rejected` | warning | Die Werkzeuge eines aktiven Plugins fehlen, weil eine andere Quelle den Namen schon verwendet, zum Beispiel ein MCP-Server mit derselben Id. |
 | `tools.unknown_core_namespace` | warning | `tools.core` nennt einen Namensraum, den keine Werkzeugquelle hat. |
 
 Die Weboberfläche zeigt die Warnungen in einem Banner auf jeder Seite, und das Modell kann sie mit `system.health` lesen (siehe [Werkzeuge](tools.md)).

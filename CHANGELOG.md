@@ -9,7 +9,7 @@ All notable changes to Marshal are documented here. The format follows [Keep a C
 - Plugins: folders in `/config/plugins/<id>/` with a `plugin.yaml`, a JavaScript file and optional skills add tools to Marshal. Scripts run in a sandbox without file, process or direct network access and reach only the servers the plugin declares. A plugin is inactive until an admin approves its exact files under System > Configuration; any change needs a new approval.
 - `/config/plugins.yaml` with server URLs, secret names and settings of plugins, editable in the config editor.
 - `marshal plugins validate <dir>` checks a plugin folder without starting Marshal.
-- Health warnings `plugin.pending` and `plugin.invalid`.
+- Health warnings `plugin.pending`, `plugin.invalid` and `plugin.tools_rejected`.
 - Templates for a plugin and for a container plugin (a small MCP server) in `templates/`.
 
 ### Changed

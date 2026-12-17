@@ -100,6 +100,7 @@ The example publishes no port, so only containers of the same Compose network re
 | `plugin.failed` | The script threw an error. Marshal's log names the line. |
 | `<id>.unavailable` | The server did not answer, its certificate is not accepted, or the secret is not set. |
 | The plugin is inactive after an edit | Any change needs a new approval. |
+| The plugin is active, but its tools are missing | Another source uses its id, usually an MCP server. Rename one of them. |
 
 ## Related
 

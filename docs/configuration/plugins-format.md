@@ -13,7 +13,7 @@ A plugin is a folder `/config/plugins/<id>/` that adds tools and skills to Marsh
 | `plugin.js` | with tools | One JavaScript module that exports a function per tool. |
 | `skills/<name>/SKILL.md` | no | [Skills](skills-format.md) that load with the plugin. |
 
-A plugin needs at least one tool or skill. Other text files are allowed and shown for review. The limits are 64 files, 256 KB per file and 1 MB in total. Binary files, symbolic links and characters that change the text direction are refused.
+A plugin needs at least one tool or skill. Other text files are allowed and shown for review. The limits are 64 files, 256 KB per file and 1 MB in total. Binary files, symbolic links, control characters, unusual line breaks (a lone CR, U+2028, U+2029) and characters that change the text direction are refused, because they can hide code from a reader.
 
 ## Example
 
@@ -84,7 +84,7 @@ Unknown keys are errors, and so are YAML anchors and aliases.
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `description` | string | required | Tells the model what the tool does and when to use it. |
-| `parameters` | JSON schema | required | Arguments, with `type: object`. |
+| `parameters` | JSON schema | required | Arguments, with `type: object`. An invalid schema is an error. |
 | `tier` | `safe` or `confirm` | `confirm` | Default [tier](../concepts/risk-and-confirmation.md). `risk.yaml` can change it. |
 | `trustedOutput` | boolean | `false` | `true` only when results never hold text that other people can write. Otherwise the run counts as [tainted](../concepts/untrusted-content.md). |
 | `methods` | list | `[GET]` | HTTP methods the tool may send: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`. |
@@ -114,7 +114,7 @@ export function set(args, marshal) {
 | `http.request(connection, options)` | Sends a request. Options: `method`, `path`, `query`, `accept` and one of `json`, `form`, `text`. |
 | `settings` | Values of the declared settings. |
 | `language`, `timeZone` | `de` or `en`, and the IANA name of the user's time zone. |
-| `now()` | Current time in milliseconds since 1970. |
+| `now()` | Current time in the user's time zone as ISO 8601 text, for example `2026-12-17T20:07:04+01:00`. For milliseconds, use `Date.now()`. |
 | `log(text)` | Writes a line to Marshal's log. |
 | `fail(code, message)` | Ends the call with the error `<id>.<code>`. |
 
@@ -140,7 +140,7 @@ Marshal fixes these limits for every call:
 | Requests per call | 20 |
 | Size of one response | 5 MB |
 | Size of the result | 256 KB |
-| Memory | 64 MB |
+| Memory | 64 MB in total, freed memory included |
 | Statements | 5 million |
 | Calls of all plugins at once | 4 |
 

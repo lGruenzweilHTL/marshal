@@ -23,7 +23,11 @@ A plugin SHALL be a folder `/config/plugins/<id>/` with a manifest `plugin.yaml`
 - **THEN** the plugin is rejected with an error naming the supported versions
 
 ### Requirement: Plugin files are reviewable text
-A plugin SHALL contain only UTF-8 text files: at most 64 files, 256 KB each and 1 MB in total. Symbolic links SHALL be refused. Values that look like credentials SHALL be refused by the same check as other configuration text.
+A plugin SHALL contain only UTF-8 text files: at most 64 files, 256 KB each and 1 MB in total. Symbolic links SHALL be refused, and so SHALL characters that make a text read differently than it runs: text direction controls, other control characters, and line breaks that a browser does not show. Values that look like credentials SHALL be refused by the same check as other configuration text.
+
+#### Scenario: Code behind an invisible line break
+- **WHEN** a comment in `plugin.js` contains U+2028 followed by code
+- **THEN** the plugin is rejected with an error naming file and line
 
 #### Scenario: Binary file
 - **WHEN** a plugin folder contains a compiled library
@@ -38,14 +42,22 @@ A plugin SHALL contain only UTF-8 text files: at most 64 files, 256 KB each and 
 - **THEN** the plugin is rejected with an error naming file and line without the value
 
 ### Requirement: Plugin failures are isolated
-An invalid plugin SHALL be rejected on its own with an error on the config view and a warning on `/health`. Other plugins, tool sources and built-in tools SHALL keep working.
+An invalid plugin SHALL be rejected on its own with an error on the config view and a warning on `/health`. Other plugins, tool sources and built-in tools SHALL keep working. No content of a plugin folder SHALL stop Marshal from starting. When the tools of an active plugin clash with another source, its page and `/health` SHALL say so.
 
 #### Scenario: One broken plugin
 - **WHEN** one of two approved plugins gets an invalid manifest
 - **THEN** its tools disappear, the error is shown, and the other plugin's tools keep working
 
+#### Scenario: Id of an MCP server
+- **WHEN** an approved plugin has the same id as a configured MCP server
+- **THEN** the MCP server keeps its tools, and the plugin's page and `/health` say that the plugin's tools are missing
+
 ### Requirement: Declared tools
-The manifest SHALL declare every tool with its description, parameter schema and, optionally, `tier`, `trustedOutput`, `methods`, `persists` and filler lines. Missing values SHALL mean the cautious choice: tier `confirm`, untrusted output, and only `GET` requests. A tool that declares any method other than `GET` SHALL always count as `persists`.
+The manifest SHALL declare every tool with its description, parameter schema and, optionally, `tier`, `trustedOutput`, `methods`, `persists` and filler lines. Missing values SHALL mean the cautious choice: tier `confirm`, untrusted output, and only `GET` requests. A tool that declares any method other than `GET` SHALL always count as `persists`. A malformed parameter schema and a key that is written twice SHALL be errors of the plugin.
+
+#### Scenario: Malformed parameter schema
+- **WHEN** a parameter has the type `text`, which JSON schema does not know
+- **THEN** the plugin is rejected with an error naming the line
 
 #### Scenario: Defaults
 - **WHEN** a tool declares only a description and parameters

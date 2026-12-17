@@ -13,7 +13,7 @@ Ein Plugin ist ein Ordner `/config/plugins/<id>/`, der Marshal Werkzeuge und Ski
 | `plugin.js` | bei Werkzeugen | Ein JavaScript-Modul, das pro Werkzeug eine Funktion exportiert. |
 | `skills/<name>/SKILL.md` | nein | [Skills](skills-format.md), die mit dem Plugin laden. |
 
-Ein Plugin braucht mindestens ein Werkzeug oder einen Skill. Andere Textdateien sind erlaubt und werden bei der Prüfung angezeigt. Die Grenzen sind 64 Dateien, 256 KB pro Datei und 1 MB insgesamt. Binärdateien, symbolische Links und Zeichen, die die Textrichtung ändern, werden abgelehnt.
+Ein Plugin braucht mindestens ein Werkzeug oder einen Skill. Andere Textdateien sind erlaubt und werden bei der Prüfung angezeigt. Die Grenzen sind 64 Dateien, 256 KB pro Datei und 1 MB insgesamt. Binärdateien, symbolische Links, Steuerzeichen, unübliche Zeilenumbrüche (ein einzelnes CR, U+2028, U+2029) und Zeichen, die die Textrichtung ändern, werden abgelehnt, weil sie Code vor dem Leser verstecken können.
 
 ## Beispiel
 
@@ -84,7 +84,7 @@ Unbekannte Schlüssel sind Fehler, ebenso Anker und Aliasse in YAML.
 | Schlüssel | Typ | Standard | Beschreibung |
 |---|---|---|---|
 | `description` | Zeichenkette | Pflicht | Sagt dem Modell, was das Werkzeug tut und wann es passt. |
-| `parameters` | JSON-Schema | Pflicht | Argumente, mit `type: object`. |
+| `parameters` | JSON-Schema | Pflicht | Argumente, mit `type: object`. Ein ungültiges Schema ist ein Fehler. |
 | `tier` | `safe` oder `confirm` | `confirm` | Standard-[Stufe](../concepts/risk-and-confirmation.md). `risk.yaml` kann sie ändern. |
 | `trustedOutput` | Wahrheitswert | `false` | Nur `true`, wenn Ergebnisse nie Text enthalten, den andere schreiben können. Sonst gilt der Durchlauf als [tainted](../concepts/untrusted-content.md). |
 | `methods` | Liste | `[GET]` | HTTP-Methoden, die das Werkzeug senden darf: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`. |
@@ -114,7 +114,7 @@ export function set(args, marshal) {
 | `http.request(connection, options)` | Sendet eine Anfrage. Optionen: `method`, `path`, `query`, `accept` und eine von `json`, `form`, `text`. |
 | `settings` | Werte der deklarierten Einstellungen. |
 | `language`, `timeZone` | `de` oder `en`, und der IANA-Name der Zeitzone des Benutzers. |
-| `now()` | Aktuelle Zeit in Millisekunden seit 1970. |
+| `now()` | Aktuelle Zeit in der Zeitzone des Benutzers als Text nach ISO 8601, zum Beispiel `2026-12-17T20:07:04+01:00`. Für Millisekunden nimm `Date.now()`. |
 | `log(text)` | Schreibt eine Zeile ins Log von Marshal. |
 | `fail(code, message)` | Beendet den Aufruf mit dem Fehler `<id>.<code>`. |
 
@@ -140,7 +140,7 @@ Marshal legt diese Grenzen für jeden Aufruf fest:
 | Anfragen pro Aufruf | 20 |
 | Größe einer Antwort | 5 MB |
 | Größe des Ergebnisses | 256 KB |
-| Speicher | 64 MB |
+| Speicher | 64 MB insgesamt, freigegebener Speicher zählt mit |
 | Anweisungen | 5 Millionen |
 | Gleichzeitige Aufrufe aller Plugins | 4 |
 
