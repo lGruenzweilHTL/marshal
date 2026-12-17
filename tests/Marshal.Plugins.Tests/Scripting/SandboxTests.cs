@@ -167,6 +167,63 @@ public sealed class SandboxTests
     }
 
     [Theory]
+    [InlineData("return new Array(1000).fill(20000000).map('x'.repeat, 'x').length;")]
+    [InlineData("return Array.from({ length: 1000 }, 'x'.repeat.bind('x', 20000000)).length;")]
+    [InlineData("const s = 'x'.repeat(10000000); return new Array(1000).fill(1).map(String.prototype.toUpperCase, s).length;")]
+    [InlineData("const a = new Array(100000).fill(0); return new Array(5000).fill(0).map(Array.prototype.slice, a).length;")]
+    [InlineData("const a = new Array(100000).fill(0); return new Array(5000).fill(0).map(Array.prototype.map.bind(a, Math.abs)).length;")]
+    [InlineData("const s = 'x'.repeat(10000000); return new Array(1000).fill(0).map(String.prototype.toUpperCase.call.bind(String.prototype.toUpperCase, s)).length;")]
+    [InlineData("return 'x'.repeat(5000000).match(/x/g).length;")]
+    [InlineData("return /(x)/g[Symbol.match]('x'.repeat(5000000)).length;")]
+    [InlineData("return RegExp.escape('-'.repeat(14000000)).length;")]
+    [InlineData("return Object.keys('x'.repeat(5000000)).length;")]
+    [InlineData("return Object.entries(new String('x'.repeat(5000000))).length;")]
+    [InlineData("return Object.assign({}, 'x'.repeat(5000000)).length;")]
+    [InlineData("return Object.getOwnPropertyDescriptors('x'.repeat(5000000)).length;")]
+    [InlineData("marshal.http.get('api', 'x', { query: 'x'.repeat(5000000) }); return 1;")]
+    public async Task BuiltInsWithoutOwnStatements_CountAgainstTheMemory(string body)
+    {
+        long before = GC.GetTotalAllocatedBytes();
+
+        Result<string> result = await new ScriptRunner().RunAsync(body);
+
+        Assert.Equal("plugin.limit", result.Error.Code);
+        Assert.True(GC.GetTotalAllocatedBytes() - before < 200_000_000, $"allocated {(GC.GetTotalAllocatedBytes() - before) / 1_000_000} MB");
+    }
+
+    [Fact]
+    public async Task WrappedBuiltIns_BehaveLikeTheOriginals()
+    {
+        Result<string> result = await new ScriptRunner().RunAsync("""
+            const sticky = /a/gy;
+            return [
+              'a1b22'.match(/\d+/g), 'abc'.match(/x/g), 'a1'.match(/(\d)/).index, 'abc'.match('b')[0], 'ab'.match(/(?:)/g), 'aab'.match(sticky), sticky.lastIndex,
+              'ab'.padStart(4, '-'), 'Ab'.toUpperCase(), ' a '.trim(), [1, 2, 3].slice(1), [1, 2].map(n => n * 2), [3, 1, 2].toSorted(), [1].concat([2], 3),
+              Array.from({ length: 2 }, (_, i) => i), Array.from('ab'), Math.max.apply(null, [1, 3]), [].slice.call([1, 2], 1),
+              Object.keys({ a: 1 }), Object.entries({ a: 1 }), Object.assign({ a: 1 }, { b: 2 }), Object.keys('ab'),
+              [''.repeat.name, ''.repeat.length, [].map.name, [].map.length, Object.assign.length], [1, 2, 3].map(function () { return this.k; }, { k: 1 }),
+            ];
+            """);
+
+        Assert.Equal(
+            """[["1","22"],null,1,"b",["","",""],["a","a"],0,"--ab","AB","a",[2,3],[2,4],[1,2,3],[1,2,3],[0,1],["a","b"],3,[2],["a"],[["a",1]],{"a":1,"b":2},["0","1"],["repeat",1,"map",1,2],[1,1,1]]""",
+            result.Value);
+    }
+
+    [Fact]
+    public async Task ThreadCannotStart_PlaceIsGivenBack()
+    {
+        var runner = new ScriptRunner { Limits = PluginLimits.Default with { ParallelCalls = 1, TotalTime = TimeSpan.FromSeconds(1) } };
+        PluginScript script = runner.Host.Parse("export function run() { return 1; }", ["run"]).Script!;
+        runner.Host.StartThread = _ => throw new InsufficientMemoryException();
+
+        Assert.Equal("plugin.failed", (await runner.RunAsync(script)).Error.Code);
+        runner.Host.StartThread = thread => thread.Start();
+
+        Assert.Equal("1", (await runner.RunAsync(script)).Value);
+    }
+
+    [Theory]
     [InlineData("return JSON.stringify(nested);")]
     [InlineData("return String(nested);")]
     [InlineData("return nested + '';")]

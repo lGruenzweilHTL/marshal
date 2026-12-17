@@ -228,6 +228,60 @@
   replace(globalThis, 'encodeURIComponent', function (text) { return limited(encode, `${text}`); });
   replace(globalThis, 'decodeURIComponent', function (text) { return limited(decode, `${text}`); });
 
+  replace(RegExp.prototype, Symbol.match, function (input) {
+    const text = `${input}`;
+    if (!this.global) return exec(this, text);
+    const out = [];
+    this.lastIndex = 0;
+    for (let found = exec(this, text); found !== null; found = exec(this, text)) {
+      out[out.length] = found[0];
+      if (found[0] === '') this.lastIndex += this.unicode && codePointAt(text, this.lastIndex) > 0xffff ? 2 : 1;
+    }
+    return out.length === 0 ? null : out;
+  });
+  const escape = RegExp.escape;
+  replace(RegExp, 'escape', function (text) { return typeof text === 'string' ? limited(escape, text) : escape(text); });
+
+  // Objects: listing the characters of a long text as properties takes over a hundred bytes each. The spread `{...text}`
+  // and `for (const key in text)` are syntax and cannot be replaced.
+
+  const keepLength = (wrapper, original) => defineProperty(wrapper, 'length', { value: original.length, configurable: true });
+  const maxListed = 100000;
+  const listable = value => {
+    if ((typeof value === 'string' || value instanceof String) && value.length > maxListed) tooLong();
+    return value;
+  };
+  for (const name of ['keys', 'values', 'entries', 'getOwnPropertyNames', 'getOwnPropertyDescriptors', 'assign', 'defineProperties', 'create', 'freeze', 'isFrozen', 'seal', 'isSealed']) {
+    const original = Object[name];
+    replace(Object, name, keepLength({ [name](...values) {
+      for (let i = 0; i < values.length; i++) listable(values[i]);
+      return original(...values);
+    } }[name], original));
+  }
+
+  // Limits are checked before every statement, and a built-in function runs none: `sizes.map('x'.repeat, 'x')` would
+  // allocate without end. As a script function, each call is checked.
+
+  const apply = uncurry(Function.prototype.apply);
+  const checked = (target, name) => {
+    const original = target[name];
+    const wrapper = { [name](...values) {
+      const result = apply(original, this, values);
+      return result;
+    } }[name];
+    replace(target, name, keepLength(wrapper, original));
+  };
+  const allocating = [
+    [String.prototype, ['repeat', 'padStart', 'padEnd', 'slice', 'substring', 'substr', 'split', 'trim', 'trimStart', 'trimEnd', 'toUpperCase', 'toLowerCase', 'toLocaleUpperCase', 'toLocaleLowerCase', 'toWellFormed']],
+    [Array.prototype, ['slice', 'splice', 'concat', 'map', 'filter', 'flatMap', 'toSorted', 'toReversed', 'toSpliced', 'with']],
+    [Set.prototype, ['union', 'intersection', 'difference', 'symmetricDifference']],
+    [Array, ['from', 'of']],
+    [Object, ['fromEntries', 'groupBy']],
+    [Map, ['groupBy']],
+    [Function.prototype, ['call', 'apply']],
+  ];
+  for (const [target, names] of allocating) for (const name of names) if (typeof target[name] === 'function') checked(target, name);
+
   // Functions that lead back to types the allowlist removed, or that nest without a limit.
 
   const iterator = getPrototypeOf(getPrototypeOf([][Symbol.iterator]()));
@@ -251,7 +305,7 @@
     const add = (key, value) => {
       if (value !== undefined && value !== null) out[out.length] = [key, `${value}`];
     };
-    for (const key of keys(values ?? {})) {
+    for (const key of keys(listable(values ?? {}))) {
       const value = values[key];
       if (isArray(value)) for (let i = 0; i < value.length; i++) add(key, value[i]);
       else add(key, value);

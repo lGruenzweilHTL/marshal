@@ -140,6 +140,8 @@ The approval row keeps the approved files, at most 1 MB, so the screen can show 
   `ArrayBuffer`, `ShadowRealm` and whatever a later Jint version adds. A test compares the remaining names with the list.
 - String compilation, module loading and .NET interop are off. The host is exposed as functions that take and return
   strings; a small prelude written by Marshal builds the `marshal` object from them.
+- Limits are checked before every statement, and a built-in runs none. Built-ins that allocate are therefore wrapped in
+  script functions, so `sizes.map('x'.repeat, 'x')` is checked at every call; global `match` is written in script.
 - Built-ins that recurse or grow without a limit check are replaced in the prelude: `JSON.stringify` is the bounded
   writer of decision 5 (value only, no replacer or indent), `join`, `toString` and `flat` of arrays count their depth,
   `replace`, `replaceAll`, `split`, `concat`, `normalize` and the URI functions are bounded, iterator helpers are removed.
@@ -221,7 +223,9 @@ references Jint. Plugin sources are registered after MCP, so on a namespace clas
 ## Risks / Trade-offs
 
 - [A Jint built-in allocates a lot between two limit checks] → allowlisted globals, caps on arrays, responses and
-  results, at most 4 calls, approval. A memory limit on the container remains the last resort; the docs say so.
+  results, at most 4 calls, approval. Known gap: `{...text}`, `{...rest} = text` and `for (key in text)` with a text of
+  millions of characters are syntax, cannot be wrapped and can use gigabytes. A memory limit on the container remains
+  the last resort; the docs say so.
 - [Admins approve without reading] → the permission summary comes first, cautious defaults make anything unusual visible,
   changed permissions are marked on updates.
 - [A plugin sends data to its own server] → possible by design for an approved plugin. Only its arguments and its

@@ -15,6 +15,9 @@ public sealed partial class JintScriptHost(PluginLimits limits, TimeProvider tim
 
     private readonly SemaphoreSlim _running = new(limits.ParallelCalls, limits.ParallelCalls);
 
+    /// <summary>Starts the thread of a call; replaced in tests, because the system may have no memory for one.</summary>
+    internal Action<Thread> StartThread { get; set; } = thread => thread.Start();
+
     /// <inheritdoc />
     public PluginScriptParse Parse(string source, IReadOnlyCollection<string> tools) =>
         PluginScriptChecker.Parse(source, tools, limits.RegexTime);
@@ -33,7 +36,16 @@ public sealed partial class JintScriptHost(PluginLimits limits, TimeProvider tim
             IsBackground = true,
             Name = $"plugin {call.PluginId}",
         };
-        thread.Start();
+        try
+        {
+            StartThread(thread);
+        }
+        catch (Exception exception) when (exception is OutOfMemoryException or ThreadStartException)
+        {
+            Release();
+            LogUnexpected(logger, exception, call.PluginId, call.Tool.Name);
+            return PluginErrors.Failed;
+        }
 
         try
         {
