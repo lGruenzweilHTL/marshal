@@ -14,6 +14,7 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 
 namespace Marshal.Api.Tests.Http;
 
@@ -73,6 +74,9 @@ public sealed class MarshalApiFactory : WebApplicationFactory<Program>
     /// <summary>Extra service registrations applied after the host's own (e.g. a fake IdP backchannel).</summary>
     public Action<IServiceCollection>? TestServices { get; set; }
 
+    /// <summary>Start on an empty database and apply every migration, instead of starting from a migrated copy.</summary>
+    public bool EmptyDatabase { get; init; }
+
     /// <summary>Creates a token for the instance owner and returns a client that sends it.</summary>
     public async Task<HttpClient> ClientWithTokenAsync(params string[] scopes)
     {
@@ -113,6 +117,11 @@ public sealed class MarshalApiFactory : WebApplicationFactory<Program>
                 services.AddSingleton(tool);
 
             TestServices?.Invoke(services);
+
+            // First, so the copy is there before the startup work opens the database. Not earlier: a failed
+            // configuration stage must leave no database behind.
+            if (!EmptyDatabase)
+                services.Insert(0, ServiceDescriptor.Singleton<IHostedService>(new MigratedDatabase.CopyOnStart(Path.Combine(_settings["paths:data"]!, "marshal.db"))));
         });
     }
 

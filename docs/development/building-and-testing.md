@@ -21,6 +21,18 @@ npm run build       # gen:types + vue-tsc + Vite: fails on unhandled API contrac
 ```
 :::
 
+### Limit resources
+
+On a shared or small machine, cap memory and CPU. The test project is an executable, so you can start it directly:
+
+```sh
+dotnet build tests/Marshal.Api.Tests
+systemd-run --user --scope -p MemoryMax=3G -p MemorySwapMax=0 -p CPUQuota=200% nice \
+  tests/Marshal.Api.Tests/bin/Debug/net10.0/Marshal.Api.Tests
+```
+
+`-class <full name>` and `-namespace <name>` select tests, `-maxThreads 2` lowers the parallelism.
+
 ## Rules
 
 - Write the failing test first.
@@ -45,7 +57,7 @@ npm run build       # gen:types + vue-tsc + Vite: fails on unhandled API contrac
 | `TestDatabase`, `TestExecutionContext` | An isolated SQLite database, an execution context with an owner |
 | `InMemoryPendingActionStore`, `InMemorySessionStore`, `InMemoryRunRecorder` | Confirmation, session and run stores |
 
-In-process HTTP and websocket fakes use `Microsoft.AspNetCore.TestHost`; API tests use `WebApplicationFactory`.
+In-process HTTP and websocket fakes use `Microsoft.AspNetCore.TestHost`; API tests use `WebApplicationFactory`: `MarshalApiFactory` starts one host per test on a copy of a database that is migrated once per test run. Set `EmptyDatabase` to test the migrating start, and always dispose the factory.
 
 ## Coverage gate
 

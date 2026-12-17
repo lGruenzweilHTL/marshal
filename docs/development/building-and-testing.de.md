@@ -21,6 +21,18 @@ npm run build       # gen:types + vue-tsc + Vite: scheitert an nicht behandelten
 ```
 :::
 
+### Ressourcen begrenzen
+
+Begrenz auf einem geteilten oder kleinen Rechner Arbeitsspeicher und CPU. Das Testprojekt ist ein ausführbares Programm, du kannst es also direkt starten:
+
+```sh
+dotnet build tests/Marshal.Api.Tests
+systemd-run --user --scope -p MemoryMax=3G -p MemorySwapMax=0 -p CPUQuota=200% nice \
+  tests/Marshal.Api.Tests/bin/Debug/net10.0/Marshal.Api.Tests
+```
+
+`-class <voller Name>` und `-namespace <Name>` wählen Tests aus, `-maxThreads 2` verringert die Parallelität.
+
 ## Regeln
 
 - Schreib zuerst den fehlschlagenden Test.
@@ -45,7 +57,7 @@ npm run build       # gen:types + vue-tsc + Vite: scheitert an nicht behandelten
 | `TestDatabase`, `TestExecutionContext` | Eine isolierte SQLite-Datenbank, einen Ausführungskontext mit Eigentümer |
 | `InMemoryPendingActionStore`, `InMemorySessionStore`, `InMemoryRunRecorder` | Speicher für Bestätigungen, Sitzungen und Durchläufe |
 
-HTTP- und Websocket-Fakes im Prozess nutzen `Microsoft.AspNetCore.TestHost`; API-Tests nutzen `WebApplicationFactory`.
+HTTP- und Websocket-Fakes im Prozess nutzen `Microsoft.AspNetCore.TestHost`; API-Tests nutzen `WebApplicationFactory`: `MarshalApiFactory` startet pro Test einen Host auf einer Kopie einer Datenbank, die einmal pro Testlauf migriert wird. Setz `EmptyDatabase`, um den Start mit Migration zu testen, und gib die Factory immer mit `Dispose` frei.
 
 ## Abdeckungsgrenze
 

@@ -4,6 +4,11 @@ All notable changes to Marshal are documented here. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Changed
+
+- The webhook rate limit is released when the host stops. Limit and responses are unchanged.
+- API tests start from a database migrated once per run, and stopped test hosts no longer stay in memory.
+
 ## [0.1.0] - 2026-12-17
 
 First tagged release. The configuration format can still change between `0.x` versions; breaking changes are listed here.
