@@ -1,10 +1,12 @@
 # Changelog
 
-All notable changes to Marshal are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Marshal has no tagged release yet, so everything below is unreleased.
+All notable changes to Marshal are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-Development started on 2026-09-28. The latest work in the history is dated 2026-10-20.
+## [0.1.0] - 2026-12-17
+
+First tagged release. The configuration format can still change between `0.x` versions; breaking changes are listed here.
 
 ### Added
 
@@ -47,10 +49,17 @@ Development started on 2026-09-28. The latest work in the history is dated 2026-
 - Time to first delta per run, a voice timeline in the run detail and "slowest first words" sorting in the runs list.
 - Screenshot sweep (`npm run screenshots`) over every web route at phone and desktop width, with layout checks.
 - Docker image, compose file, example `/config` files and clean startup failure messages that list every configuration problem.
+- Config editor for admins: forms and raw text for the files under `/config`, with validation before saving, change history and conflict detection. Needs a writable `/config` mount; comments and formatting are kept.
+- Token scope groups (`stats`, `tasks`, `mcp`, `hooks`) and the `home-assistant` preset, which expand to single scopes when a token is created.
+- `GET /api/v1/stats` and `/api/v1/stats/schedule` with costs, open items and task run times for Home Assistant sensors, limited by the `stats:*` scopes.
+- Memory graph with zoom, pan, type filters and project backdrops, and a local graph in the chunk editor (`GET /api/v1/memory/chunks/{id}/graph`).
 - Documentation site built with Clay from `docs/`, in Marshal's visual style, with the API v1 reference and request cells generated from the OpenAPI document; deployed to GitHub Pages.
 
 ### Changed
 
+- **Breaking:** `/api/v1/events` checks a scope per topic for API tokens. Tokens without the topic's scope get 403.
+- Costs are counted per UTC day and month.
+- The Home Assistant custom component moved to its own repository, [`marshal-ha`](https://github.com/lGruenzweilHTL/marshal-ha).
 - The OpenAPI document names each operation by its route below `/api/v1` (the former summary is its description) and declares the `apiToken` and `session` security schemes with each operation's requirements.
 - Traces follow the OpenTelemetry GenAI semantic conventions (version 1.41) and are emitted while a run executes. Model and embedding calls get `chat` and `embeddings` spans, and MCP requests carry the trace context. Rename dashboards and queries: `marshal.run` is now `invoke_agent`, `marshal.model_call` is now `chat`, and `marshal.tool_call` is now `execute_tool`. The step spans `marshal.context` and `marshal.reply` are gone; with `telemetry.captureContent: true`, the input and reply are attributes of `invoke_agent`. Step attributes moved to convention names (`marshal.model` and `marshal.tier` to `gen_ai.request.model`, `marshal.tokens_in` and `marshal.tokens_out` to `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens`).
 - Startup failures list each problem with its file and key instead of failing on the first one.
@@ -58,4 +67,5 @@ Development started on 2026-09-28. The latest work in the history is dated 2026-
 - Reply steps are recorded in full, so the chat history shows the whole reply.
 - The system prompt orders context contributors by stability (`static`, `session`, `turn`) before their order value, so provider prompt caches keep a longer prefix.
 
-[Unreleased]: https://github.com/lGruenzweilHTL/marshal/commits/master
+[Unreleased]: https://github.com/lGruenzweilHTL/marshal/compare/v0.1.0...master
+[0.1.0]: https://github.com/lGruenzweilHTL/marshal/releases/tag/v0.1.0

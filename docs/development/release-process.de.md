@@ -5,7 +5,7 @@ description: "Wie ein Release von Marshal gebaut und veröffentlicht wird; eine 
 
 # Release-Ablauf
 
-Wie ein Release von Marshal gebaut und veröffentlicht wird. Eine Automatisierung gibt es noch nicht: Der einzige Workflow, `.github/workflows/docs.yaml`, veröffentlicht die Doku-Website. Kein CI führt Tests aus oder veröffentlicht Images, und noch keine Version hat ein Tag.
+Wie ein Release von Marshal gebaut und veröffentlicht wird. Eine Automatisierung gibt es noch nicht: Der einzige Workflow, `.github/workflows/docs.yaml`, veröffentlicht die Doku-Website. Kein CI führt Tests aus oder veröffentlicht Images; Releases werden von Hand getaggt.
 
 ## Versionen
 

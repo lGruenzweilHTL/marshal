@@ -5,7 +5,7 @@ description: "How a Marshal release is built and published; there is no release 
 
 # Release process
 
-How a Marshal release is built and published. There is no release automation yet: the only workflow, `.github/workflows/docs.yaml`, deploys the docs site. No CI runs tests or publishes images, and no version has been tagged.
+How a Marshal release is built and published. There is no release automation yet: the only workflow, `.github/workflows/docs.yaml`, deploys the docs site. No CI runs tests or publishes images; releases are tagged by hand.
 
 ## Versions
 

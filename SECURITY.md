@@ -12,7 +12,7 @@ Include the affected version or commit, the steps to reproduce, and the impact y
 
 ## Supported versions
 
-Marshal has no tagged release yet. Once releases exist, only the latest release receives security fixes. Until then, only the current `master` branch is supported.
+Only the latest [release](https://github.com/lGruenzweilHTL/marshal/releases) and the current `master` branch receive security fixes.
 
 ## Threat model in short
 
