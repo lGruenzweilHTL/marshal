@@ -36,7 +36,7 @@ The path comes from `paths.data` (environment `MARSHAL__Paths__Data`, default `/
 
 | Path | Content | Back up | Safe to delete |
 |---|---|---|---|
-| `marshal.db` | All Marshal data: sessions, runs, memory, tasks, notifications, accounts, artifact records, encrypted secrets. Every user-owned row has an `owner_id`. | Yes | No |
+| `marshal.db` | All Marshal data: sessions, runs, memory, tasks, notifications, accounts, artifact records, encrypted secrets, and the approved files of each plugin. Every user-owned row has an `owner_id`. | Yes | No |
 | `marshal.db-wal`, `marshal.db-shm` | SQLite write-ahead log and shared memory. SQLite manages them. | Part of the database | No, not while Marshal runs |
 | `marshal.db.<yyyyMMddHHmmss>.bak` | A full copy of the database taken before Marshal applies pending migrations, named with the UTC time. Marshal keeps them. See [upgrading](../installation/upgrading.md). | Optional | Yes, once the upgrade works |
 | `keys/` | Data Protection keys. They decrypt secrets stored in the database. Without them those secrets are lost. | Yes | No |
@@ -56,7 +56,7 @@ The path comes from `paths.data` (environment `MARSHAL__Paths__Data`, default `/
 
 | Location | Content |
 |---|---|
-| `/config` | Human-edited configuration (`marshal.yaml`, `risk.yaml`, `satellites.yaml`, `mcp/`, `skills/`, `templates/`, `tasks/`). Mounted read-only. No secrets. |
+| `/config` | Human-edited configuration (`marshal.yaml`, `risk.yaml`, `satellites.yaml`, `plugins.yaml`, `plugins/`, `mcp/`, `skills/`, `templates/`, `tasks/`). Mounted read-only. No secrets. |
 | `/run/secrets` | Docker secret files, read by the secret store. |
 
 See [volumes and layout](../installation/volumes-and-layout.md) for the installation view.

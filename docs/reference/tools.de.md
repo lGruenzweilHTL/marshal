@@ -35,14 +35,15 @@ Jedes Werkzeug, das das Modell bekommen kann, nach Integration gruppiert, mit Ri
 | `notes` | `list`, `read`, `search` | Eingebaut |
 | `web` | `search`, `answer` | Eingebaut (SearXNG) |
 | `media` | `search`, `request`, `requests`, `upcoming`, `downloads` | Eingebaut (Seerr, Sonarr, Radarr) |
-| `infra` | `overview`, `guests`, `storage`, `tasks` | Eingebaut (Proxmox VE) |
+| `infra` | `overview`, `guests`, `storage`, `tasks` | Mitgeliefertes Plugin (Proxmox VE) |
 | `repos` | `prs`, `pr`, `issues`, `issue`, `runs`, `run_log` | Eingebaut (GitHub) |
 | `artifacts` | `list`, `show`, `inspect` | Eingebaut |
 | `system` | `health` | Eingebaut |
 | `maintenance` | `status`, `done` | Eingebaut |
 | `ha` und andere | Was der Server meldet | [MCP-Server](#werkzeuge-von-mcp-servern) |
+| Die Id eines Plugins | Die Werkzeuge, die seine `plugin.yaml` deklariert | [Plugins](../configuration/plugins-format.md) |
 
-Die Namensräume `agent`, `memory`, `tasks`, `notifications`, `timers`, `mail`, `rss`, `printer`, `calendar`, `notes`, `places`, `energy`, `artifacts`, `infra`, `repos`, `media`, `music`, `system`, `maintenance` und `web` sind für eingebaute Werkzeuge reserviert. Ein MCP-Server mit einer dieser IDs wird abgelehnt.
+Die Namensräume `agent`, `memory`, `tasks`, `notifications`, `timers`, `mail`, `rss`, `printer`, `calendar`, `notes`, `places`, `energy`, `artifacts`, `infra`, `repos`, `media`, `music`, `system`, `maintenance` und `web` sind für eingebaute Werkzeuge reserviert. Ein MCP-Server oder Plugin mit einer dieser IDs wird abgelehnt.
 
 Marshal hat kein Werkzeug, das Mail sendet, keines, das rohen G-Code sendet, und keines, das Mails, Dateien oder Kalendertermine löscht. Diese Fähigkeiten existieren nicht als Codepfade.
 

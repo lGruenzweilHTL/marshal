@@ -14,11 +14,12 @@ Admins edit the files in `/config` from the web UI under **System > Configuratio
 | `marshal.yaml` | `marshal` | Form and raw | Restart pending. Marshal reads the file at startup only. |
 | `risk.yaml` | `risk` | Form and raw | Reloads at once. |
 | `satellites.yaml` | `satellites` | Form and raw | Reloads at once. |
+| `plugins.yaml` | `plugins` | Form and raw | Reloads at once. |
 | `mcp/*.yaml` | `mcp` | Form and raw | Reloads at once. |
 | `skills/<name>/**` | `skill` | Frontmatter form of `SKILL.md`, raw for all files | Reloads at once. |
 | `templates/*.md` | `template` | Frontmatter form, raw | Reloads at once. |
 
-`tasks/` is not editable: Marshal does not read it. You can create and delete files of the editable kinds. Deleting `skills/<name>/SKILL.md` deletes the whole skill folder.
+`tasks/` is not editable: Marshal does not read it. Files in `plugins/<id>/` are read-only in the web UI: you [approve](../guides/integrations/plugins.md#approve-a-plugin) them there and change them on disk. You can create and delete files of the editable kinds. Deleting `skills/<name>/SKILL.md` deletes the whole skill folder.
 
 ## Rules
 

@@ -10,13 +10,15 @@ Was in `/config` und `/data` liegt und was du sichern musst.
 
 ## `/config`
 
-Von Hand bearbeitet, git-tauglich, ohne Secrets. Häng es schreibgeschützt ein. Marshal beobachtet es: Risikoregeln, Satellitenprofile, Skills, Templates, Aufgaben und MCP-Server laden ohne Neustart neu. Modelle, Authentifizierung und die meisten Abschnitte von `marshal.yaml` brauchen einen Neustart. Ein Neuladen, das die Validierung nicht besteht, behält die vorherige Konfiguration und protokolliert den Fehler.
+Von Hand bearbeitet, git-tauglich, ohne Secrets. Häng es schreibgeschützt ein. Marshal beobachtet es: Risikoregeln, Satellitenprofile, Skills, Templates, Aufgaben, Plugins und MCP-Server laden ohne Neustart neu. Modelle, Authentifizierung und die meisten Abschnitte von `marshal.yaml` brauchen einen Neustart. Ein Neuladen, das die Validierung nicht besteht, behält die vorherige Konfiguration und protokolliert den Fehler.
 
 | Pfad | Inhalt |
 |---|---|
 | `marshal.yaml` | Konfiguration der Instanz |
 | `risk.yaml` | Risikoregeln |
 | `satellites.yaml` | Profile pro Satellit |
+| `plugins.yaml` | Einstellungen von Plugins |
+| `plugins/` | Plugins, je ein Ordner |
 | `mcp/` | MCP-Server-Dateien, eine pro Server |
 | `skills/` | Skills (`SKILL.md`) |
 | `templates/` | Agent-Templates |

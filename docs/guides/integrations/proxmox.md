@@ -55,7 +55,7 @@ Give Marshal read-only access to your Proxmox VE cluster so it can report on nod
    - `proxmox.tokenSecret must name a secret.`
    - `proxmox.certificateFingerprint must be a SHA-256 fingerprint (64 hex digits, colons allowed).`
 
-   Without a `proxmox` section, Marshal registers no `infra_*` tool. Restart Marshal after editing the file.
+   The Proxmox integration is a plugin that is part of Marshal and needs no approval. Without `proxmox.url`, it is inactive and Marshal registers no `infra_*` tool. Restart Marshal after editing the file.
 :::
 
 ## Tools

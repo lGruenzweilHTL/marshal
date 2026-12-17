@@ -14,11 +14,12 @@ Admins bearbeiten die Dateien in `/config` in der Weboberfläche unter **System 
 | `marshal.yaml` | `marshal` | Formular und Rohtext | Neustart ausstehend. Marshal liest die Datei nur beim Start. |
 | `risk.yaml` | `risk` | Formular und Rohtext | Lädt sofort neu. |
 | `satellites.yaml` | `satellites` | Formular und Rohtext | Lädt sofort neu. |
+| `plugins.yaml` | `plugins` | Formular und Rohtext | Lädt sofort neu. |
 | `mcp/*.yaml` | `mcp` | Formular und Rohtext | Lädt sofort neu. |
 | `skills/<name>/**` | `skill` | Frontmatter-Formular von `SKILL.md`, Rohtext für alle Dateien | Lädt sofort neu. |
 | `templates/*.md` | `template` | Frontmatter-Formular, Rohtext | Lädt sofort neu. |
 
-`tasks/` ist nicht bearbeitbar: Marshal liest den Ordner nicht. Du kannst Dateien der bearbeitbaren Typen anlegen und löschen. Das Löschen von `skills/<name>/SKILL.md` löscht den ganzen Skill-Ordner.
+`tasks/` ist nicht bearbeitbar: Marshal liest den Ordner nicht. Dateien in `plugins/<id>/` zeigt die Weboberfläche nur an: Du [gibst sie dort frei](../guides/integrations/plugins.md#ein-plugin-freigeben) und änderst sie auf der Platte. Du kannst Dateien der bearbeitbaren Typen anlegen und löschen. Das Löschen von `skills/<name>/SKILL.md` löscht den ganzen Skill-Ordner.
 
 ## Regeln
 

@@ -5,13 +5,16 @@ description: "Rules for adding an external system to Marshal: project layout, in
 
 # Add an integration
 
-Rules for adding an external system to Marshal. `src/Marshal.Integrations.Proxmox` is the compact reference: an options class, a client interface with one REST implementation, a tool source and one registration method.
+Rules for adding an external system to Marshal. `src/Marshal.Integrations.GitHub` is the compact reference: an options class, a client interface with one REST implementation, a tool source and one registration method.
+
+> [!TIP]
+> An integration is part of Marshal. To add tools for your own instance only, [write a plugin](../guides/integrations/plugins.md).
 
 ::: prompt For a coding agent
 Read CLAUDE.md, STYLE_GUIDE.md and
 https://lgruenzweilhtl.github.io/marshal/development/adding-an-integration.md.
 Then implement the integration of the OpenSpec change
-openspec/changes/<change>/ test first, with the Proxmox integration as the
+openspec/changes/<change>/ test first, with the GitHub integration as the
 reference. Verify the external API against its current documentation, keep
 every client behind a small interface, and work through the documentation
 checklist. Run the tests of the changed
@@ -26,16 +29,16 @@ projects and `npx clay-doc@5 check` until both pass.
 
 ## Interface and options
 
-- One focused client interface (`IProxmoxClient`). Express differences between implementations with capability flags, not `is` checks. Expected failures (host unreachable, entity not found) return a `Result`.
+- One focused client interface (`IGitHubClient`). Express differences between implementations with capability flags, not `is` checks. Expected failures (host unreachable, entity not found) return a `Result`.
 - A sealed options class bound to a `marshal.yaml` section, validated with `ValidateOnStart()`:
 
   ```csharp
-  services.AddOptions<ProxmoxOptions>().Bind(configuration.GetSection("proxmox"))
-      .Validate(options => options.Url is null || options.Url is { IsAbsoluteUri: true, Scheme: "https" }, "proxmox.url must be an absolute https URL.")
+  services.AddOptions<GitHubOptions>().Bind(configuration.GetSection("github"))
+      .Validate(options => options.Repos.Count == 0 || SecretName.IsValid(options.TokenSecret), "github.tokenSecret must name a secret when repos are configured.")
       .ValidateOnStart();
   ```
 
-- Options hold secret **names** (`tokenSecret: proxmox_token`); the client resolves values through `ISecretStore`. Mark those properties `[Secret]`, so startup fails on a literal secret in `/config`.
+- Options hold secret **names** (`tokenSecret: github_token`); the client resolves values through `ISecretStore`. Mark those properties `[Secret]`, so startup fails on a literal secret in `/config`.
 
 ## Registration
 

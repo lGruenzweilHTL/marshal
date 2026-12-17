@@ -72,6 +72,7 @@ Schreib einen Skill, um Marshal einen Ablauf beizubringen, und mach ihn den rich
 
 ::: cards
 - [Agent-Templates](agent-templates.md)
+- [Ein Plugin schreiben](integrations/plugins.md)
 - [Tägliches Briefing](tasks/daily-briefing.md)
 - [Skill-Format](../configuration/skills-format.md)
 :::

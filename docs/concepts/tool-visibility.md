@@ -24,7 +24,7 @@ The usual way to stop an agent from doing something is to refuse the call after 
 
 Every tool has an internal id `<namespace>.<name>`, used in risk rules, satellite policies, template allowlists, run records and the audit log. The model sees a model-facing name `<namespace>_<name>`. The registry maps both ways: the model calls `agent_ask_advisor`, Marshal resolves `agent.ask_advisor`.
 
-Namespaces name capabilities, never providers. These namespaces are reserved for built-in tools: `agent`, `memory`, `tasks`, `notifications`, `timers`, `mail`, `rss`, `printer`, `calendar`, `notes`, `places`, `energy`, `artifacts`, `infra`, `repos`, `media`, `music` and `system`. An MCP server configured with id `mail` or `music` is rejected.
+Namespaces name capabilities, never providers. These namespaces are reserved for built-in tools: `agent`, `memory`, `tasks`, `notifications`, `timers`, `mail`, `rss`, `printer`, `calendar`, `notes`, `places`, `energy`, `artifacts`, `infra`, `repos`, `media`, `music`, `system`, `maintenance` and `web`. An MCP server or plugin with id `mail` or `music` is rejected.
 
 External tool names are sanitized: characters outside `[a-zA-Z0-9_-]` become `_`, and names longer than 64 characters are shortened with a hash suffix. Two tools that map to the same model-facing name cause the later tool source to be rejected. See [tools reference](../reference/tools.md).
 
@@ -41,6 +41,7 @@ Before every model call, Marshal removes a tool from the list when any of these 
 | Confirm-only on a satellite with `denyConfirm` for it | A hallway satellite with `denyConfirm: [printer.*]` sees no confirm-only printer tools. |
 | The tool's own visibility condition fails | `agent.ask_advisor` in voice turns; `mail.list_labels` when no account supports labels; tools of an MCP server that is down; `system.health` without warnings. |
 | The MCP tool waits for approval | A tool that is new or changed after its server's first discovery, until an admin approves it ([tool pinning](../configuration/mcp-servers.md#tool-pinning)). The guard denies calls to it as well. |
+| The plugin is not active | A [plugin](../guides/integrations/plugins.md) that waits for approval, is turned off, has errors or misses a setting. A call that is already planned is refused when the plugin changes in between. |
 
 "Confirm-only" includes taint escalation. In a tainted run, a tool flagged `persists` that would be `safe` counts as `confirm`, so it disappears in subagents and on satellites that deny confirmation for it.
 
@@ -74,7 +75,7 @@ The second check matters because things change between building the list and mak
 
 ## External tools
 
-MCP servers and skills add tools next to the built-in ones. Each source registers and unregisters as a unit when its file changes. A run keeps the tool set it started with; changes apply from the next turn. External tools that no risk rule matches default to `confirm`, so a new MCP server cannot run anything without your approval until you write rules for it. See [custom MCP servers](../guides/integrations/custom-mcp-servers.md) and [risk rules](../guides/risk-rules.md).
+MCP servers and plugins add tools next to the built-in ones. Each source registers and unregisters as a unit when its file changes. A run keeps the tool set it started with; changes apply from the next turn. External tools that no risk rule matches default to `confirm`, so a new MCP server cannot run anything without your approval until you write rules for it. A plugin states the tier of each tool in its `plugin.yaml`, which you approve; without one the tool is `confirm`, and your risk rules win. See [plugins](../guides/integrations/plugins.md), [custom MCP servers](../guides/integrations/custom-mcp-servers.md) and [risk rules](../guides/risk-rules.md).
 
 ## Capabilities that do not exist
 

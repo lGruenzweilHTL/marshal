@@ -23,6 +23,16 @@ erDiagram
         DateTimeOffset decided_at "null"
         OwnerId decided_by "null, no FK"
     }
+    PluginApproval {
+        string plugin_id PK
+        string fingerprint "SHA-256 of the current files"
+        enum state "pending | approved | rejected"
+        string approved_fingerprint "null"
+        json approved_files "null, path to text, kept to show differences"
+        DateTimeOffset first_seen
+        DateTimeOffset decided_at "null"
+        OwnerId decided_by "null, no FK"
+    }
     McpTaskHandle {
         Guid id PK
         OwnerId owner_id FK

@@ -10,13 +10,15 @@ What lives in `/config` and `/data`, and what to back up.
 
 ## `/config`
 
-Human-edited, git-friendly, no secrets. Mount it read-only. Marshal watches it: risk rules, satellite profiles, skills, templates, tasks and MCP servers reload without restart. Models, authentication and most `marshal.yaml` sections need a restart. A reload that fails validation keeps the previous configuration and logs the error.
+Human-edited, git-friendly, no secrets. Mount it read-only. Marshal watches it: risk rules, satellite profiles, skills, templates, tasks, plugins and MCP servers reload without restart. Models, authentication and most `marshal.yaml` sections need a restart. A reload that fails validation keeps the previous configuration and logs the error.
 
 | Path | Content |
 |---|---|
 | `marshal.yaml` | Instance configuration |
 | `risk.yaml` | Risk rules |
 | `satellites.yaml` | Per-satellite profiles |
+| `plugins.yaml` | Settings of plugins |
+| `plugins/` | Plugins, one folder each |
 | `mcp/` | MCP server files, one per server |
 | `skills/` | Skills (`SKILL.md`) |
 | `templates/` | Agent templates |

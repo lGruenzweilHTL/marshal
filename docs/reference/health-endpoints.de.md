@@ -46,7 +46,7 @@ Jede Prüfung hat einen `status` (`healthy`, `degraded` oder `unhealthy`), eine 
 | Prüfung | Gesund | Eingeschränkt oder ungesund |
 |---|---|---|
 | `database` | `reachable`. | `unhealthy`: `unreachable`. |
-| `config` | `loaded`. | `degraded` mit `reload failed`. Die Warnungen nennen jede Datei, deren letztes Neuladen gescheitert ist (`risk.yaml`, `satellites.yaml`: `last reload failed, previous version active`), und Fehler in Skills und Templates (`skills/...`, `templates/...`). Die vorherige Konfiguration bleibt aktiv. |
+| `config` | `loaded`. | `degraded` mit `reload failed`. Die Warnungen nennen jede Datei, deren letztes Neuladen gescheitert ist (`risk.yaml`, `satellites.yaml`, `plugins.yaml`: `last reload failed, previous version active`), und Fehler in Skills und Templates (`skills/...`, `templates/...`). Die vorherige Konfiguration bleibt aktiv. |
 | `secrets` | `resolved`. | `degraded` mit `optional secrets missing`. Die Warnungen nennen die Referenzen: `secret reference <name> does not resolve`. Nur Namen, nie Werte. Ein Secret, das der Start braucht (API-Schlüssel der Modelle, OIDC-Client-Secret, das Home-Assistant-Token), lässt stattdessen den Start scheitern. |
 | `mcp` | `<n> of <m> servers connected`. | `degraded` mit derselben Zählung. Die Warnungen nennen Server, die ausgefallen sind (`MCP server <id> is down: <reason>`) oder sich gerade verbinden, `untrustedTools`-Globs ohne passendes Werkzeug und Konfigurationsfehler in `/config/mcp` (`mcp/<file>: <message>`). Die Werkzeuge eines ausgefallenen Servers sind verborgen; andere Werkzeuge funktionieren weiter. |
 | `memory` | `sqlite-vec <version>`. | `unhealthy` mit dem Fehler, wenn die Erweiterung `sqlite-vec` nicht lädt. Die Vektorsuche scheitert, bis sie lädt. |
@@ -90,6 +90,8 @@ Jede Warnung hat eine Komponente `component` (zum Beispiel `database`, `mcp:pape
 | `mcp.config_rejected` | warning | Eine Datei eines MCP-Servers wurde abgelehnt. |
 | `mcp.untrusted_tools_unmatched` | warning | Ein `untrustedTools`-Glob passt auf kein Werkzeug des Servers. |
 | `mcp.tool_pending` | warning | Ein Werkzeug eines MCP-Servers wartet auf Freigabe ([Werkzeug-Pinning](../configuration/mcp-servers.md#werkzeug-pinning)). |
+| `plugin.pending` | warning | Ein Plugin ist neu oder geändert und wartet auf [Freigabe](../guides/integrations/plugins.md#ein-plugin-freigeben). |
+| `plugin.invalid` | warning | Ein Plugin hat Fehler und ist inaktiv. |
 | `tools.unknown_core_namespace` | warning | `tools.core` nennt einen Namensraum, den keine Werkzeugquelle hat. |
 
 Die Weboberfläche zeigt die Warnungen in einem Banner auf jeder Seite, und das Modell kann sie mit `system.health` lesen (siehe [Werkzeuge](tools.md)).

@@ -16,6 +16,9 @@ Verbinde einen beliebigen Model-Context-Protocol-Server (MCP) mit Marshal, damit
 > [!IMPORTANT]
 > Der Marshal-Container hat keine Laufzeit für Node.js oder Python. Ein Server mit `stdio` braucht seinen Befehl im Container, bau also ein abgeleitetes Image, das ihn enthält. Nimm `http` für alles, was woanders läuft.
 
+> [!TIP]
+> Für ein paar HTTP-Anfragen an einen Dienst braucht ein [Plugin](plugins.md) keinen Server. Dieselbe Seite hat eine Vorlage für einen kleinen MCP-Server im Container.
+
 ## Schritte
 
 ::: steps
@@ -143,6 +146,7 @@ Ein Server, der nicht startet, bei der Erkennung scheitert, einen reservierten o
 
 ::: cards
 - [Referenz von `mcp-servers`](../../configuration/mcp-servers.md)
+- [Ein Plugin schreiben](plugins.md)
 - [Risikoregeln](../risk-rules.md)
 - [Sichtbarkeit von Werkzeugen](../../concepts/tool-visibility.md)
 - [Secrets](../secrets.md)

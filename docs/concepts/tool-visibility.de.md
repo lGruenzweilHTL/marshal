@@ -24,7 +24,7 @@ Der übliche Weg, einen Agenten von etwas abzuhalten, ist, den Aufruf abzulehnen
 
 Jedes Werkzeug hat eine interne ID `<namespace>.<name>`, die in Risikoregeln, Satellitenrichtlinien, Allowlists von Templates, Aufzeichnungen der Durchläufe und im Audit-Log steht. Das Modell sieht einen Namen `<namespace>_<name>`. Die Registry bildet in beide Richtungen ab: Das Modell ruft `agent_ask_advisor` auf, Marshal löst `agent.ask_advisor` auf.
 
-Namensräume benennen Fähigkeiten, nie Anbieter. Diese Namensräume sind für eingebaute Werkzeuge reserviert: `agent`, `memory`, `tasks`, `notifications`, `timers`, `mail`, `rss`, `printer`, `calendar`, `notes`, `places`, `energy`, `artifacts`, `infra`, `repos`, `media`, `music` und `system`. Ein MCP-Server mit der ID `mail` oder `music` wird abgewiesen.
+Namensräume benennen Fähigkeiten, nie Anbieter. Diese Namensräume sind für eingebaute Werkzeuge reserviert: `agent`, `memory`, `tasks`, `notifications`, `timers`, `mail`, `rss`, `printer`, `calendar`, `notes`, `places`, `energy`, `artifacts`, `infra`, `repos`, `media`, `music`, `system`, `maintenance` und `web`. Ein MCP-Server oder Plugin mit der ID `mail` oder `music` wird abgewiesen.
 
 Namen externer Werkzeuge werden bereinigt: Zeichen außerhalb von `[a-zA-Z0-9_-]` werden zu `_`, und Namen über 64 Zeichen werden mit einem Hash-Suffix gekürzt. Bilden zwei Werkzeuge auf denselben Namen für das Modell ab, wird die später geladene Werkzeugquelle abgewiesen. Siehe [Werkzeugreferenz](../reference/tools.md).
 
@@ -41,6 +41,7 @@ Vor jedem Modellaufruf entfernt Marshal ein Werkzeug aus der Liste, wenn eine di
 | Nur mit Bestätigung, auf einem Satelliten mit `denyConfirm` dafür | Ein Satellit im Flur mit `denyConfirm: [printer.*]` sieht keine Druckerwerkzeuge, die nur mit Bestätigung laufen. |
 | Die eigene Sichtbarkeitsbedingung des Werkzeugs schlägt fehl | `agent.ask_advisor` in Sprach-Turns; `mail.list_labels`, wenn kein Konto Labels unterstützt; Werkzeuge eines MCP-Servers, der ausgefallen ist; `system.health` ohne Warnungen. |
 | Das MCP-Werkzeug wartet auf Freigabe | Ein Werkzeug, das nach der ersten Erkennung seines Servers neu ist oder sich geändert hat, bis ein Admin es freigibt ([Werkzeug-Pinning](../configuration/mcp-servers.md#werkzeug-pinning)). Der Guard verweigert Aufrufe daran ebenfalls. |
+| Das Plugin ist nicht aktiv | Ein [Plugin](../guides/integrations/plugins.md), das auf Freigabe wartet, ausgeschaltet ist, Fehler hat oder dem eine Einstellung fehlt. Ein schon geplanter Aufruf wird abgelehnt, wenn sich das Plugin dazwischen ändert. |
 
 „Nur mit Bestätigung“ schließt die Anhebung durch Belastung ein. In einem belasteten Durchlauf zählt ein Werkzeug mit `persists`, das `safe` wäre, als `confirm`, es verschwindet also in Subagenten und auf Satelliten, die Bestätigungen dafür verweigern.
 
@@ -74,7 +75,7 @@ Die zweite Prüfung zählt, weil sich zwischen dem Bau der Liste und dem Aufruf 
 
 ## Externe Werkzeuge
 
-MCP-Server und Skills fügen Werkzeuge neben den eingebauten hinzu. Jede Quelle registriert und entfernt sich als Einheit, wenn sich ihre Datei ändert. Ein Durchlauf behält die Werkzeugmenge, mit der er begonnen hat; Änderungen gelten ab dem nächsten Turn. Externe Werkzeuge, die keine Risikoregel trifft, stehen standardmäßig auf `confirm`, ein neuer MCP-Server kann also nichts ohne deine Zustimmung ausführen, bis du Regeln dafür schreibst. Siehe [Eigene MCP-Server](../guides/integrations/custom-mcp-servers.md) und [Risikoregeln](../guides/risk-rules.md).
+MCP-Server und Plugins fügen Werkzeuge neben den eingebauten hinzu. Jede Quelle registriert und entfernt sich als Einheit, wenn sich ihre Datei ändert. Ein Durchlauf behält die Werkzeugmenge, mit der er begonnen hat; Änderungen gelten ab dem nächsten Turn. Externe Werkzeuge, die keine Risikoregel trifft, stehen standardmäßig auf `confirm`, ein neuer MCP-Server kann also nichts ohne deine Zustimmung ausführen, bis du Regeln dafür schreibst. Ein Plugin nennt die Stufe jedes Werkzeugs in seiner `plugin.yaml`, die du freigibst; ohne Angabe ist das Werkzeug `confirm`, und deine Risikoregeln gewinnen. Siehe [Plugins](../guides/integrations/plugins.md), [Eigene MCP-Server](../guides/integrations/custom-mcp-servers.md) und [Risikoregeln](../guides/risk-rules.md).
 
 ## Fähigkeiten, die es nicht gibt
 

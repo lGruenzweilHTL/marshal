@@ -16,6 +16,8 @@ Marshal reads human-edited files from `/config` and environment variables. This 
 | `marshal.yaml` | Instance settings, models, integrations. Read at startup only. | [marshal-yaml pages](#marshalyaml-sections) |
 | `risk.yaml` | Risk rules: tier per tool, argument and target conditions. | [risk-yaml.md](risk-yaml.md) |
 | `satellites.yaml` | Per-satellite profiles (verbosity, denied tools, display, speaker). | [satellites-yaml.md](satellites-yaml.md) |
+| `plugins.yaml` | Settings of plugins: server URLs, secret names, values. Optional. | [plugins-yaml.md](plugins-yaml.md) |
+| `plugins/<id>/` | One folder per plugin. Inactive until an admin approves it. | [plugins-format.md](plugins-format.md) |
 | `mcp/*.yaml` | One file per MCP server. | [mcp-servers.md](mcp-servers.md) |
 | `skills/<name>/SKILL.md` | Skills with optional extra files. | [skills-format.md](skills-format.md) |
 | `templates/*.md` | Agent templates. | [templates-format.md](templates-format.md) |
@@ -28,6 +30,7 @@ The example configuration in [`deploy/config.example/`](https://github.com/lGrue
   marshal.yaml
   risk.yaml
   satellites.yaml
+  plugins.yaml
   mcp/
     ha.yaml  # Home Assistant's MCP server
   skills/
@@ -78,7 +81,7 @@ A validation error for a value set this way names the variable instead of `marsh
 
 Startup checks in stages. A stage runs only if all earlier stages found no errors:
 
-1. **Configuration.** Parse `marshal.yaml`, validate the options of every section, scan every `/config` file for literal secrets, validate `risk.yaml` and `satellites.yaml`, and reject secret values set directly in configuration.
+1. **Configuration.** Parse `marshal.yaml`, validate the options of every section, scan every `/config` file for literal secrets, validate `risk.yaml`, `satellites.yaml` and `plugins.yaml`, and reject secret values set directly in configuration.
 2. **Database.** Initialize and migrate.
 3. **Secrets.** Resolve every secret that must exist at startup.
 4. **Services.** MCP servers, tool registry, HTTP listener.
@@ -87,7 +90,7 @@ The configuration and secrets stages collect all errors before failing. The exce
 
 ### Literal-secret rejection
 
-`/config` holds secret names only. Marshal scans the raw YAML of `marshal.yaml`, `risk.yaml`, `satellites.yaml`, and the MCP server, skill and template files, including unknown keys. It fails when:
+`/config` holds secret names only. Marshal scans the raw YAML of `marshal.yaml`, `risk.yaml`, `satellites.yaml`, `plugins.yaml`, and the MCP server, skill and template files, including unknown keys. It fails when:
 
 | Rule | Example | Message |
 |---|---|---|
@@ -109,11 +112,12 @@ After the database is migrated, Marshal resolves every secret reference that fee
 |---|---|
 | Anything in `marshal.yaml` | After restart. This includes models, auth, integrations and all limits. |
 | Environment variables | After restart. |
-| `risk.yaml`, `satellites.yaml` | Reload without restart. |
+| `risk.yaml`, `satellites.yaml`, `plugins.yaml` | Reload without restart. |
+| `plugins/**` | Read again without restart. A changed plugin is inactive until you approve it again. |
 | `mcp/*.yaml`, `skills/**`, `templates/*.md` | Reload without restart. Tool lists of running turns do not change mid-turn. |
 | Secret values from `/run/secrets` or the database | Restart for secrets bound at startup (list above); immediately for secrets read per request. |
 
-`/config` is watched. A reload that fails validation keeps the previous configuration and logs the error. A broken file in `mcp/`, `skills/` or `templates/` is skipped; the other entries still load. A literal secret in any file fails startup.
+`/config` is watched. A reload that fails validation keeps the previous configuration and logs the error. A broken file in `mcp/`, `skills/` or `templates/` is skipped; the other entries still load. A literal secret in any file fails startup, except in a plugin folder: there it only makes that plugin invalid.
 
 `satellites.yaml` is validated against `displays.surfaces` and `music.speakers` from `marshal.yaml`, so removing a display needs a restart and then a matching `satellites.yaml`.
 
@@ -121,9 +125,9 @@ After the database is migrated, Marshal resolves every secret reference that fee
 
 Admins see **System > Configuration** (`/system/config`, API `GET /api/v1/config`, scope `admin`). It shows:
 
-- loaded skills, templates, MCP servers (with status and tool count), risk rules, models and satellite profiles;
+- loaded skills, templates, MCP servers (with status and tool count), risk rules, models, satellite profiles and plugins (with state, permissions and files);
 - secret names only, never values;
-- the last load error per file, and whether the previous version stays active (`risk.yaml`, `satellites.yaml`) or the entry was skipped.
+- the last load error per file, and whether the previous version stays active (`risk.yaml`, `satellites.yaml`, `plugins.yaml`) or the entry was skipped.
 
 Users without the `admin` role get 403 and see no link. The view does not show the `marshal.yaml` sections other than models, so use it together with the pages below.
 

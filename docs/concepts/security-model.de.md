@@ -21,6 +21,7 @@ Marshal verbindet ein LLM mit deinen Schlössern, Druckern, Postfächern, deiner
 | Gestohlene oder zu weit gefasste API-Tokens | Ein geleaktes Home-Assistant-Token wird genutzt, um Aufgaben zu lesen oder Tokens anzulegen. | Machine-Tokens mit Scopes, widerrufbar und gehasht; dieselben Richtlinien wie für Benutzer. |
 | Secrets, die über die Konfiguration nach außen gelangen | Ein API-Schlüssel, der mit `/config` in git landet. | Secrets nur über Namen; der Start scheitert bei wörtlichen Secrets. |
 | Code-Ausführung, die den Host erreicht | Eine Coding-Sitzung führt `rm -rf` aus oder liest `/data`. | Ein getrennter Executor-Host, kein Docker-Socket in Marshal, Callback-Tokens pro Sitzung. |
+| Plugin-Code, der mehr tut, als er sagt | Ein Plugin sendet deine Daten an einen Server, den du nicht kennst. | Freigabe genau dieser Dateien, eine Sandbox ohne Datei- und Netzzugriff, Anfragen nur an deklarierte Server. |
 | Alarmmüdigkeit oder gefälschte Alarme | Der Agent schickt nachts „kritische“ Meldungen. | Nur systemdefinierte Quellen dürfen `critical` senden. |
 | Datenlecks zwischen Benutzern | Eine Abfrage vergisst einen Eigentümerfilter. | Eigentümer in jeder Zeile, globale Abfragefilter, Scheitern ohne Ausführungskontext. |
 | Browserangriffe auf die Weboberfläche | Cross-Site Request Forgery gegen einen Freigabe-Endpunkt. | BFF-Cookie-Sitzung, Antiforgery-Tokens, HTTPS für Browsersitzungen vorgeschrieben. |
@@ -67,6 +68,16 @@ Der Fehler nennt Datei und Schlüssel, aber nie den Wert. Werte von Secrets lass
 
 Coding-Sitzungen laufen auf `Marshal.ExecutorHost`, einem getrennten Dienst auf einem anderen Host, einer VM, rootless Docker oder Sysbox. Marshal ruft ihn über HTTP mit einem Token mit Scope auf und greift nie auf einen Docker-Socket zu. Der Host lässt Claude Code in einem Wegwerf-Container laufen, mit einem git-Worktree pro Aufgabe und einem Netz, das du begrenzt. Codeänderungen kommen als Vorschläge zurück, die du nur in der Weboberfläche zusammenführst; per Sprache kann nur angekündigt werden, dass eine Prüfung bereitsteht. Das Zusammenführen passiert auf dem Host, ohne Push. Dateien, die die Sitzung hochlädt, werden belastete Artefakte. Siehe [Executor-Host](../installation/executor-host.md).
 
+### Plugins werden freigegeben und laufen in einer Sandbox
+
+Ein [Plugin](../guides/integrations/plugins.md) fügt Werkzeuge über ein Skript hinzu. Drei Regeln begrenzen es:
+
+- **Du gibst genau diese Dateien frei.** Marshal speichert einen Fingerabdruck aller Dateien des Plugins. Jede Änderung schaltet das Plugin aus, bis ein Admin es wieder freigibt. Das Modell hat dafür kein Werkzeug.
+- **Das Skript läuft in einer Sandbox.** Es ist JavaScript, das Marshal interpretiert, ohne Dateien, Prozesse, Timer oder Importe und mit Grenzen für Zeit, Speicher und Anfragen. Marshal lädt nie fremden .NET-Code.
+- **Anfragen gehen nur an deklarierte Server.** Marshal sendet sie, folgt keinen Weiterleitungen und fügt das Secret selbst hinzu. Das Skript sieht nie ein Secret. Andere Methoden als `GET` müssen pro Werkzeug deklariert sein.
+
+Zwei Risiken bleiben. Ein Plugin kann seine Argumente und die Antworten seiner Server an jeden Server weitergeben, den es deklariert. Und die Sandbox ist Software im Prozess von Marshal selbst, eine Lücke im Interpreter könnte also einen Ausbruch erlauben. Lies den Code, bevor du ihn freigibst, und betreib Code, dem du nicht vertraust, als [Container-Plugin](../guides/integrations/plugins.md#ein-container-plugin-schreiben).
+
 ### Nur systemdefinierte Quellen senden kritische Benachrichtigungen
 
 `critical`-Benachrichtigungen umgehen Ruhezeiten, Nicht-stören und Sprachgrenzen, also dürfen sie dem Modell nicht zur Verfügung stehen. Nur Systemkomponenten wie die Druckaufsicht, der Not-Aus und Druckerfehler senden sie. `notifications.notify` akzeptiert nur `normal` und `low`, und Zustellungen von Aufgaben können nie `critical` sein. Ruhezeiten für eine Aufgabe zu übergehen ist selbst ein Aufruf der Bestätigungsstufe. Siehe [Benachrichtigungen](../guides/notifications.md).
@@ -101,6 +112,7 @@ Unbehandelte Ausnahmen liefern einen allgemeinen 500 mit Trace-ID, nie die Meldu
 
 - Schreib Risikoregeln für jeden MCP-Server, den du hinzufügst. Externe Werkzeuge ohne passende Regel stehen standardmäßig auf `confirm`, aber eine Regel, die sie `safe` macht, ist deine Entscheidung.
 - Markiere MCP-Server oder Werkzeuge, die Inhalte Dritter liefern, als `untrusted`, oder liste sie in `untrustedTools`.
+- Gib nur Plugins frei, deren Code du gelesen hast. Gib dem Container von Marshal eine Speichergrenze, als letzten Schutz vor einem Skript, das die Grenzen umgeht.
 - Halte `/data`, `/run/secrets` und Sicherungen nur für den Marshal-Benutzer lesbar.
 - Betreibe Marshal hinter TLS. Siehe [Reverse Proxy](../installation/reverse-proxy.md).
 - Begrenze den ausgehenden Netzverkehr der Executor-Sandbox.

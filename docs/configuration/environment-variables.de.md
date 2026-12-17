@@ -12,7 +12,7 @@ Jede Umgebungsvariable, die Marshal und der Executor-Host lesen. Marshal liest k
 | Variable | Standard | Beschreibung |
 |---|---|---|
 | `MARSHAL__<Section>__<Key>` | keiner | Überschreibt einen Schlüssel aus `marshal.yaml`. `__` trennt Pfadsegmente und ersetzt `.` im Schlüsselpfad. Namen sind unabhängig von Groß-/Kleinschreibung. Schichten, von niedrig nach hoch: eingebaute Standardwerte, `/config/marshal.yaml`, Umgebung. |
-| `MARSHAL__Paths__Config` | `/config` | Verzeichnis mit `marshal.yaml`, `risk.yaml`, `satellites.yaml`, `mcp/`, `skills/`, `templates/`. Wird gelesen, bevor die Konfiguration existiert, setz es also als Umgebungsvariable. |
+| `MARSHAL__Paths__Config` | `/config` | Verzeichnis mit `marshal.yaml`, `risk.yaml`, `satellites.yaml`, `plugins.yaml`, `plugins/`, `mcp/`, `skills/`, `templates/`. Wird gelesen, bevor die Konfiguration existiert, setz es also als Umgebungsvariable. |
 | `MARSHAL__Paths__Data` | `/data` | Datenbank, Data-Protection-Schlüssel (`/data/keys`), Sicherungen, Artefakte, Notiz-Repository, Snapshots. |
 | `MARSHAL__Paths__Secrets` | `/run/secrets` | Verzeichnis der Secret-Dateien (Docker-Secrets). |
 | `MARSHAL_SECRET_<NAME>` | keiner | Liefert das Secret `<name>`; siehe unten. Gelangt nie in die Konfiguration. |

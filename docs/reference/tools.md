@@ -35,14 +35,15 @@ Every tool the model can get, grouped by integration, with its risk tier, argume
 | `notes` | `list`, `read`, `search` | Built in |
 | `web` | `search`, `answer` | Built in (SearXNG) |
 | `media` | `search`, `request`, `requests`, `upcoming`, `downloads` | Built in (Seerr, Sonarr, Radarr) |
-| `infra` | `overview`, `guests`, `storage`, `tasks` | Built in (Proxmox VE) |
+| `infra` | `overview`, `guests`, `storage`, `tasks` | Bundled plugin (Proxmox VE) |
 | `repos` | `prs`, `pr`, `issues`, `issue`, `runs`, `run_log` | Built in (GitHub) |
 | `artifacts` | `list`, `show`, `inspect` | Built in |
 | `system` | `health` | Built in |
 | `maintenance` | `status`, `done` | Built in |
 | `ha` and others | Whatever the server reports | [MCP servers](#mcp-server-tools) |
+| The id of a plugin | The tools its `plugin.yaml` declares | [Plugins](../configuration/plugins-format.md) |
 
-The namespaces `agent`, `memory`, `tasks`, `notifications`, `timers`, `mail`, `rss`, `printer`, `calendar`, `notes`, `places`, `energy`, `artifacts`, `infra`, `repos`, `media`, `music`, `system`, `maintenance` and `web` are reserved for built-in tools. An MCP server with one of these ids is rejected.
+The namespaces `agent`, `memory`, `tasks`, `notifications`, `timers`, `mail`, `rss`, `printer`, `calendar`, `notes`, `places`, `energy`, `artifacts`, `infra`, `repos`, `media`, `music`, `system`, `maintenance` and `web` are reserved for built-in tools. An MCP server or plugin with one of these ids is rejected.
 
 Marshal has no tool that sends mail, no tool that sends raw G-code and no tool that deletes mail, files or calendar events. These capabilities do not exist as code paths.
 

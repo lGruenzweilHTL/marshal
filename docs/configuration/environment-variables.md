@@ -12,7 +12,7 @@ Every environment variable that Marshal and the executor host read. Marshal read
 | Variable | Default | Description |
 |---|---|---|
 | `MARSHAL__<Section>__<Key>` | none | Overrides a `marshal.yaml` key. `__` separates path segments and replaces `.` in the key path. Names are case-insensitive. Layering, low to high: built-in defaults, `/config/marshal.yaml`, environment. |
-| `MARSHAL__Paths__Config` | `/config` | Directory with `marshal.yaml`, `risk.yaml`, `satellites.yaml`, `mcp/`, `skills/`, `templates/`. Read before configuration exists, so set it as an environment variable. |
+| `MARSHAL__Paths__Config` | `/config` | Directory with `marshal.yaml`, `risk.yaml`, `satellites.yaml`, `plugins.yaml`, `plugins/`, `mcp/`, `skills/`, `templates/`. Read before configuration exists, so set it as an environment variable. |
 | `MARSHAL__Paths__Data` | `/data` | Database, Data Protection keys (`/data/keys`), backups, artifacts, notes repository, snapshots. |
 | `MARSHAL__Paths__Secrets` | `/run/secrets` | Directory of secret files (Docker secrets). |
 | `MARSHAL_SECRET_<NAME>` | none | Provides the secret `<name>`; see below. Never enters configuration. |

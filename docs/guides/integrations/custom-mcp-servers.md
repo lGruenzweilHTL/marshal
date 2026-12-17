@@ -16,6 +16,9 @@ Connect any Model Context Protocol (MCP) server to Marshal so its tools appear n
 > [!IMPORTANT]
 > The Marshal container has no Node.js or Python runtime. A `stdio` server needs its command inside the container, so build a derived image that includes it. Prefer `http` for anything that runs elsewhere.
 
+> [!TIP]
+> For a few HTTP requests to one service, a [plugin](plugins.md) needs no server. The same page has a template for a small MCP server in a container.
+
 ## Steps
 
 ::: steps
@@ -143,6 +146,7 @@ A server that fails to start, fails discovery, uses a reserved or duplicate name
 
 ::: cards
 - [`mcp-servers` reference](../../configuration/mcp-servers.md)
+- [Write a plugin](plugins.md)
 - [Risk rules](../risk-rules.md)
 - [Tool visibility](../../concepts/tool-visibility.md)
 - [Secrets](../secrets.md)

@@ -18,6 +18,7 @@ With no arguments the executable starts the web server. The first argument selec
 | `marshal` | Starts the web server. |
 | `marshal tokens <command>` | Manages API tokens without a web login. |
 | `marshal demo <command>` | Removes or seeds the demo data. |
+| `marshal plugins validate <dir>` | Checks a plugin folder. |
 | `marshal --export-openapi <file>` | Writes the OpenAPI document and exits. |
 
 Any other arguments go to the ASP.NET Core host as configuration arguments. Marshal does not define further flags.
@@ -128,6 +129,30 @@ marshal demo seed
 Seeds the sample data again, with times relative to now. Needs `demo.enabled: true` and no seeded data (run `marshal demo reset` first). Seeding memory needs the embedding model; when it cannot be reached, memory is skipped and the rest is seeded. Prints `Seeded <count> demo rows.`
 
 The exit codes are the same as for `marshal tokens`.
+
+## `marshal plugins validate`
+
+```sh
+marshal plugins validate <dir>
+```
+
+Checks a [plugin](../configuration/plugins-format.md) folder the same way Marshal does when it loads it. The command needs no configuration, database or network, and it does not run the plugin's code. The folder name must equal the plugin's `id`.
+
+A valid plugin prints what it may do:
+
+```text
+sunshade 1.0.0 is valid.
+
+Tools:
+  sunshade.status  safe, trusted output, GET
+  sunshade.set     confirm, untrusted output, GET POST, persists
+Connections:
+  api  URL set by the user, header Authorization
+Settings:
+  maxWind  default 40
+```
+
+An invalid plugin prints every error as `file:line:column: message` to standard error and exits with `1`. Wrong arguments exit with `2`.
 
 ## `marshal --export-openapi`
 

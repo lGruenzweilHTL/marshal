@@ -18,6 +18,7 @@ Ohne Argumente startet das Programm den Webserver. Das erste Argument wählt ein
 | `marshal` | Startet den Webserver. |
 | `marshal tokens <command>` | Verwaltet API-Tokens ohne Web-Anmeldung. |
 | `marshal demo <command>` | Entfernt die Demo-Daten oder legt sie an. |
+| `marshal plugins validate <dir>` | Prüft einen Plugin-Ordner. |
 | `marshal --export-openapi <file>` | Schreibt das OpenAPI-Dokument und beendet sich. |
 
 Alle anderen Argumente gehen als Konfigurationsargumente an den ASP.NET-Core-Host. Marshal definiert keine weiteren Flags.
@@ -128,6 +129,30 @@ marshal demo seed
 Legt die Beispieldaten erneut an, mit Zeiten relativ zu jetzt. Braucht `demo.enabled: true` und keine angelegten Daten (führe zuerst `marshal demo reset` aus). Das Anlegen des Gedächtnisses braucht das Embedding-Modell; ist es nicht erreichbar, wird das Gedächtnis übersprungen und der Rest angelegt. Gibt `Seeded <count> demo rows.` aus.
 
 Die Exit-Codes sind dieselben wie bei `marshal tokens`.
+
+## `marshal plugins validate`
+
+```sh
+marshal plugins validate <dir>
+```
+
+Prüft einen [Plugin](../configuration/plugins-format.md)-Ordner genauso, wie Marshal es beim Laden tut. Der Befehl braucht weder Konfiguration noch Datenbank oder Netzwerk und führt den Code des Plugins nicht aus. Der Ordnername muss der `id` des Plugins entsprechen.
+
+Ein gültiges Plugin gibt aus, was es darf:
+
+```text
+sunshade 1.0.0 is valid.
+
+Tools:
+  sunshade.status  safe, trusted output, GET
+  sunshade.set     confirm, untrusted output, GET POST, persists
+Connections:
+  api  URL set by the user, header Authorization
+Settings:
+  maxWind  default 40
+```
+
+Ein ungültiges Plugin gibt jeden Fehler als `file:line:column: message` auf der Standardfehlerausgabe aus und endet mit `1`. Falsche Argumente enden mit `2`.
 
 ## `marshal --export-openapi`
 

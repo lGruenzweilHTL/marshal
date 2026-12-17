@@ -16,6 +16,8 @@ Marshal liest von Menschen bearbeitete Dateien aus `/config` und Umgebungsvariab
 | `marshal.yaml` | Einstellungen der Instanz, Modelle, Integrationen. Wird nur beim Start gelesen. | [Seiten zu marshal.yaml](#abschnitte-von-marshalyaml) |
 | `risk.yaml` | Risikoregeln: Stufe pro Werkzeug, Bedingungen an Argumente und Ziele. | [risk-yaml.md](risk-yaml.md) |
 | `satellites.yaml` | Profile pro Satellit (Ausführlichkeit, verweigerte Werkzeuge, Display, Lautsprecher). | [satellites-yaml.md](satellites-yaml.md) |
+| `plugins.yaml` | Einstellungen von Plugins: Server-URLs, Secret-Namen, Werte. Optional. | [plugins-yaml.md](plugins-yaml.md) |
+| `plugins/<id>/` | Ein Ordner pro Plugin. Inaktiv, bis ein Admin es freigibt. | [plugins-format.md](plugins-format.md) |
 | `mcp/*.yaml` | Eine Datei pro MCP-Server. | [mcp-servers.md](mcp-servers.md) |
 | `skills/<name>/SKILL.md` | Skills mit optionalen zusätzlichen Dateien. | [skills-format.md](skills-format.md) |
 | `templates/*.md` | Agent-Templates. | [templates-format.md](templates-format.md) |
@@ -28,6 +30,7 @@ Die Beispielkonfiguration in [`deploy/config.example/`](https://github.com/lGrue
   marshal.yaml
   risk.yaml
   satellites.yaml
+  plugins.yaml
   mcp/
     ha.yaml  # MCP-Server von Home Assistant
   skills/
@@ -78,7 +81,7 @@ Ein Validierungsfehler für einen so gesetzten Wert nennt die Variable statt `ma
 
 Der Start prüft in Stufen. Eine Stufe läuft nur, wenn alle früheren Stufen keine Fehler gefunden haben:
 
-1. **Konfiguration.** `marshal.yaml` parsen, die Optionen jedes Abschnitts validieren, jede Datei in `/config` nach wörtlichen Secrets durchsuchen, `risk.yaml` und `satellites.yaml` validieren und direkt in der Konfiguration gesetzte Werte von Secrets ablehnen.
+1. **Konfiguration.** `marshal.yaml` parsen, die Optionen jedes Abschnitts validieren, jede Datei in `/config` nach wörtlichen Secrets durchsuchen, `risk.yaml`, `satellites.yaml` und `plugins.yaml` validieren und direkt in der Konfiguration gesetzte Werte von Secrets ablehnen.
 2. **Datenbank.** Initialisieren und migrieren.
 3. **Secrets.** Jedes Secret auflösen, das beim Start existieren muss.
 4. **Dienste.** MCP-Server, Werkzeug-Registry, HTTP-Listener.
@@ -87,7 +90,7 @@ Die Stufen Konfiguration und Secrets sammeln alle Fehler, bevor sie scheitern. D
 
 ### Ablehnung wörtlicher Secrets
 
-`/config` enthält nur Secret-Namen. Marshal durchsucht das rohe YAML von `marshal.yaml`, `risk.yaml`, `satellites.yaml` und den Dateien der MCP-Server, Skills und Templates, einschließlich unbekannter Schlüssel. Es scheitert, wenn:
+`/config` enthält nur Secret-Namen. Marshal durchsucht das rohe YAML von `marshal.yaml`, `risk.yaml`, `satellites.yaml`, `plugins.yaml` und den Dateien der MCP-Server, Skills und Templates, einschließlich unbekannter Schlüssel. Es scheitert, wenn:
 
 | Regel | Beispiel | Meldung |
 |---|---|---|
@@ -109,11 +112,12 @@ Nach der Migration der Datenbank löst Marshal jeden Secret-Verweis auf, der in 
 |---|---|
 | Alles in `marshal.yaml` | Nach einem Neustart. Das schließt Modelle, Authentifizierung, Integrationen und alle Grenzen ein. |
 | Umgebungsvariablen | Nach einem Neustart. |
-| `risk.yaml`, `satellites.yaml` | Neuladen ohne Neustart. |
+| `risk.yaml`, `satellites.yaml`, `plugins.yaml` | Neuladen ohne Neustart. |
+| `plugins/**` | Wird ohne Neustart neu gelesen. Ein geändertes Plugin ist inaktiv, bis du es wieder freigibst. |
 | `mcp/*.yaml`, `skills/**`, `templates/*.md` | Neuladen ohne Neustart. Werkzeuglisten laufender Turns ändern sich nicht mitten im Turn. |
 | Werte von Secrets aus `/run/secrets` oder der Datenbank | Neustart für beim Start gebundene Secrets (Liste oben); sofort für pro Anfrage gelesene Secrets. |
 
-`/config` wird beobachtet. Ein Neuladen, das an der Validierung scheitert, behält die vorherige Konfiguration und schreibt den Fehler ins Log. Eine kaputte Datei in `mcp/`, `skills/` oder `templates/` wird übersprungen; die anderen Einträge laden trotzdem. Ein wörtliches Secret in irgendeiner Datei lässt den Start scheitern.
+`/config` wird beobachtet. Ein Neuladen, das an der Validierung scheitert, behält die vorherige Konfiguration und schreibt den Fehler ins Log. Eine kaputte Datei in `mcp/`, `skills/` oder `templates/` wird übersprungen; die anderen Einträge laden trotzdem. Ein wörtliches Secret in irgendeiner Datei lässt den Start scheitern, außer in einem Plugin-Ordner: Dort macht es nur dieses Plugin ungültig.
 
 `satellites.yaml` wird gegen `displays.surfaces` und `music.speakers` aus `marshal.yaml` validiert, ein Display zu entfernen braucht also einen Neustart und dann eine passende `satellites.yaml`.
 
@@ -121,9 +125,9 @@ Nach der Migration der Datenbank löst Marshal jeden Secret-Verweis auf, der in 
 
 Admins sehen **System > Konfiguration** (`/system/config`, API `GET /api/v1/config`, Scope `admin`). Sie zeigt:
 
-- geladene Skills, Templates, MCP-Server (mit Status und Anzahl der Werkzeuge), Risikoregeln, Modelle und Satellitenprofile;
+- geladene Skills, Templates, MCP-Server (mit Status und Anzahl der Werkzeuge), Risikoregeln, Modelle, Satellitenprofile und Plugins (mit Zustand, Rechten und Dateien);
 - nur Secret-Namen, nie Werte;
-- den letzten Ladefehler pro Datei und ob die vorherige Version aktiv bleibt (`risk.yaml`, `satellites.yaml`) oder der Eintrag übersprungen wurde.
+- den letzten Ladefehler pro Datei und ob die vorherige Version aktiv bleibt (`risk.yaml`, `satellites.yaml`, `plugins.yaml`) oder der Eintrag übersprungen wurde.
 
 Benutzer ohne die Rolle `admin` bekommen 403 und sehen keinen Link. Die Ansicht zeigt die Abschnitte von `marshal.yaml` außer den Modellen nicht, nutze sie also zusammen mit den Seiten unten.
 

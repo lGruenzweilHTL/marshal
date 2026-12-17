@@ -9,6 +9,8 @@ A skill is a directory `/config/skills/<name>/` with a `SKILL.md` file in the Ag
 
 Skills are operator-written configuration, not untrusted content. Loading one does not taint the run. Skills must not contain secrets.
 
+A [plugin](plugins-format.md) can bring skills in its own `skills/` folder, in the same format. They load only while the plugin is approved and enabled. When one of your skills has the same name, yours is used.
+
 ## Example
 
 ```markdown
@@ -50,14 +52,14 @@ The prompt holds only the index (name and description) of the skills available t
 
 A rejected skill is skipped with an error; other skills load. A directory without `SKILL.md` is ignored.
 
-- `<name>/SKILL.md: has no YAML frontmatter (--- name / description ---).`
-- `<name>/SKILL.md: name is required.`
-- `<name>/SKILL.md: name '<x>' must be 1-64 lowercase letters, digits and single hyphens, not starting or ending with a hyphen.`
-- `<name>/SKILL.md: name '<x>' must match its directory '<dir>'.`
-- `<name>/SKILL.md: description is required.`
-- `<name>/SKILL.md: description must be at most 1024 characters.`
-- `<name>/SKILL.md: compatibility must be at most 500 characters.`
-- `<name>/SKILL.md: invalid frontmatter at line <n>: ...`
+- `skills/<name>/SKILL.md: has no YAML frontmatter (--- name / description ---).`
+- `skills/<name>/SKILL.md: name is required.`
+- `skills/<name>/SKILL.md: name '<x>' must be 1-64 lowercase letters, digits and single hyphens, not starting or ending with a hyphen.`
+- `skills/<name>/SKILL.md: name '<x>' must match its directory '<dir>'.`
+- `skills/<name>/SKILL.md: description is required.`
+- `skills/<name>/SKILL.md: description must be at most 1024 characters.`
+- `skills/<name>/SKILL.md: compatibility must be at most 500 characters.`
+- `skills/<name>/SKILL.md: invalid frontmatter at line <n>: ...`
 - A literal secret in the frontmatter, body or any file.
 
 ## Related

@@ -46,7 +46,7 @@ Each check has a `status` (`healthy`, `degraded` or `unhealthy`), a `description
 | Check | Healthy | Degraded or unhealthy |
 |---|---|---|
 | `database` | `reachable`. | `unhealthy`: `unreachable`. |
-| `config` | `loaded`. | `degraded` with `reload failed`. Warnings list each file whose last reload failed (`risk.yaml`, `satellites.yaml`: `last reload failed, previous version active`), and skill and template errors (`skills/...`, `templates/...`). The previous configuration stays active. |
+| `config` | `loaded`. | `degraded` with `reload failed`. Warnings list each file whose last reload failed (`risk.yaml`, `satellites.yaml`, `plugins.yaml`: `last reload failed, previous version active`), and skill and template errors (`skills/...`, `templates/...`). The previous configuration stays active. |
 | `secrets` | `resolved`. | `degraded` with `optional secrets missing`. Warnings name the references: `secret reference <name> does not resolve`. Names only, never values. A secret that startup requires (model API keys, OIDC client secret, the Home Assistant token) fails startup instead. |
 | `mcp` | `<n> of <m> servers connected`. | `degraded` with the same count. Warnings list servers that are down (`MCP server <id> is down: <reason>`) or connecting, `untrustedTools` globs that match no tool, and configuration errors in `/config/mcp` (`mcp/<file>: <message>`). A down server's tools are hidden while other tools keep working. |
 | `memory` | `sqlite-vec <version>`. | `unhealthy` with the error when the `sqlite-vec` extension does not load. Vector search fails until it does. |
@@ -90,6 +90,8 @@ Each warning has a `component` (for example `database`, `mcp:paperless`), a stab
 | `mcp.config_rejected` | warning | An MCP server file was rejected. |
 | `mcp.untrusted_tools_unmatched` | warning | An `untrustedTools` glob matches no tool of the server. |
 | `mcp.tool_pending` | warning | A tool of an MCP server waits for approval ([tool pinning](../configuration/mcp-servers.md#tool-pinning)). |
+| `plugin.pending` | warning | A plugin is new or changed and waits for [approval](../guides/integrations/plugins.md#approve-a-plugin). |
+| `plugin.invalid` | warning | A plugin has errors and is inactive. |
 | `tools.unknown_core_namespace` | warning | `tools.core` names a namespace no tool source has. |
 
 The web UI shows the warnings in a banner on every page, and the model can read them with `system.health` (see [tools](tools.md)).

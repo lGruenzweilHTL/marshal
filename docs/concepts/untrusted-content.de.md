@@ -31,10 +31,11 @@ Ein Werkzeug deklariert `untrustedOutput` in seinem Deskriptor. Diese Quellen si
 | GitHub-Werkzeuge (Diffs, Logs, Text von Issues) | `github` |
 | Auflisten und Untersuchen von Artefakten (Namen und Inhalte können aus Mail oder Executors stammen) | `artifact` |
 | Werkzeuge eines MCP-Servers mit `untrusted: true` oder passend zu seinen `untrustedTools` | `mcp:<id>` |
+| Werkzeuge eines [Plugins](../configuration/plugins-format.md), außer seine `plugin.yaml` setzt `trustedOutput: true` | `plugin:<id>` |
 | Nutzdaten von Ereignissen aus nicht vertrauenswürdigen Quellen | `event` |
 | Bildanhänge eines [AI-Tasks](../home-assistant-component/ai-tasks.md) (Bilder können Text enthalten) | `attachment` |
 
-Manche Quellen sind von Grund auf vertrauenswürdig. Die Ausgabe der Proxmox-Werkzeuge enthält keine Notizen oder Beschreibungen von Gästen. Webhook-Quellen wie Uptime Kuma, Proxmox und Seerr veröffentlichen vertrauenswürdige Ereignisse, deren Nutzdaten nur feste Felder und keinen Freitext enthalten. Skills sind vom Betreiber geschriebene Konfiguration und belasten nicht. Vertrauen wird im Code deklariert; es lässt sich weder über die Konfiguration noch über den Inhalt eines Ereignisses setzen. Nutzdaten eines Ereignisses mit `trusted: true` bleiben nicht vertrauenswürdig.
+Manche Quellen sind von Grund auf vertrauenswürdig. Die Ausgabe der Proxmox-Werkzeuge enthält keine Notizen oder Beschreibungen von Gästen. Webhook-Quellen wie Uptime Kuma, Proxmox und Seerr veröffentlichen vertrauenswürdige Ereignisse, deren Nutzdaten nur feste Felder und keinen Freitext enthalten. Skills sind vom Betreiber geschriebene Konfiguration und belasten nicht. Vertrauen wird im Code deklariert, bei einem Plugin in den Dateien, die du freigibst. Es lässt sich weder über andere Konfiguration noch über den Inhalt eines Ereignisses setzen. Nutzdaten eines Ereignisses mit `trusted: true` bleiben nicht vertrauenswürdig.
 
 ## Wie es funktioniert
 

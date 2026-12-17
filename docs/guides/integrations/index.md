@@ -37,9 +37,10 @@ Connect Home Assistant, printers, mail, calendars, RSS, notes, media, infrastruc
 - [Read GitHub pull requests, issues and CI runs](github.md)
 :::
 
-## MCP
+## MCP and plugins
 
 ::: cards
+- [Write a plugin](plugins.md)
 - [Add a custom MCP server](custom-mcp-servers.md)
 - [Connect Claude Code or VS Code to Marshal](mcp-clients.md)
 :::

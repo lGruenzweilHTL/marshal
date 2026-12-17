@@ -21,6 +21,7 @@ Marshal connects an LLM to your locks, printers, mailboxes, infrastructure and c
 | Stolen or over-scoped API tokens | A leaked Home Assistant token is used to read tasks or create tokens. | Scoped, revocable, hashed machine tokens; same policies as users. |
 | Secrets leaking through configuration | An API key committed to git with `/config`. | Secrets by name only; startup fails on literal secrets. |
 | Code execution reaching the host | A coding session runs `rm -rf` or reads `/data`. | A separate executor host, no Docker socket in Marshal, per-session callback tokens. |
+| Plugin code that does more than it says | A plugin sends your data to a server you do not know. | Approval of the exact files, a sandbox without file or network access, requests only to declared servers. |
 | Alarm fatigue or spoofed alarms | The agent sends "critical" alerts at night. | Only system-defined sources may send `critical`. |
 | Data leaking between users | A query forgets an owner filter. | Owner on every row, global query filters, failure without an execution context. |
 | Browser attacks on the web UI | Cross-site request forgery against an approval endpoint. | BFF cookie session, antiforgery tokens, HTTPS required for browser sessions. |
@@ -67,6 +68,16 @@ The error names the file and key but never the value. Secret values are write-on
 
 Coding sessions run on `Marshal.ExecutorHost`, a separate service on another host, VM, rootless Docker or Sysbox. Marshal calls it over HTTP with a scoped token and never accesses a Docker socket. The host runs Claude Code in a throwaway container with a git worktree per task and a network you limit. Code changes come back as proposals that you merge in the web UI only; voice can only announce that a review is ready. Merging happens on the host, without pushing. Files the session uploads become tainted artifacts. See [executor host](../installation/executor-host.md).
 
+### Plugins are approved and sandboxed
+
+A [plugin](../guides/integrations/plugins.md) adds tools through a script. Three rules limit it:
+
+- **You approve the exact files.** Marshal stores a fingerprint of all files of the plugin. Any change turns the plugin off until an admin approves it again. The model has no tool for that.
+- **The script runs in a sandbox.** It is JavaScript interpreted inside Marshal, without files, processes, timers or imports, and with limits on time, memory and requests. Marshal never loads foreign .NET code.
+- **Requests go only to declared servers.** Marshal sends them, does not follow redirects and adds the secret itself. The script never sees a secret. Methods other than `GET` must be declared per tool.
+
+Two risks remain. A plugin can pass its arguments and the answers of its servers to every server it declares. And the sandbox is software in Marshal's own process, so a flaw in the interpreter could be used to break out. Read the code before you approve it, and run code you do not trust as a [container plugin](../guides/integrations/plugins.md#write-a-container-plugin).
+
 ### Only system-defined sources send critical notifications
 
 `critical` notifications bypass quiet hours, do-not-disturb and voice caps, so they must not be available to the model. Only system components, such as the print babysitter, emergency stop and printer errors, send them. `notifications.notify` accepts only `normal` and `low`, and task deliveries can never be `critical`. Overriding quiet hours for a task is itself a confirm-tier call. See [notifications](../guides/notifications.md).
@@ -101,6 +112,7 @@ Unhandled exceptions return a generic 500 with a trace id, never the exception m
 
 - Write risk rules for every MCP server you add. Unmatched external tools default to `confirm`, but a rule that marks them `safe` is your decision.
 - Mark MCP servers or tools that return third-party content as `untrusted` or list them in `untrustedTools`.
+- Approve only plugins whose code you have read. Give the Marshal container a memory limit as a last resort against a script that gets around the limits.
 - Keep `/data`, `/run/secrets` and backups readable only by the Marshal user.
 - Run Marshal behind TLS. See [reverse proxy](../installation/reverse-proxy.md).
 - Limit the executor sandbox's network egress.

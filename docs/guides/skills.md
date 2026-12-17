@@ -72,6 +72,7 @@ Open the configuration view in the web UI (**System**, then configuration) for r
 
 ::: cards
 - [Agent templates](agent-templates.md)
+- [Write a plugin](integrations/plugins.md)
 - [Daily briefing](tasks/daily-briefing.md)
 - [Skills format](../configuration/skills-format.md)
 :::

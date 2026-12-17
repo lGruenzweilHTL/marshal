@@ -36,7 +36,7 @@ Der Pfad kommt aus `paths.data` (Umgebung `MARSHAL__Paths__Data`, standardmäßi
 
 | Pfad | Inhalt | Sichern | Gefahrlos löschbar |
 |---|---|---|---|
-| `marshal.db` | Alle Daten von Marshal: Sitzungen, Durchläufe, Gedächtnis, Aufgaben, Benachrichtigungen, Konten, Datensätze der Artefakte, verschlüsselte Secrets. Jede Zeile mit Benutzerdaten hat ein `owner_id`. | Ja | Nein |
+| `marshal.db` | Alle Daten von Marshal: Sitzungen, Durchläufe, Gedächtnis, Aufgaben, Benachrichtigungen, Konten, Datensätze der Artefakte, verschlüsselte Secrets und die freigegebenen Dateien jedes Plugins. Jede Zeile mit Benutzerdaten hat ein `owner_id`. | Ja | Nein |
 | `marshal.db-wal`, `marshal.db-shm` | Write-Ahead-Log und Shared Memory von SQLite. SQLite verwaltet sie. | Teil der Datenbank | Nein, nicht während Marshal läuft |
 | `marshal.db.<yyyyMMddHHmmss>.bak` | Eine vollständige Kopie der Datenbank, angelegt, bevor Marshal ausstehende Migrationen anwendet, benannt nach der UTC-Zeit. Marshal behält sie. Siehe [Aktualisieren](../installation/upgrading.md). | Optional | Ja, sobald das Upgrade funktioniert |
 | `keys/` | Data-Protection-Schlüssel. Sie entschlüsseln die in der Datenbank gespeicherten Secrets. Ohne sie sind diese Secrets verloren. | Ja | Nein |
@@ -56,7 +56,7 @@ Der Pfad kommt aus `paths.data` (Umgebung `MARSHAL__Paths__Data`, standardmäßi
 
 | Ort | Inhalt |
 |---|---|
-| `/config` | Von Menschen bearbeitete Konfiguration (`marshal.yaml`, `risk.yaml`, `satellites.yaml`, `mcp/`, `skills/`, `templates/`, `tasks/`). Schreibgeschützt eingebunden. Keine Secrets. |
+| `/config` | Von Menschen bearbeitete Konfiguration (`marshal.yaml`, `risk.yaml`, `satellites.yaml`, `plugins.yaml`, `plugins/`, `mcp/`, `skills/`, `templates/`, `tasks/`). Schreibgeschützt eingebunden. Keine Secrets. |
 | `/run/secrets` | Docker-Secret-Dateien, gelesen vom Secret-Speicher. |
 
 Die Sicht der Installation steht unter [Volumes und Aufbau](../installation/volumes-and-layout.md).

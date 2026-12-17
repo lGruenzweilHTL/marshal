@@ -9,14 +9,15 @@ flowchart TB
     Tasks["Marshal.Tasks"]
     Core["Marshal.Core"]
     Memory["Marshal.Memory"]
+    Plugins["Marshal.Plugins"]
     Artifacts["Marshal.Artifacts"]
     Demo["Marshal.Demo"]
     Integrations["Marshal.Integrations.*"]
     Data["Marshal.Data"]
     Abstractions["Marshal.Abstractions"]
 
-    Api --> Tasks & Memory & Artifacts & Demo & Integrations
-    Tasks --> Core
+    Api --> Tasks & Plugins & Memory & Artifacts & Demo & Integrations
+    Tasks & Plugins --> Core
     Demo --> Integrations
     Core & Memory & Artifacts & Demo --> Data
     Integrations -- "CalDav, Mail, Notes" --> Data

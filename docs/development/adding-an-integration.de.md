@@ -5,13 +5,16 @@ description: "Regeln, um Marshal ein externes System hinzuzufügen: Projektaufba
 
 # Eine Integration hinzufügen
 
-Regeln, um Marshal ein externes System hinzuzufügen. `src/Marshal.Integrations.Proxmox` ist die kompakte Referenz: eine Optionsklasse, eine Client-Schnittstelle mit einer REST-Implementierung, eine Werkzeugquelle und eine Registrierungsmethode.
+Regeln, um Marshal ein externes System hinzuzufügen. `src/Marshal.Integrations.GitHub` ist die kompakte Referenz: eine Optionsklasse, eine Client-Schnittstelle mit einer REST-Implementierung, eine Werkzeugquelle und eine Registrierungsmethode.
+
+> [!TIP]
+> Eine Integration ist Teil von Marshal. Für Werkzeuge nur für deine eigene Instanz [schreib ein Plugin](../guides/integrations/plugins.md).
 
 ::: prompt Für einen Coding-Agenten
 Read CLAUDE.md, STYLE_GUIDE.md and
 https://lgruenzweilhtl.github.io/marshal/development/adding-an-integration.md.
 Then implement the integration of the OpenSpec change
-openspec/changes/<change>/ test first, with the Proxmox integration as the
+openspec/changes/<change>/ test first, with the GitHub integration as the
 reference. Verify the external API against its current documentation, keep
 every client behind a small interface, and work through the documentation
 checklist. Run the tests of the changed
@@ -26,16 +29,16 @@ projects and `npx clay-doc@5 check` until both pass.
 
 ## Schnittstelle und Optionen
 
-- Eine fokussierte Client-Schnittstelle (`IProxmoxClient`). Drück Unterschiede zwischen Implementierungen mit Capability-Flags aus, nicht mit `is`-Prüfungen. Erwartete Fehler (Host nicht erreichbar, Entität nicht gefunden) geben ein `Result` zurück.
+- Eine fokussierte Client-Schnittstelle (`IGitHubClient`). Drück Unterschiede zwischen Implementierungen mit Capability-Flags aus, nicht mit `is`-Prüfungen. Erwartete Fehler (Host nicht erreichbar, Entität nicht gefunden) geben ein `Result` zurück.
 - Eine versiegelte Optionsklasse, gebunden an einen Abschnitt von `marshal.yaml` und mit `ValidateOnStart()` geprüft:
 
   ```csharp
-  services.AddOptions<ProxmoxOptions>().Bind(configuration.GetSection("proxmox"))
-      .Validate(options => options.Url is null || options.Url is { IsAbsoluteUri: true, Scheme: "https" }, "proxmox.url must be an absolute https URL.")
+  services.AddOptions<GitHubOptions>().Bind(configuration.GetSection("github"))
+      .Validate(options => options.Repos.Count == 0 || SecretName.IsValid(options.TokenSecret), "github.tokenSecret must name a secret when repos are configured.")
       .ValidateOnStart();
   ```
 
-- Optionen enthalten **Namen** von Secrets (`tokenSecret: proxmox_token`); der Client löst die Werte über `ISecretStore` auf. Markier diese Eigenschaften mit `[Secret]`, damit der Start an einem wörtlichen Secret in `/config` scheitert.
+- Optionen enthalten **Namen** von Secrets (`tokenSecret: github_token`); der Client löst die Werte über `ISecretStore` auf. Markier diese Eigenschaften mit `[Secret]`, damit der Start an einem wörtlichen Secret in `/config` scheitert.
 
 ## Registrierung
 

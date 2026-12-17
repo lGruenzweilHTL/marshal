@@ -55,7 +55,7 @@ Gib Marshal Lesezugriff auf deinen Proxmox-VE-Cluster, damit es über Nodes, Gä
    - `proxmox.tokenSecret must name a secret.`
    - `proxmox.certificateFingerprint must be a SHA-256 fingerprint (64 hex digits, colons allowed).`
 
-   Ohne Abschnitt `proxmox` registriert Marshal kein Werkzeug `infra_*`. Starte Marshal nach dem Bearbeiten der Datei neu.
+   Die Proxmox-Integration ist ein Plugin, das zu Marshal gehört und keine Freigabe braucht. Ohne `proxmox.url` ist es inaktiv, und Marshal registriert kein Werkzeug `infra_*`. Starte Marshal nach dem Bearbeiten der Datei neu.
 :::
 
 ## Werkzeuge

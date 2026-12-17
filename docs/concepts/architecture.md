@@ -30,7 +30,8 @@ Marshal runs as one ASP.NET container plus an optional, separate executor host:
 | `Marshal.Core` | The agent harness: agent loop, tool registry, visibility filter, risk engine and guard, context builder, model router, sessions, confirmations, MCP client, skills and templates. |
 | `Marshal.Memory` | Memory chunks, hybrid retrieval, project activation and consolidation. |
 | `Marshal.Tasks` | Durable tasks, scheduler and worker pool, event bus and trigger matching, deliveries, notifications, approval queue, follow-ups, executors, system jobs and webhook ingest. |
-| `Marshal.Integrations.*` | One project per integration (Home Assistant, Moonraker, mail, FreshRSS, notes, media, Proxmox, GitHub). Each contributes tools, event sources or context behind the shared interfaces. |
+| `Marshal.Integrations.*` | One project per integration (Home Assistant, Moonraker, mail, FreshRSS, notes, media, GitHub). Each contributes tools, event sources or context behind the shared interfaces. |
+| `Marshal.Plugins` | [Plugins](../guides/integrations/plugins.md): checks their files, keeps approvals, and runs their scripts in a sandbox. It also holds the plugins that are part of Marshal, such as Proxmox. |
 | `Marshal.Artifacts` | The artifact store and its renditions. |
 | `Marshal.Demo` | Demo mode: simulated Home Assistant, printer, mail, RSS and notes behind the same interfaces, plus the sample data seeder. Only `Marshal.Api` references it, and it never contacts a network host. See [demo mode](../guides/demo-mode.md). |
 | `Marshal.Data` | EF Core on SQLite, migrations, owner-scoped query filters. |
