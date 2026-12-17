@@ -17,6 +17,9 @@ internal sealed class ManifestNode(YamlNode node, string path, Mark position, Li
     /// <summary>The scalar text, or null when the node is not a scalar.</summary>
     public string? Text => (node as YamlScalarNode)?.Value;
 
+    /// <summary>True when the node is a sequence.</summary>
+    public bool IsList => node is YamlSequenceNode;
+
     /// <summary>The entries when the node is a mapping; otherwise null and a problem.</summary>
     public IReadOnlyList<(string Key, ManifestNode Value)>? Entries()
     {
@@ -27,10 +30,21 @@ internal sealed class ManifestNode(YamlNode node, string path, Mark position, Li
         }
 
         var entries = new List<(string, ManifestNode)>();
+        var names = new HashSet<string>(StringComparer.Ordinal);
         foreach ((YamlNode key, YamlNode value) in mapping.Children)
         {
-            string name = (key as YamlScalarNode)?.Value ?? "";
-            entries.Add((name, new ManifestNode(value, path.Length == 0 ? name : $"{path}.{name}", key.Start, problems)));
+            if (key is not YamlScalarNode { Value: { } name })
+            {
+                new ManifestNode(key, path, key.Start, problems).Reject("has a key that is not text.");
+                continue;
+            }
+
+            // YAML tells 'a' and '!!str a' apart, a reader does not.
+            var entry = new ManifestNode(value, path.Length == 0 ? name : $"{path}.{name}", key.Start, problems);
+            if (names.Add(name))
+                entries.Add((name, entry));
+            else
+                entry.Reject("is there twice.");
         }
 
         return entries;
@@ -83,12 +97,12 @@ internal sealed class ManifestNode(YamlNode node, string path, Mark position, Li
         problems.Add(new PluginProblem(PluginManifest.FileName, path.Length == 0 ? key : $"{path}.{key}", (int)position.Line, (int)position.Column, "is required."));
 
     /// <summary>The node as JSON; plain scalars get their YAML 1.2 type, quoted ones stay text.</summary>
-    public JsonNode? ToJson() => ToJson(node, 0);
+    public JsonNode? ToJson() => ToJson(0);
 
     /// <summary>The scalar as JSON value; null for <c>null</c> and for anything but a scalar.</summary>
     public JsonValue? Scalar() => node is YamlScalarNode scalar ? ScalarJson(scalar) : null;
 
-    private JsonNode? ToJson(YamlNode current, int depth)
+    private JsonNode? ToJson(int depth)
     {
         if (depth > MaxDepth)
         {
@@ -96,11 +110,11 @@ internal sealed class ManifestNode(YamlNode node, string path, Mark position, Li
             return null;
         }
 
-        return current switch
+        return node switch
         {
             YamlScalarNode scalar => ScalarJson(scalar),
-            YamlSequenceNode sequence => new JsonArray([.. sequence.Children.Select(item => ToJson(item, depth + 1))]),
-            YamlMappingNode mapping => new JsonObject(mapping.Children.Select(pair => KeyValuePair.Create((pair.Key as YamlScalarNode)?.Value ?? "", ToJson(pair.Value, depth + 1)))),
+            YamlSequenceNode => new JsonArray([.. Items()!.Select(item => item.ToJson(depth + 1))]),
+            YamlMappingNode => new JsonObject(Entries()!.Select(entry => KeyValuePair.Create(entry.Key, entry.Value.ToJson(depth + 1)))),
             _ => null,
         };
     }

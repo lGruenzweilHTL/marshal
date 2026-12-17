@@ -242,6 +242,37 @@ public sealed class PluginManifestParserTests
         Assert.Equal(path, Problem(Minimal.Replace(line, replacement, StringComparison.Ordinal)).Path);
     }
 
+    [Theory]
+    [InlineData("{ type: object, [a]: 1, [b]: 2 }")]
+    [InlineData("{ type: object, properties: { x: { type: string }, !!str x: { type: integer } } }")]
+    [InlineData("{ type: object, properties: [1, 2] }")]
+    [InlineData("{ type: object, properties: { a: text } }")]
+    [InlineData("{ type: object, properties: { a: { type: strnig } } }")]
+    [InlineData("{ type: object, properties: { a: { type: array, items: 5 } } }")]
+    [InlineData("{ type: object, properties: { a: { enum: [] } } }")]
+    [InlineData("{ type: object, properties: { a: { type: string } }, required: a }")]
+    [InlineData("{ type: object, properties: { a: { type: string } }, required: [b] }")]
+    [InlineData("{ type: object, properties: { a: { anyOf: { type: string } } } }")]
+    public void InvalidParameters_Rejected(string parameters)
+    {
+        PluginManifestResult result = PluginManifestParser.Parse(Minimal.Replace("{ type: object, properties: {} }", parameters, StringComparison.Ordinal), Folder("sunshade"));
+
+        Assert.Null(result.Manifest);
+        Assert.All(result.Problems, problem => Assert.StartsWith("tools.status.parameters", problem.Path, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ParametersWithEveryKindOfSchema_Accepted()
+    {
+        Valid(Minimal.Replace("{ type: object, properties: {} }", "{ type: object, additionalProperties: false, properties: { type: { type: [string, 'null'], enum: [a, null] }, b: { type: array, items: { type: integer, minimum: 1 } }, c: { anyOf: [{ type: number }, { const: x }] }, d: { type: object, additionalProperties: { type: boolean } }, e: {} }, required: [type] }", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void SameKeyWrittenTwice_RejectedInsteadOfTheLastOneWinning()
+    {
+        Assert.Contains("twice", Problem($"{Minimal}\n    tier: confirm\n    !!str tier: safe").Message, StringComparison.Ordinal);
+    }
+
     private static PluginOrigin Folder(string name) => new(name, IsBundled: false, new HashSet<string>());
 
     private static PluginManifest Valid(string yaml)

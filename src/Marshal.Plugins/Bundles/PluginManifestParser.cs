@@ -44,7 +44,7 @@ public static partial class PluginManifestParser
 
         List<PluginProblem> problems = [];
         PluginManifest? manifest = Read(new ManifestNode(root, "", root.Start, problems), origin);
-        return new PluginManifestResult(problems.Count == 0 ? manifest : null, problems);
+        return new PluginManifestResult(problems.Count == 0 ? manifest : null, [.. problems.Distinct()]);
     }
 
     private static PluginManifestResult Failed(PluginProblem problem) => new(null, [problem]);
@@ -276,6 +276,7 @@ public static partial class PluginManifestParser
             return default;
         }
 
+        ParameterSchema.Check(parametersNode);
         return JsonSerializer.SerializeToElement(schema);
     }
 

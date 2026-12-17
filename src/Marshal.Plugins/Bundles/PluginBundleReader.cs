@@ -133,6 +133,10 @@ public static class PluginBundleReader
         if (direction >= 0)
             yield return Problem(path, "contains a character that changes the text direction, so it reads differently than it runs.", text.AsSpan(0, direction).Count('\n') + 1);
 
+        int hidden = HiddenControl(text);
+        if (hidden >= 0)
+            yield return Problem(path, "contains a control character or an unusual line break, which can hide code from a reader.", text.AsSpan(0, hidden).Count('\n') + 1);
+
         bool isYaml = path.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".yml", StringComparison.OrdinalIgnoreCase);
         if (isYaml && scanner.Scan(path, text) is { IsSuccess: true } scan && scan.Value.Count > 0)
         {
@@ -143,6 +147,21 @@ public static class PluginBundleReader
 
         foreach (ConfigSecretFinding finding in scanner.ScanText(path, text))
             yield return From(path, ConfigErrors.FromTextFinding(finding, 0));
+    }
+
+    // JavaScript ends a comment at a lone CR, U+2028 and U+2029, but a browser shows no line break there: what follows
+    // would look like part of the comment.
+    private static int HiddenControl(string text)
+    {
+        for (int i = 0; i < text.Length; i++)
+        {
+            char character = text[i];
+            bool allowed = character is '\n' or '\t' || (character == '\r' && i + 1 < text.Length && text[i + 1] == '\n');
+            if (!allowed && (char.IsControl(character) || character is '\u2028' or '\u2029'))
+                return i;
+        }
+
+        return -1;
     }
 
     // Bidirectional overrides and isolates can show a reviewer other code than the interpreter sees.

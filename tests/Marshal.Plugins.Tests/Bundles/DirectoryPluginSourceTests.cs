@@ -122,6 +122,29 @@ public sealed class DirectoryPluginSourceTests : IDisposable
         Assert.Equal(("plugin.js", 2), (problem.File, problem.Line));
     }
 
+    [Theory]
+    [InlineData("// a\n// b \r evil();\n")]
+    [InlineData("// a\n// b \u2028 evil();\n")]
+    [InlineData("// a\n// b \u2029 evil();\n")]
+    [InlineData("// a\n// b \u0085 evil();\n")]
+    [InlineData("// a\nconst b = '\u001b[2K';\n")]
+    public void InvisibleLineBreakOrControlCharacter_RejectedWithLine(string script)
+    {
+        _config.Write("plugins/sunshade/plugin.js", script);
+
+        PluginProblem problem = Problem();
+
+        Assert.Equal(("plugin.js", 2), (problem.File, problem.Line));
+    }
+
+    [Fact]
+    public void WindowsLineBreaksAndTabs_Accepted()
+    {
+        _config.Write("plugins/sunshade/plugin.js", "// a\r\n\tconst b = 1;\r\n");
+
+        Assert.Empty(Assert.Single(Source().Read()).Problems);
+    }
+
     [Fact]
     public void SymbolicLinkToFile_RejectedAndNotRead()
     {
