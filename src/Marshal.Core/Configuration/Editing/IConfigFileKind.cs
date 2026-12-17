@@ -10,7 +10,7 @@ namespace Marshal.Core.Configuration.Editing;
 /// </summary>
 public interface IConfigFileKind
 {
-    /// <summary>Stable kind name: <c>marshal</c>, <c>risk</c>, <c>satellites</c>, <c>mcp</c>, <c>skill</c> or <c>template</c>.</summary>
+    /// <summary>Stable kind name: <c>marshal</c>, <c>risk</c>, <c>satellites</c>, <c>plugins</c>, <c>mcp</c>, <c>skill</c> or <c>template</c>.</summary>
     string Name { get; }
 
     /// <summary>

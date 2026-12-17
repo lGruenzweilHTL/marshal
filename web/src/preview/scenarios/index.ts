@@ -3,6 +3,7 @@ import type { Language } from '../../i18n/catalog'
 import { fakeConfig } from '../../testing/fakeConfig'
 import { eventStream, FakeServer, json } from '../../testing/fakeServer'
 import { previewConfig } from './config'
+import { previewPlugins } from './plugins'
 import { anchor, conversationDetails, largeGraph, neighbourhood, normal, runDetails } from './normal'
 
 export const scenarios = ['normal', 'demo', 'empty', 'failing', 'offline'] as const
@@ -95,6 +96,7 @@ export function createPreviewServer(scenario: ScenarioName, language: Language, 
     fakeConfig(server, previewConfig(scenario))
     server.on('PUT', '/api/v1/secrets/instance/{name}', 204)
   }
+  previewPlugins(server, scenario, problem)
   server.handle('GET', '/api/v1/memory/graph', () => {
     if (scenario === 'failing') return problem()
     if (scenario === 'offline') throw new TypeError('Failed to fetch')

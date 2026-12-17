@@ -7,11 +7,16 @@ namespace Marshal.Testing;
 /// </summary>
 public sealed class FakeToolSource(string name, bool isBuiltIn, params ITool[] tools) : IToolSource
 {
+    private readonly bool? _trustsDeclaredTiers;
+
     /// <inheritdoc />
     public string Name => name;
 
     /// <inheritdoc />
     public bool IsBuiltIn => isBuiltIn;
+
+    /// <inheritdoc />
+    public bool TrustsDeclaredTiers { get => _trustsDeclaredTiers ?? isBuiltIn; init => _trustsDeclaredTiers = value; }
 
     /// <summary>Descriptions to declare; when empty, each tool namespace gets <c>Test tools of &lt;namespace&gt;</c>.</summary>
     public List<ToolNamespace> Descriptions { get; } = [];

@@ -61,9 +61,9 @@ public sealed class RuleBasedRiskEngine(IOptionsMonitor<RiskRulesFile> rules, IE
         return new RiskProfile(tiers);
     }
 
-    // Fail closed: external tools (MCP, skills) that no rule matches need confirmation.
+    // Fail closed: tools nobody reviewed (MCP) that no rule matches need confirmation.
     private static RiskTier DefaultTier(RegisteredTool tool) =>
-        tool.IsBuiltIn || tool.Descriptor.DefaultTier > RiskTier.Confirm ? tool.Descriptor.DefaultTier : RiskTier.Confirm;
+        tool.TrustsDeclaredTiers || tool.Descriptor.DefaultTier > RiskTier.Confirm ? tool.Descriptor.DefaultTier : RiskTier.Confirm;
 
     private static RiskAssessment WithConfirmingArguments(RiskAssessment assessment, RegisteredTool tool, JsonElement arguments)
     {

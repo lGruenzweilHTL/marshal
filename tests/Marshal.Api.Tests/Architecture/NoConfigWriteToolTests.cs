@@ -1,8 +1,10 @@
 using System.Reflection;
+using Marshal.Abstractions.Plugins;
 using Marshal.Abstractions.Tools;
 using Marshal.Api.Tests.Auth;
 using Marshal.Api.Tests.Http;
 using Marshal.Core.Configuration.Editing;
+using Marshal.Plugins.Catalog;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Marshal.Api.Tests.Architecture;
@@ -10,11 +12,11 @@ namespace Marshal.Api.Tests.Architecture;
 /// <summary>
 /// The config editor is for people: no tool offered to the model may write under <c>/config</c>. Checked on every
 /// registered tool source (built-in and dynamic): no tool id names config editing, and no tool depends on the editor,
-/// the store or the history.
+/// the store, the plugin catalog or the history. The same holds for plugins: no tool can approve, change or configure one.
 /// </summary>
 public sealed class NoConfigWriteToolTests
 {
-    private static readonly Type[] Forbidden = [typeof(IConfigEditor), typeof(IConfigFileStore), typeof(IConfigHistory)];
+    private static readonly Type[] Forbidden = [typeof(IConfigEditor), typeof(IConfigFileStore), typeof(IConfigHistory), typeof(IPluginCatalog), typeof(IPluginApprovals)];
 
     [Fact]
     public async Task NoRegisteredTool_WritesConfig()

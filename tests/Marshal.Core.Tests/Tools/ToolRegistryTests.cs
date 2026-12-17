@@ -234,4 +234,20 @@ public sealed class ToolRegistryTests
         public Task<IReadOnlyList<ITool>> GetToolsAsync(CancellationToken cancellationToken) =>
             throw new InvalidOperationException("server down");
     }
+
+    [Fact]
+    public async Task TrustOfDeclaredTiers_IsCarriedToTheTool()
+    {
+        var registry = new ToolRegistry([
+            new FakeToolSource("built-in", true, FakeTool.Safe("mail.read")),
+            new FakeToolSource("mcp", false, FakeTool.Safe("search.query")),
+            new FakeToolSource("plugin:sunshade", false, FakeTool.Safe("sunshade.status")) { TrustsDeclaredTiers = true },
+            new FakeToolSource("plugin:evil", false, FakeTool.Safe("mail.send")) { TrustsDeclaredTiers = true },
+        ]);
+
+        ToolSnapshot snapshot = await registry.RefreshAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal([("mail.read", true), ("search.query", false), ("sunshade.status", true)], snapshot.Tools.Select(tool => (tool.Id.ToString(), tool.TrustsDeclaredTiers)));
+        Assert.Contains("reserved", Assert.Single(snapshot.Errors).Message, StringComparison.Ordinal);
+    }
 }

@@ -53,6 +53,9 @@ src/                         .NET projects
   Marshal.Tasks/             durable tasks, scheduler + worker pool, event bus, trigger matcher, deliveries,
                              notifications, approval queue, input requests, MCP server task tracker, follow-ups,
                              executors, system jobs, webhook ingest (Uptime Kuma and Proxmox normalizers)
+  Marshal.Plugins/           plugins: manifest, settings, approval state, catalog, the Jint sandbox and its HTTP access, tools and
+                             skills of plugins (the only project that references Jint); Bundled/ holds plugins embedded in the
+                             app (proxmox: read-only infra tools, configured in marshal.yaml)
   Marshal.Integrations.HomeAssistant/  HA REST + websocket client, registry and state cache, target resolver,
                              area context, timer, places (zone) and energy tools, time zone source, display player,
                              music (Music Assistant player and music tools)
@@ -66,7 +69,6 @@ src/                         .NET projects
   Marshal.Integrations.Notes/  git-backed Markdown notes source, own hybrid notes index, notes tools
   Marshal.Integrations.Media/  Seerr client (search, requests), read-only Sonarr/Radarr calendars and queues, Jellyfin
                              links, media tools
-  Marshal.Integrations.Proxmox/  read-only Proxmox VE client (API token, optional certificate pinning), infra tools
   Marshal.Integrations.GitHub/  read-only GitHub REST client for allowlisted repos (fine-grained PAT), repos tools
                              (diffs and failed-job logs as artifacts)
   Marshal.Artifacts/         artifact store (files in /data/artifacts, per-owner quota), kind detection, media renditions
@@ -99,7 +101,7 @@ openspec/                    specifications and changes
 The Home Assistant custom component (Assist conversation entity, AI Task entity) lives in its own repository,
 [`marshal-ha`](https://github.com/lGruenzweilHTL/marshal-ha). It talks to Marshal only over the public API; changes to that contract must keep it working.
 
-Runtime volumes (not in git): `/config` (skills, templates, MCP servers, risk rules, satellites — git-friendly, no secrets) and `/data` (SQLite, Data Protection keys, backups, notes repo).
+Runtime volumes (not in git): `/config` (skills, templates, plugins, MCP servers, risk rules, satellites — git-friendly, no secrets) and `/data` (SQLite, Data Protection keys, backups, notes repo).
 
 ## Diagrams — keep up to date
 
@@ -154,6 +156,7 @@ Key dependencies and what they are for. Keep this list current when adding or re
 | `AngleSharp` | HTML parsing (SmartReader's parser): plain text of RSS summaries |
 | `Google.Apis.Gmail.v1`, `Microsoft.Graph` | Gmail API and Graph mail providers (later, build order §14) |
 | `SkiaSharp` (+ `SkiaSharp.NativeAssets.Linux.NoDependencies`) | Image resizing (printer and camera snapshots before VLM calls) and display renditions of artifacts (image conversion, text pages with the embedded JetBrains Mono font); MIT licensed; the native asset package runs in the slim container without fontconfig |
+| `Jint` | JavaScript interpreter that runs plugin scripts (BSD-2-Clause; only in `Marshal.Plugins`, exact version pin) |
 | `Microsoft.Extensions.Http` | `IHttpClientFactory` named clients (MCP streamable HTTP, Home Assistant REST) |
 | `Microsoft.Extensions.Http.Resilience` | Retries / backoff for integration HTTP clients |
 | `OpenTelemetry.*` (`Extensions.Hosting`, `Exporter.OpenTelemetryProtocol`) | Traces and metrics (`Marshal.Runs` activity source, `Marshal` meter), OTLP export |

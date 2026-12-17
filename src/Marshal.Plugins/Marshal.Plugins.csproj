@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Only for reading the stack pointer in CallBudget. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Marshal.Abstractions\Marshal.Abstractions.csproj" />
+    <ProjectReference Include="..\Marshal.Core\Marshal.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Jint" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Scripting\prelude.js" LogicalName="prelude.js" />
+    <EmbeddedResource Include="Bundled\**\*" Exclude="Bundled\*.cs" LogicalName="bundled/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Marshal.Plugins.Tests" />
+  </ItemGroup>
+
+</Project>

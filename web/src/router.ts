@@ -98,6 +98,7 @@ const routes: RouteRecordRaw[] = [
       { path: 'security/secrets', name: 'secrets', component: SecretsView, meta: { title: 'shell.nav.security', nav: 'security' } },
       { path: 'system', name: 'system', component: SystemView, meta: { title: 'shell.nav.system', nav: 'system' } },
       { path: 'system/config', name: 'config', component: ConfigView, meta: { title: 'shell.nav.config', nav: 'config' } },
+      { path: 'system/config/plugins/:id', name: 'plugin', component: () => import('./config/PluginView.vue'), meta: { title: 'plugins.title', nav: 'config' } },
       { path: 'system/config/edit/:path(.*)*', name: 'config-editor', component: () => import('./config/ConfigEditorView.vue'), meta: { title: 'configEditor.title', nav: 'config' } },
       { path: 'system/evals', name: 'evals', component: EvalsView, meta: { title: 'shell.nav.evals', nav: 'evals' } },
       { path: 'system/evals/cases/:id', name: 'eval-case', component: EvalCaseView, meta: { title: 'shell.nav.evals', nav: 'evals' } },

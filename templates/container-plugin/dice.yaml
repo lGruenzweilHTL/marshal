@@ -1,0 +1,6 @@
+# Copy to /config/mcp/dice.yaml.
+id: dice                       # tools become dice.<name>
+transport: http
+url: http://dice:9000/mcp
+description: "Rolls dice"
+untrusted: false               # true when the tools return text that other people can write

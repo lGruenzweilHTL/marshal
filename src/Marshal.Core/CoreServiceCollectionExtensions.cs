@@ -91,9 +91,9 @@ public static class CoreServiceCollectionExtensions
         services.AddOptions<MusicOptions>().Bind(configuration.GetSection("music")).ValidateOnStart();
         services.AddSingleton<IValidateOptions<MusicOptions>, MusicOptionsValidator>();
         services.AddSingleton<ISpeakerDirectory, ConfiguredSpeakerDirectory>();
-        AddConfigFile<RiskRulesFile>(services, RiskFile, RiskRulesFile.Validate);
+        services.AddMarshalConfigFile<RiskRulesFile>(RiskFile, RiskRulesFile.Validate);
         // Display and speaker names straight from configuration: reading invalid options would throw before their errors are reported.
-        AddConfigFile<SatellitesFile>(services, SatellitesFileName, file => SatellitesFile.Validate(
+        services.AddMarshalConfigFile<SatellitesFile>(SatellitesFileName, file => SatellitesFile.Validate(
             file,
             [.. configuration.GetSection("displays:surfaces").GetChildren().Select(display => display.Key)],
             [.. configuration.GetSection("music:speakers").GetChildren().Select(speaker => speaker.Key)]));
@@ -177,7 +177,9 @@ public static class CoreServiceCollectionExtensions
             $"{SkillsDirectory}/**/*",
             provider.GetRequiredService<IConfigSecretScanner>(),
             provider.GetRequiredService<ILogger<FileSkillCatalog>>()));
-        services.AddSingleton<ISkillCatalog>(provider => provider.GetRequiredService<FileSkillCatalog>());
+        // Files first: the user's own skill wins over one of a plugin.
+        services.AddSingleton<ISkillSource>(provider => provider.GetRequiredService<FileSkillCatalog>());
+        services.AddSingleton<ISkillCatalog, SkillCatalog>();
         services.AddSingleton<IConfigFileKind>(provider => new SkillFileKind(provider.GetRequiredService<FileSkillCatalog>(), provider.GetRequiredService<IConfigSecretScanner>()));
         services.AddSingleton<IContextContributor, SkillIndexContributor>();
         services.AddSingleton<ITool, LoadSkillTool>();
@@ -260,9 +262,12 @@ public static class CoreServiceCollectionExtensions
         return services;
     }
 
-    // The load result is a service of its own so the startup configuration stage can report a broken file with the
-    // other errors; the file itself is only resolved once that stage passed.
-    private static void AddConfigFile<T>(IServiceCollection services, string name, Func<T, Abstractions.Result> validate)
+    /// <summary>
+    /// Registers a hot-reloaded YAML file of the config directory. The load result is a service of its own so the startup
+    /// configuration stage can report a broken file with the other errors; the file itself is only resolved once that
+    /// stage passed.
+    /// </summary>
+    public static void AddMarshalConfigFile<T>(this IServiceCollection services, string name, Func<T, Abstractions.Result> validate)
         where T : class, new()
     {
         services.AddSingleton(provider =>

@@ -9,6 +9,7 @@ using Marshal.Core.Recording;
 using Marshal.Core.Secrets;
 using Marshal.Data;
 using Marshal.Data.Persistence;
+using Marshal.Plugins.Catalog;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -16,8 +17,8 @@ namespace Marshal.Api.Hosting;
 
 /// <summary>
 /// Runs before the server starts, after the configuration stage passed (<see cref="ConfigurationStage"/>): migrates
-/// the database (after copying it), fails startup listing every unresolved required secret, then starts MCP servers
-/// and loads the tool registry.
+/// the database (after copying it), fails startup listing every unresolved required secret, then starts MCP servers,
+/// reads the plugins and loads the tool registry.
 /// </summary>
 internal sealed partial class MarshalStartup(
     IOptions<PathsOptions> paths,
@@ -51,6 +52,7 @@ internal sealed partial class MarshalStartup(
         // Secrets can live in the database, so they resolve only after it is migrated.
         await BindSecretsAsync(cancellationToken);
         await StartMcpServersAsync(cancellationToken);
+        await services.GetRequiredService<PluginCatalog>().StartAsync(cancellationToken);
         ToolSnapshot tools = await registry.RefreshAsync(cancellationToken);
         foreach (ToolSourceError error in tools.Errors)
             LogToolSourceRejected(loggers.CreateLogger<MarshalStartup>(), error.Source, error.Message);

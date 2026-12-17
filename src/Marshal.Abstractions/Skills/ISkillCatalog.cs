@@ -3,7 +3,7 @@ using Marshal.Abstractions.Configuration;
 namespace Marshal.Abstractions.Skills;
 
 /// <summary>
-/// The skills under <c>/config/skills/</c>, hot-reloaded. Invalid skills are rejected one by one.
+/// The skills of all <see cref="ISkillSource"/>s, hot-reloaded. Invalid skills are rejected one by one.
 /// </summary>
 public interface ISkillCatalog
 {

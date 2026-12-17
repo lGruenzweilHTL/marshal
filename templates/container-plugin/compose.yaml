@@ -1,0 +1,10 @@
+# Merge this service into the docker-compose.yml of Marshal. It publishes no port: only containers of the same Compose
+# network reach it.
+services:
+  dice:
+    build: ./dice              # the folder with this Dockerfile
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m

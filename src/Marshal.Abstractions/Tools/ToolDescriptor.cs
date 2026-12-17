@@ -40,7 +40,7 @@ public sealed record ToolDescriptor
 
     /// <summary>
     /// Short line per language (<c>de</c>, <c>en</c>) spoken in a voice turn before this tool runs when it is
-    /// usually slow (e.g. "Let me look at the printer."). Built-in tools only.
+    /// usually slow (e.g. "Let me look at the printer."). Built-in tools and tools of plugins only.
     /// </summary>
     public IReadOnlyDictionary<string, string> Fillers { get; init; } = new Dictionary<string, string>();
 

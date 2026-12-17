@@ -13,6 +13,8 @@ using Marshal.Core.Guard;
 using Marshal.Core.Mcp;
 using Marshal.Core.Models;
 using Marshal.Core.Satellites;
+using Marshal.Plugins.Catalog;
+using Marshal.Plugins.Settings;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.Options;
 
@@ -29,6 +31,7 @@ internal static class ConfigEndpoints
         group.MapGet("/config", GetSummary).RequireAuthorization(Policies.Admin).WithTags("Config").WithName("GetConfigSummary")
             .WithDescription("Loaded skills, templates, MCP servers, risk rules, models and satellites, plus the last load error per file.");
         group.MapMcpToolApprovalEndpoints();
+        group.MapPluginEndpoints();
         group.MapConfigEditingEndpoints();
         return group;
     }
@@ -36,6 +39,8 @@ internal static class ConfigEndpoints
     private static Ok<ConfigSummary> GetSummary(
         YamlConfigFile<RiskRulesFile> risk,
         YamlConfigFile<SatellitesFile> satellites,
+        YamlConfigFile<PluginsFile> plugins,
+        IPluginCatalog catalog,
         ISkillCatalog skills,
         ITemplateCatalog templates,
         IMcpServerCatalog servers,
@@ -44,7 +49,7 @@ internal static class ConfigEndpoints
         IConfigDemoMode demo,
         IConfigFileStore store)
     {
-        List<ConfigError> errors = LoadErrors(risk, satellites, skills, templates, servers);
+        List<ConfigError> errors = LoadErrors(risk, satellites, plugins, skills, templates, servers);
 
         var statuses = mcp.Statuses.ToDictionary(status => status.ServerId, StringComparer.Ordinal);
         Result<IReadOnlyList<RiskRule>> rules = RiskRulesFile.Compile(risk.CurrentValue);
@@ -52,7 +57,7 @@ internal static class ConfigEndpoints
         string? blocked = ConfigEditingEndpoints.Blocked(demo, store);
         return TypedResults.Ok(new ConfigSummary(
             errors,
-            [.. skills.Skills.Select(skill => new SkillSummary(skill.Name, skill.Description, [.. skill.Files.Keys.Order(StringComparer.Ordinal)]))],
+            [.. skills.Skills.Select(skill => new SkillSummary(skill.Name, skill.Description, [.. skill.Files.Keys.Order(StringComparer.Ordinal)], PluginOf(skill, catalog)))],
             [.. templates.Templates.Select(template => new TemplateSummary(
                 template.Name, template.Description, template.ModelTier, template.Tools, template.Skills, template.MaxSteps, template.MaxAdvisorCalls,
                 BuiltIn: ReferenceEquals(template, AgentTemplate.BuiltInDefault)))],
@@ -67,15 +72,18 @@ internal static class ConfigEndpoints
             blocked));
     }
 
+    private static string? PluginOf(Skill skill, IPluginCatalog catalog) =>
+        catalog.Plugins.FirstOrDefault(plugin => plugin.Checked.Skills.Any(own => ReferenceEquals(own, skill)))?.Id;
+
     /// <summary>Files whose last load failed, as paths relative to <c>/config</c>.</summary>
     internal static List<ConfigError> LoadErrors(
-        YamlConfigFile<RiskRulesFile> risk, YamlConfigFile<SatellitesFile> satellites, ISkillCatalog skills, ITemplateCatalog templates, IMcpServerCatalog servers) =>
+        YamlConfigFile<RiskRulesFile> risk, YamlConfigFile<SatellitesFile> satellites, YamlConfigFile<PluginsFile> plugins, ISkillCatalog skills, ITemplateCatalog templates, IMcpServerCatalog servers) =>
         // Hot-reloaded single files keep their previous version on a failed reload; directory entries are skipped.
         [
-            .. new[] { (risk.FileName, risk.LastError), (satellites.FileName, satellites.LastError) }.Where(file => file.LastError is not null)
+            .. new[] { (risk.FileName, risk.LastError), (satellites.FileName, satellites.LastError), (plugins.FileName, plugins.LastError) }.Where(file => file.LastError is not null)
                 .Select(file => new ConfigError(file.FileName, file.LastError!, PreviousVersionActive: true)),
             .. Prefixed(CoreServiceCollectionExtensions.McpDirectory, servers.Errors),
-            .. Prefixed(CoreServiceCollectionExtensions.SkillsDirectory, skills.Errors),
+            .. skills.Errors.Select(error => new ConfigError(error.File, error.Message, PreviousVersionActive: false)),
             .. Prefixed(CoreServiceCollectionExtensions.TemplatesDirectory, templates.Errors),
         ];
 
@@ -129,7 +137,8 @@ public sealed record ConfigError(string File, string Message, bool PreviousVersi
 /// <param name="Name">Skill name.</param>
 /// <param name="Description">When to use it.</param>
 /// <param name="Files">Additional files, relative to the skill.</param>
-public sealed record SkillSummary(string Name, string Description, IReadOnlyList<string> Files);
+/// <param name="Plugin">Id of the plugin it is from; null for a skill in <c>skills/</c>.</param>
+public sealed record SkillSummary(string Name, string Description, IReadOnlyList<string> Files, string? Plugin);
 
 /// <summary>A loaded agent template.</summary>
 /// <param name="Name">Template name.</param>

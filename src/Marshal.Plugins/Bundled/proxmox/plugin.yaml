@@ -1,0 +1,54 @@
+apiVersion: 1
+id: proxmox
+namespace: infra
+name: Proxmox
+version: 1.0.0
+description: "Home lab infrastructure: Proxmox nodes, virtual machines, containers, storage and backups"
+
+# Filled from the proxmox section of marshal.yaml.
+settings:
+  tokenId:
+    type: string
+    description: API token id, user@realm!name
+connections:
+  api:
+    auth:
+      type: header
+      name: Authorization
+      format: "PVEAPIToken={settings.tokenId}={secret}"
+
+# Results are trusted: names and statuses come from the owner's cluster or from PVE itself. Notes and descriptions are
+# never returned.
+tools:
+  overview:
+    description: "Overview of the Proxmox cluster: nodes with CPU, memory and uptime, how many VMs and containers run, and storages over 80 % full."
+    parameters: { type: object, properties: {} }
+    tier: safe
+    trustedOutput: true
+    fillers: { de: Ich sehe auf dem Server nach., en: Let me check the server. }
+  guests:
+    description: Lists the VMs and containers on Proxmox with id, name, node, status, CPU, memory and uptime, optionally only on one node or with one status.
+    parameters:
+      type: object
+      properties:
+        node: { type: string, description: Node name. }
+        status: { type: string, enum: [running, stopped, paused] }
+    tier: safe
+    trustedOutput: true
+    fillers: { de: Ich sehe auf dem Server nach., en: Let me check the server. }
+  storage:
+    description: Lists the Proxmox storages with type, used and total size in GB and percent used. Shared storages appear once.
+    parameters: { type: object, properties: {} }
+    tier: safe
+    trustedOutput: true
+    fillers: { de: Ich sehe auf dem Server nach., en: Let me check the server. }
+  tasks:
+    description: "Lists the newest Proxmox tasks (backups, migrations, starts, ...) with type, guest id, node, user, start and end time and status, at most 50. failedOnly keeps tasks that ended with a status other than OK."
+    parameters:
+      type: object
+      properties:
+        failedOnly: { type: boolean }
+        since: { type: string, format: date-time, description: Only tasks started after this time (ISO 8601). }
+    tier: safe
+    trustedOutput: true
+    fillers: { de: Ich sehe auf dem Server nach., en: Let me check the server. }

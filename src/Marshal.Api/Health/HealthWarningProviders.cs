@@ -12,6 +12,8 @@ using Marshal.Core.Tools;
 using Marshal.Data;
 using Marshal.Data.Persistence;
 using Marshal.Integrations.HomeAssistant;
+using Marshal.Plugins.Catalog;
+using Marshal.Plugins.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -48,19 +50,19 @@ internal sealed class MemoryWarnings(IDbContextFactory<MarshalDbContext> context
 }
 
 /// <summary><c>config.reload_failed</c>, <c>config.skill_rejected</c>, <c>config.template_rejected</c>.</summary>
-internal sealed class ConfigurationWarnings(YamlConfigFile<RiskRulesFile> risk, YamlConfigFile<SatellitesFile> satellites, ISkillCatalog skills, ITemplateCatalog templates) : IHealthWarningProvider
+internal sealed class ConfigurationWarnings(YamlConfigFile<RiskRulesFile> risk, YamlConfigFile<SatellitesFile> satellites, YamlConfigFile<PluginsFile> plugins, ISkillCatalog skills, ITemplateCatalog templates) : IHealthWarningProvider
 {
     private const string Link = "/system/config";
 
     public ValueTask<IReadOnlyList<HealthCondition>> GetConditionsAsync(CancellationToken cancellationToken) =>
         ValueTask.FromResult<IReadOnlyList<HealthCondition>>(
         [
-            .. new[] { (risk.FileName, risk.LastError), (satellites.FileName, satellites.LastError) }
+            .. new[] { (risk.FileName, risk.LastError), (satellites.FileName, satellites.LastError), (plugins.FileName, plugins.LastError) }
                 .Where(file => file.LastError is not null)
                 .Select(file => new HealthCondition($"config:{file.FileName}", "config.reload_failed", HealthSeverity.Warning,
                     new HealthText($"{file.FileName} konnte nicht neu geladen werden; die vorherige Version ist aktiv.", $"{file.FileName} failed to reload; the previous version is active."), Link)),
-            .. skills.Errors.Select(error => new HealthCondition($"config:skills/{error.File}", "config.skill_rejected", HealthSeverity.Warning,
-                new HealthText($"Der Skill skills/{error.File} wurde abgelehnt.", $"The skill skills/{error.File} was rejected."), Link)),
+            .. skills.Errors.Select(error => new HealthCondition($"config:{error.File}", "config.skill_rejected", HealthSeverity.Warning,
+                new HealthText($"Der Skill {error.File} wurde abgelehnt.", $"The skill {error.File} was rejected."), Link)),
             .. templates.Errors.Select(error => new HealthCondition($"config:templates/{error.File}", "config.template_rejected", HealthSeverity.Warning,
                 new HealthText($"Die Vorlage templates/{error.File} wurde abgelehnt.", $"The template templates/{error.File} was rejected."), Link)),
         ]);
@@ -78,11 +80,11 @@ internal sealed class SecretWarnings(SecretHealth secrets) : IHealthWarningProvi
 }
 
 /// <summary><c>tools.unknown_core_namespace</c>.</summary>
-internal sealed class ToolsWarnings(IOptions<ToolsOptions> options, IMcpServerCatalog catalog) : IHealthWarningProvider
+internal sealed class ToolsWarnings(IOptions<ToolsOptions> options, IMcpServerCatalog catalog, IPluginCatalog plugins) : IHealthWarningProvider
 {
     public ValueTask<IReadOnlyList<HealthCondition>> GetConditionsAsync(CancellationToken cancellationToken)
     {
-        HashSet<string> known = [.. ReservedNamespaces.All, .. catalog.Servers.Select(server => server.Namespace)];
+        HashSet<string> known = [.. ReservedNamespaces.All, .. catalog.Servers.Select(server => server.Namespace), .. plugins.Plugins.Select(plugin => plugin.Id)];
         return ValueTask.FromResult<IReadOnlyList<HealthCondition>>(
         [
             .. options.Value.CoreNamespaces.Where(name => !known.Contains(name)).Select(name => new HealthCondition($"tools:{name}", "tools.unknown_core_namespace", HealthSeverity.Warning,

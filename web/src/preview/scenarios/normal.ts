@@ -1,5 +1,6 @@
 import type { Schemas } from '../../api/client'
 import type { Fixtures, GetData } from './fixtures'
+import { detailOf, plugins } from './plugins'
 
 /** The instant the sample data is written around; the preview moves every timestamp by `now - anchor`. */
 export const anchor = Date.parse('2026-10-01T09:00:00Z')
@@ -755,8 +756,9 @@ const projects: Schemas['ProjectView'][] = [
 const configSummary: Schemas['ConfigSummary'] = {
   errors: [{ file: 'risk.yaml', message: 'Line 14: unknown tier "ask". The previous rules stay active.', previousVersionActive: true }],
   skills: [
-    { name: 'printing', description: 'Klipper, slicing and print troubleshooting.', files: ['skills/printing/SKILL.md', 'skills/printing/macros.md'] },
-    { name: 'home', description: 'Rooms, routines and who lives here.', files: ['skills/home/SKILL.md'] },
+    { name: 'printing', description: 'Klipper, slicing and print troubleshooting.', files: ['skills/printing/SKILL.md', 'skills/printing/macros.md'], plugin: null },
+    { name: 'home', description: 'Rooms, routines and who lives here.', files: ['skills/home/SKILL.md'], plugin: null },
+    { name: 'infra-checks', description: 'What to look at when a server is slow.', files: ['plugins/proxmox/skills/infra-checks/SKILL.md'], plugin: 'proxmox' },
   ],
   templates: [
     { name: 'default', description: 'Voice and chat turns.', modelTier: 'standard', tools: ['ha.*', 'memory.*', 'printer.*'], skills: null, maxSteps: 8, maxAdvisorCalls: 1, builtIn: true },
@@ -1005,6 +1007,8 @@ export const normal = {
     simulatedIntegrations: [],
   },
   '/api/v1/config': configSummary,
+  '/api/v1/config/plugins': { plugins, problems: [] },
+  '/api/v1/config/plugins/{id}': detailOf(plugins[1]!),
   '/api/v1/config/files': {
     editable: true,
     blockedReason: null,

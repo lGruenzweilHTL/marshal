@@ -1,0 +1,14 @@
+# Settings of the plugins in plugins/<id>/. Optional and hot-reloaded. Secret NAMES only, never values.
+# A plugin is inactive until an admin approves it under System > Configuration. Bundled plugins are configured elsewhere
+# (Proxmox: the proxmox section of marshal.yaml).
+plugins: {}
+#  sunshade:
+#    enabled: true                         # false turns the plugin off and keeps its approval
+#    connections:                          # names come from the plugin's plugin.yaml
+#      api:
+#        url: http://shades.lan/           # only when the plugin does not fix the URL
+#        authSecret: sunshade_token        # secret NAME
+#        # username: marshal               # only for basic authentication
+#        # certificateFingerprint: "AB:CD:..."   # SHA-256 with colons; pins a self-signed certificate
+#    settings:
+#      maxWind: 35

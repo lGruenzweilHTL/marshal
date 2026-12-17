@@ -64,7 +64,7 @@ public sealed class ToolRegistry(IEnumerable<IToolSource> sources, IEnumerable<I
 
             foreach (ITool tool in offered)
             {
-                var registered = new RegisteredTool(tool, ModelName(tool.Descriptor.Id), source.Name, source.IsBuiltIn);
+                var registered = new RegisteredTool(tool, ModelName(tool.Descriptor.Id), source.Name, source.IsBuiltIn) { TrustsDeclaredTiers = source.TrustsDeclaredTiers };
                 tools.Add(registered);
                 byModelName[registered.ModelName] = registered;
                 if (!source.IsBuiltIn)

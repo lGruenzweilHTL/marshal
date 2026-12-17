@@ -11,6 +11,7 @@ using Marshal.Abstractions.InputRequests;
 using Marshal.Abstractions.Mail;
 using Marshal.Abstractions.Memory;
 using Marshal.Abstractions.Notifications;
+using Marshal.Abstractions.Plugins;
 using Marshal.Abstractions.Runs;
 using Marshal.Abstractions.Sessions;
 using Marshal.Abstractions.Suggestions;
@@ -29,6 +30,7 @@ using Marshal.Data.Identity;
 using Marshal.Data.InputRequests;
 using Marshal.Data.Mail;
 using Marshal.Data.Mcp;
+using Marshal.Data.Plugins;
 using Marshal.Data.Memory;
 using Marshal.Data.Notes;
 using Marshal.Data.Notifications;
@@ -120,6 +122,9 @@ public sealed class MarshalDbContext(DbContextOptions<MarshalDbContext> options,
     /// <summary>Pinned MCP tool definitions; instance configuration without an owner column.</summary>
     public DbSet<McpToolPinRow> McpToolPins => Set<McpToolPinRow>();
 
+    /// <summary>Decisions about plugins; instance configuration without an owner column.</summary>
+    public DbSet<PluginApprovalRow> PluginApprovals => Set<PluginApprovalRow>();
+
     /// <summary>Server tasks of MCP tool calls that are polled until they end.</summary>
     public DbSet<McpTaskHandle> McpTaskHandles => Set<McpTaskHandle>();
 
@@ -184,6 +189,7 @@ public sealed class MarshalDbContext(DbContextOptions<MarshalDbContext> options,
         configurationBuilder.Properties<SuggestionDelivery>().HaveConversion<SnakeCaseEnumConverter<SuggestionDelivery>>();
         configurationBuilder.Properties<SuggestionStatus>().HaveConversion<SnakeCaseEnumConverter<SuggestionStatus>>();
         configurationBuilder.Properties<SkillProposalStatus>().HaveConversion<SnakeCaseEnumConverter<SkillProposalStatus>>();
+        configurationBuilder.Properties<PluginApprovalState>().HaveConversion<SnakeCaseEnumConverter<PluginApprovalState>>();
         configurationBuilder.Properties<EvalExpectation>().HaveConversion<SnakeCaseEnumConverter<EvalExpectation>>();
         configurationBuilder.Properties<EvalRunStatus>().HaveConversion<SnakeCaseEnumConverter<EvalRunStatus>>();
         configurationBuilder.Properties<EvalOutcome>().HaveConversion<SnakeCaseEnumConverter<EvalOutcome>>();
@@ -429,6 +435,12 @@ public sealed class MarshalDbContext(DbContextOptions<MarshalDbContext> options,
             pin.ToTable("mcp_tool_pins");
             pin.HasKey(entity => new { entity.ServerId, entity.ToolName });
             pin.HasIndex(entity => entity.State);
+        });
+
+        builder.Entity<PluginApprovalRow>(approval =>
+        {
+            approval.ToTable("plugin_approvals");
+            approval.HasKey(entity => entity.PluginId);
         });
 
         builder.Entity<McpTaskHandle>(handle =>

@@ -41,8 +41,8 @@ using Marshal.Integrations.Mail;
 using Marshal.Integrations.Media;
 using Marshal.Integrations.Moonraker;
 using Marshal.Integrations.Notes;
-using Marshal.Integrations.Proxmox;
 using Marshal.Memory;
+using Marshal.Plugins;
 using Marshal.Tasks;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Options;
@@ -142,6 +142,7 @@ public static class MarshalApp
     internal static void AddMarshalServices(IServiceCollection services, IConfiguration configuration, IDictionary environment)
     {
         services.AddMarshalCore(configuration, environment);
+        services.AddMarshalPlugins(configuration);
         services.AddMarshalHomeAssistant(configuration);
         services.AddMarshalMemory(configuration);
         services.AddMarshalPrinters(configuration, SnapshotDirectory);
@@ -150,7 +151,6 @@ public static class MarshalApp
         services.AddMarshalFreshRss(configuration);
         services.AddMarshalWeb(configuration);
         services.AddMarshalGitHub(configuration);
-        services.AddMarshalProxmox(configuration);
         services.AddMarshalMedia(configuration);
         services.AddMarshalNotes(configuration, NotesDirectory);
         services.AddMarshalArtifacts(configuration, ArtifactDirectory);

@@ -95,7 +95,7 @@ export function fakeVersion(text: string): string {
 }
 
 const kindOf = (path: string) =>
-  path === 'marshal.yaml' ? 'marshal' : path === 'risk.yaml' ? 'risk' : path === 'satellites.yaml' ? 'satellites' : path.startsWith('mcp/') ? 'mcp' : path.startsWith('skills/') ? 'skill' : 'template'
+  path === 'marshal.yaml' ? 'marshal' : path === 'risk.yaml' ? 'risk' : path === 'satellites.yaml' ? 'satellites' : path === 'plugins.yaml' ? 'plugins' : path.startsWith('mcp/') ? 'mcp' : path.startsWith('skills/') ? 'skill' : 'template'
 
 /**
  * Config editing endpoints for a {@link FakeServer}: list, read, raw save with `If-Match`, validate, history and restore,

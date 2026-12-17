@@ -83,7 +83,7 @@ public sealed class ConfigEditingApiTests : IAsyncLifetime
     {
         (HttpClient admin, _) = await Browser.SignInAsync(_factory, "admin");
         await File.WriteAllTextAsync(Path.Combine(_factory.ConfigDirectory, "skills", "weather", "SKILL.md"), "no frontmatter", Ct);
-        ((Marshal.Core.Skills.FileSkillCatalog)_factory.Services.GetService(typeof(Marshal.Abstractions.Skills.ISkillCatalog))!).Reload();
+        _factory.Services.GetRequiredService<Marshal.Core.Skills.FileSkillCatalog>().Reload();
 
         JsonElement list = await admin.GetFromJsonAsync<JsonElement>("/api/v1/config/files", Ct);
 

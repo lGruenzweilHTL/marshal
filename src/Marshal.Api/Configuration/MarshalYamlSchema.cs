@@ -24,7 +24,7 @@ using Marshal.Integrations.Mail.Credentials;
 using Marshal.Integrations.Media;
 using Marshal.Integrations.Moonraker;
 using Marshal.Integrations.Notes;
-using Marshal.Integrations.Proxmox;
+using Marshal.Plugins.Bundled;
 using Marshal.Integrations.Web;
 using Marshal.Memory;
 using Marshal.Tasks;

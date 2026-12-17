@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 import type { Schemas } from '../api/client'
 import { useApi } from '../api/inject'
 import { useLoad } from '../api/useLoad'
 import McpToolApprovals from './McpToolApprovals.vue'
+import PluginList from './PluginList.vue'
+import { openPluginSettings, pluginSettingsRoute } from './pluginSettings'
 import { Pencil } from 'lucide-vue-next'
 import { AppButton, AppIcon, Badge, Banner, Card, DataTable, LoadBoundary, Page, PageHeader, Section, useDesktop, type Tone } from '../ui'
 
@@ -17,19 +20,22 @@ type Summary = Schemas['ConfigSummary']
 
 const api = useApi()
 const desktop = useDesktop()
+const router = useRouter()
 const { t } = useI18n()
 
 const summary = useLoad<Summary>(() => api.call((client) => client.GET('/api/v1/config')), { isEmpty: () => false })
+const plugins = useLoad(() => api.call((client) => client.GET('/api/v1/config/plugins')), { isEmpty: () => false })
 const forbidden = computed(() => summary.error.value?.kind === 'problem' && summary.error.value.status === 403)
 
 const stateTones: Record<Schemas['McpServerState'], Tone> = { connected: 'success', connecting: 'warning', down: 'danger' }
 const tierTones: Record<string, Tone> = { safe: 'success', notify: 'info', confirm: 'warning', forbidden: 'danger' }
 
-const sections = ['models', 'mcp', 'risk', 'templates', 'skills', 'satellites'] as const
-function counts(data: Summary): Record<(typeof sections)[number], number> {
+const sections = ['models', 'mcp', 'plugins', 'risk', 'templates', 'skills', 'satellites'] as const
+function counts(data: Summary): Record<(typeof sections)[number], number | undefined> {
   return {
     models: data.models.length,
     mcp: data.mcpServers.length,
+    plugins: plugins.data.value?.plugins.length,
     risk: data.riskRules.length,
     templates: data.templates.length,
     skills: data.skills.length,
@@ -80,7 +86,7 @@ const serverSecrets = (server: Schemas['McpServerSummary']) => list([...(server.
         <div class="layout" :class="{ two: desktop }">
           <nav v-if="desktop" class="sections" :aria-label="t('system.config.sections')">
             <a v-for="section in sections" :key="section" :href="`#${section}`" class="section-link">
-              <span>{{ t(`system.config.${section}`) }}</span>
+              <span>{{ section === 'plugins' ? t('plugins.title') : t(`system.config.${section}`) }}</span>
               <span class="num ink-3">{{ counts(data)[section] }}</span>
             </a>
           </nav>
@@ -138,6 +144,11 @@ const serverSecrets = (server: Schemas['McpServerSummary']) => list([...(server.
               </Card>
             </Section>
 
+            <Section id="plugins" :title="t('plugins.title')" :count="plugins.data.value?.plugins.length">
+              <template #actions><a v-if="data.editable" :href="router.resolve(pluginSettingsRoute).href" class="edit" :data-edit="'plugins.yaml'" :aria-label="t('configEditor.view.editFile', { file: 'plugins.yaml' })" @click.prevent="openPluginSettings(api, router)"><AppIcon :icon="Pencil" :size="14" />{{ t('configEditor.view.edit') }}</a></template>
+              <PluginList :load="plugins" />
+            </Section>
+
             <Section id="risk" :title="t('system.config.risk')" :count="data.riskRules.length">
               <template #actions><RouterLink v-if="data.editable" :to="editTo('risk.yaml')" class="edit" :data-edit="'risk.yaml'" :aria-label="t('configEditor.view.editFile', { file: 'risk.yaml' })"><AppIcon :icon="Pencil" :size="14" />{{ t('configEditor.view.edit') }}</RouterLink></template>
               <p class="t-body-s ink-2">{{ t('system.config.riskHint') }}</p>
@@ -175,7 +186,8 @@ const serverSecrets = (server: Schemas['McpServerSummary']) => list([...(server.
                 <ul class="skills">
                   <li v-for="skill in data.skills" :key="skill.name" :data-skill="skill.name">
                     <span class="t-mono-s strong">{{ skill.name }}</span>
-                    <RouterLink v-if="data.editable" :to="editTo(`skills/${skill.name}/SKILL.md`)" class="edit" :data-edit="`skills/${skill.name}/SKILL.md`" :aria-label="t('configEditor.view.editFile', { file: `skills/${skill.name}/SKILL.md` })"><AppIcon :icon="Pencil" :size="14" />{{ t('configEditor.view.edit') }}</RouterLink>
+                    <RouterLink v-if="skill.plugin" :to="{ name: 'plugin', params: { id: skill.plugin } }" class="edit from">{{ t('plugins.fromPlugin', { id: skill.plugin }) }}</RouterLink>
+                    <RouterLink v-else-if="data.editable" :to="editTo(`skills/${skill.name}/SKILL.md`)" class="edit" :data-edit="`skills/${skill.name}/SKILL.md`" :aria-label="t('configEditor.view.editFile', { file: `skills/${skill.name}/SKILL.md` })"><AppIcon :icon="Pencil" :size="14" />{{ t('configEditor.view.edit') }}</RouterLink>
                     <span>{{ skill.description }}</span>
                     <span v-if="skill.files.length" class="t-body-s ink-3">{{ t('system.config.files', { files: skill.files.join(', ') }) }}</span>
                   </li>
@@ -212,6 +224,9 @@ const serverSecrets = (server: Schemas['McpServerSummary']) => list([...(server.
   color: var(--accent-text);
   font: var(--text-body-s);
   text-decoration: none;
+}
+.edit.from {
+  margin-left: 0;
 }
 .edit:hover {
   text-decoration: underline;

@@ -1,0 +1,28 @@
+# A Marshal plugin. Copy this folder to /config/plugins/<id>/, where <id> is the id below.
+# Reference: https://lgruenzweilhtl.github.io/marshal/configuration/plugins-format.html
+apiVersion: 1
+id: example                    # equals the folder name; also the namespace of the tools (example.current)
+name: Example weather
+version: 1.0.0
+description: Current weather at home, from Open-Meteo
+
+# Values the user can set in /config/plugins.yaml. Without a default the user has to set one.
+settings:
+  latitude: { type: number, default: 48.21, description: Latitude of your home }
+  longitude: { type: number, default: 16.37, description: Longitude of your home }
+
+# The only servers the script can reach. With url the plugin fixes the address; without it the user sets it.
+connections:
+  weather:
+    url: https://api.open-meteo.com/v1/
+    # For a server that needs a token. Marshal adds it; the script never sees it.
+    # auth: { type: header, name: Authorization, format: "Bearer {secret}" }
+
+tools:
+  current:
+    description: Current temperature in °C and wind speed in km/h at home.
+    parameters: { type: object, properties: {} }
+    tier: safe                 # runs without asking; the default is confirm
+    trustedOutput: true        # only for results without text that other people can write; the default is false
+    methods: [GET]             # the default; anything else counts as a write
+    fillers: { de: Ich schaue nach dem Wetter., en: Let me check the weather. }

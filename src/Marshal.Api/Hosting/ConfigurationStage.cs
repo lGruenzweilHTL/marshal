@@ -9,6 +9,7 @@ using Marshal.Core.Configuration;
 using Marshal.Core.Guard;
 using Marshal.Core.Satellites;
 using Marshal.Core.Secrets;
+using Marshal.Plugins.Settings;
 using Microsoft.Extensions.Options;
 
 namespace Marshal.Api.Hosting;
@@ -34,6 +35,7 @@ internal static class ConfigurationStage
         errors.AddRange(MainFileSecrets(services));
         errors.AddRange(ConfigFile<RiskRulesFile>(services));
         errors.AddRange(ConfigFile<SatellitesFile>(services));
+        errors.AddRange(ConfigFile<PluginsFile>(services));
         errors.AddRange(CatalogSecrets(services));
         return errors;
     }

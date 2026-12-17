@@ -67,6 +67,20 @@ public sealed class RuleBasedRiskEngineTests
         Assert.Equal([RiskTier.Confirm], engine.GetProfile(tool).PossibleTiers);
     }
 
+    [Theory]
+    [InlineData("risk: []", RiskTier.Safe, RiskTier.Safe)]
+    [InlineData("risk: []", RiskTier.Confirm, RiskTier.Confirm)]
+    [InlineData("risk: [{ match: { tool: 'sunshade.*' }, tier: forbidden }]", RiskTier.Safe, RiskTier.Forbidden)]
+    [InlineData("risk: [{ match: { tool: 'sunshade.*' }, tier: safe }]", RiskTier.Confirm, RiskTier.Safe)]
+    public async Task Assess_ExternalToolWithTrustedTiers_RuleFirstThenItsOwnTier(string rules, RiskTier declared, RiskTier expected)
+    {
+        RuleBasedRiskEngine engine = Engine(rules);
+        RegisteredTool tool = External(new FakeTool("sunshade.status", declared)) with { TrustsDeclaredTiers = true };
+
+        Assert.Equal(expected, (await engine.AssessAsync(tool, Args(), Ct)).Tier);
+        Assert.Equal([expected], engine.GetProfile(tool).PossibleTiers);
+    }
+
     [Fact]
     public async Task Assess_ExternalToolWithSafeRule_IsSafe()
     {

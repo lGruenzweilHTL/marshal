@@ -1172,6 +1172,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/config/plugins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * /config/plugins
+         * @description Every plugin with its state, permissions, missing settings and errors.
+         */
+        get: operations["ListPlugins"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/config/plugins/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * /config/plugins/{id}
+         * @description A plugin with its current files and the files and permissions of the last approved version.
+         */
+        get: operations["GetPlugin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/config/plugins/{id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * /config/plugins/{id}/decision
+         * @description Approves or rejects the version with the given fingerprint; rejecting an approved version withdraws the approval. 409 plugin.changed when the files changed after the review.
+         */
+        post: operations["DecidePlugin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/memory/chunks": {
         parameters: {
             query?: never;
@@ -2937,7 +2997,7 @@ export interface components {
         ConfigFileSummary: {
             /** @description Path relative to `/config`, with `/` separators. */
             path: string;
-            /** @description `marshal`, `risk`, `satellites`, `mcp`, `skill` or `template`. */
+            /** @description `marshal`, `risk`, `satellites`, `plugins`, `mcp`, `skill` or `template`. */
             kind: string;
             /** @description SHA-256 (hex) of the file's bytes; also its ETag. */
             version: string;
@@ -3906,6 +3966,158 @@ export interface components {
         };
         /** @enum {unknown} */
         PendingActionStatus: "pending" | "approved" | "rejected" | "dropped" | "expired" | "superseded";
+        /** @enum {unknown} */
+        PluginApprovalState: "pending" | "approved" | "rejected" | null;
+        /** @enum {unknown} */
+        PluginAuthType: "none" | "header" | "basic" | "query";
+        /** @description A server a plugin may talk to. */
+        PluginConnectionInfo: {
+            /** @description Name in the manifest. */
+            name: string;
+            /** @description Effective base URL; null when the user has not set it. */
+            url: null | string;
+            /** @description True when the plugin itself fixes the URL. */
+            fixedUrl: boolean;
+            /** @description Kind of authentication. */
+            auth: components["schemas"]["PluginAuthType"];
+            /** @description Header or query parameter with placeholders for the secret; null for other kinds. */
+            authFormat: null | string;
+            /** @description Name of the secret that is sent, never its value. */
+            secret: null | string;
+            /** @description True when only one certificate is accepted. */
+            pinnedCertificate: boolean;
+        };
+        /** @description A decision about a plugin. */
+        PluginDecisionRequest: {
+            /** @description The version that was reviewed. */
+            fingerprint: string;
+            /** @description False rejects it or withdraws its approval. */
+            approve: boolean;
+        };
+        /** @description A plugin with everything a review needs. */
+        PluginDetail: {
+            /** @description State and permissions. */
+            plugin: components["schemas"]["PluginInfo"];
+            /** @description Version of the files; send it with the decision. Null when a file cannot be read. */
+            fingerprint: null | string;
+            /** @description Current files by path. */
+            files: {
+                [key: string]: string;
+            };
+            /** @description Files of the last approved version by path; null when none was approved. */
+            approvedFiles: null | {
+                [key: string]: string;
+            };
+            /** @description What the last approved version may do. */
+            approvedPermissions: null | components["schemas"]["PluginPermissions"];
+            /**
+             * Format: date-time
+             * @description When the current files were first seen.
+             */
+            firstSeen: null | string;
+            /**
+             * Format: date-time
+             * @description When the current files were decided on.
+             */
+            decidedAt: null | string;
+        };
+        /** @description A plugin. All texts come from the plugin: show them, never render them as HTML. */
+        PluginInfo: {
+            /** @description Plugin id. */
+            id: string;
+            /** @description Display name; null when the manifest is invalid. */
+            name: null | string;
+            /** @description The author's version text; null when the manifest is invalid. */
+            version: null | string;
+            /** @description One line; null when the manifest is invalid. */
+            description: null | string;
+            /** @description True for a plugin that is part of Marshal and needs no approval. */
+            bundled: boolean;
+            /** @description What it does right now; only an active plugin has tools and skills. */
+            state: components["schemas"]["PluginState"];
+            /** @description The decision about the current files; null for bundled and invalid plugins. */
+            approval: null | components["schemas"]["PluginApprovalState"];
+            /** @description Keys the user still has to set, relative to the plugin's section. */
+            missing: string[];
+            /** @description Errors in the plugin's files and in the user's values. */
+            problems: components["schemas"]["PluginIssue"][];
+            /** @description What the plugin may do; null when the manifest is invalid. */
+            permissions: null | components["schemas"]["PluginPermissions"];
+        };
+        /** @description An error of a plugin or its settings, without secret values. */
+        PluginIssue: {
+            /** @description File, relative to the plugin's folder (or `plugins.yaml`). */
+            file: string;
+            /** @description Key path, or null. */
+            path: null | string;
+            /**
+             * Format: int32
+             * @description 1-based line, or null.
+             */
+            line: null | number;
+            /**
+             * Format: int32
+             * @description 1-based column, or null.
+             */
+            column: null | number;
+            /** @description What is wrong. */
+            message: string;
+        };
+        /** @description The plugins of the instance. */
+        PluginList: {
+            /** @description Bundled plugins first, then by id. */
+            plugins: components["schemas"]["PluginInfo"][];
+            /** @description Entries of `plugins.yaml` that belong to no plugin. */
+            problems: components["schemas"]["PluginIssue"][];
+        };
+        /** @description What a plugin may do. */
+        PluginPermissions: {
+            /** @description Its tools. */
+            tools: components["schemas"]["PluginToolInfo"][];
+            /** @description Servers it may talk to. */
+            connections: components["schemas"]["PluginConnectionInfo"][];
+            /** @description Values the user can set. */
+            settings: components["schemas"]["PluginSettingInfo"][];
+            /** @description Its skills: instructions the agent follows. */
+            skills: components["schemas"]["PluginSkillInfo"][];
+        };
+        /** @description A setting of a plugin. */
+        PluginSettingInfo: {
+            /** @description Key in `plugins.yaml`. */
+            key: string;
+            /** @description What it does. */
+            description: string;
+            /** @description Effective value as text; null when it is not set. */
+            value: null | string;
+            /** @description True without a default. */
+            required: boolean;
+        };
+        /** @description A skill of a plugin. */
+        PluginSkillInfo: {
+            /** @description Skill name. */
+            name: string;
+            /** @description When the agent uses it. */
+            description: string;
+        };
+        /** @enum {unknown} */
+        PluginState: "active" | "pending" | "rejected" | "invalid" | "disabled" | "incomplete";
+        /** @description A tool of a plugin. */
+        PluginToolInfo: {
+            /** @description Full tool id, for example `sunshade.status`. */
+            name: string;
+            /** @description What the model reads about it. */
+            description: string;
+            /** @description Tier when no rule in `risk.yaml` matches. */
+            tier: components["schemas"]["RiskTier"];
+            /** @description True when its results do not count as third-party content. */
+            trustedOutput: boolean;
+            /** @description HTTP methods it may send. */
+            methods: string[];
+            /** @description True when it changes something, so it needs confirmation after reading third-party content. */
+            persists: boolean;
+            /** @description JSON Schema of its arguments. */
+            parameters: components["schemas"]["JsonElement"];
+        };
         /** @description Confirms a frozen control. */
         PrinterControlConfirmation: {
             token: string;
@@ -4334,6 +4546,8 @@ export interface components {
             description: string;
             /** @description Additional files, relative to the skill. */
             files: string[];
+            /** @description Id of the plugin it is from; null for a skill in `skills/`. */
+            plugin: null | string;
         };
         SseItemOfLiveEventMessage: {
             data?: components["schemas"]["LiveEventMessage"];
@@ -6339,6 +6553,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["McpToolApproval"];
+                };
+            };
+        };
+    };
+    ListPlugins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginList"];
+                };
+            };
+        };
+    };
+    GetPlugin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginDetail"];
+                };
+            };
+        };
+    };
+    DecidePlugin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginInfo"];
                 };
             };
         };

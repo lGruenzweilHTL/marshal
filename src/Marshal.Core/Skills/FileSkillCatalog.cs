@@ -16,10 +16,11 @@ namespace Marshal.Core.Skills;
 /// secret-scanned on its own (frontmatter keys and values, the body and every file); a rejected skill never
 /// affects the others. The directory is watched and reloaded as a whole.
 /// </summary>
-public sealed partial class FileSkillCatalog : ISkillCatalog, IDisposable
+public sealed partial class FileSkillCatalog : ISkillCatalog, ISkillSource, IDisposable
 {
     public const string SkillFile = "SKILL.md";
 
+    private const string ConfigFolder = "skills";
     private const int MaxNameLength = 64;
     private const int MaxDescriptionLength = 1024;
     private const int MaxCompatibilityLength = 500;
@@ -53,6 +54,11 @@ public sealed partial class FileSkillCatalog : ISkillCatalog, IDisposable
     public IReadOnlyList<Skill> Skills => _state.Skills;
 
     public IReadOnlyList<ConfigFileError> Errors => _state.Errors;
+
+    IReadOnlyList<SourcedSkill> ISkillSource.Skills => [.. _state.Skills.Select(skill => new SourcedSkill(skill, $"{ConfigFolder}/{skill.Name}/{SkillFile}"))];
+
+    IReadOnlyList<ConfigFileError> ISkillSource.Errors =>
+        [.. _state.Errors.Select(error => error with { File = $"{ConfigFolder}/{error.File}", Message = $"{ConfigFolder}/{error.Message}" })];
 
     /// <summary>True when <paramref name="name"/> is a valid skill name (and directory name).</summary>
     public static bool IsValidName(string name) => name.Length <= MaxNameLength && NamePattern().IsMatch(name);

@@ -10,6 +10,7 @@ using Marshal.Core.Configuration;
 using Marshal.Core.Configuration.Editing;
 using Marshal.Core.Guard;
 using Marshal.Core.Satellites;
+using Marshal.Plugins.Settings;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Marshal.Api.Configuration;
@@ -56,6 +57,7 @@ internal static class ConfigEditingEndpoints
         IConfigDemoMode demo,
         YamlConfigFile<RiskRulesFile> risk,
         YamlConfigFile<SatellitesFile> satellites,
+        YamlConfigFile<PluginsFile> plugins,
         ISkillCatalog skills,
         ITemplateCatalog templates,
         IMcpServerCatalog servers,
@@ -63,7 +65,7 @@ internal static class ConfigEditingEndpoints
         CancellationToken ct)
     {
         Dictionary<string, string> errors = [];
-        foreach (ConfigError error in ConfigEndpoints.LoadErrors(risk, satellites, skills, templates, servers))
+        foreach (ConfigError error in ConfigEndpoints.LoadErrors(risk, satellites, plugins, skills, templates, servers))
             errors.TryAdd(error.File, error.Message);
         var restart = kinds.ToDictionary(kind => kind.Name, kind => kind.RequiresRestart, StringComparer.Ordinal);
 
@@ -82,6 +84,7 @@ internal static class ConfigEditingEndpoints
         ConfigFormReader forms,
         YamlConfigFile<RiskRulesFile> risk,
         YamlConfigFile<SatellitesFile> satellites,
+        YamlConfigFile<PluginsFile> plugins,
         ISkillCatalog skills,
         ITemplateCatalog templates,
         IMcpServerCatalog servers,
@@ -103,7 +106,7 @@ internal static class ConfigEditingEndpoints
 
         string text = read.Value.Text!;
         ConfigForm? form = forms.Read(kind, path, text);
-        string? reloadError = ConfigEndpoints.LoadErrors(risk, satellites, skills, templates, servers).FirstOrDefault(error => error.File == path)?.Message;
+        string? reloadError = ConfigEndpoints.LoadErrors(risk, satellites, plugins, skills, templates, servers).FirstOrDefault(error => error.File == path)?.Message;
         response.Headers.ETag = ETag(read.Value.Version);
         return TypedResults.Ok(new ConfigFileDetail(path, kind.Name, read.Value.Version, kind.RequiresRestart, text, reloadError, form?.Schema, form?.Values, form?.RawOnlyPaths ?? []));
     }
@@ -267,7 +270,7 @@ public sealed record ConfigFileList(bool Editable, string? BlockedReason, IReadO
 
 /// <summary>One editable config file.</summary>
 /// <param name="Path">Path relative to <c>/config</c>, with <c>/</c> separators.</param>
-/// <param name="Kind"><c>marshal</c>, <c>risk</c>, <c>satellites</c>, <c>mcp</c>, <c>skill</c> or <c>template</c>.</param>
+/// <param name="Kind"><c>marshal</c>, <c>risk</c>, <c>satellites</c>, <c>plugins</c>, <c>mcp</c>, <c>skill</c> or <c>template</c>.</param>
 /// <param name="Version">SHA-256 (hex) of the file's bytes; also its ETag.</param>
 /// <param name="RequiresRestart">True when a change applies only after a restart (<c>marshal.yaml</c>).</param>
 /// <param name="ReloadError">Why the last load of this file failed, or null.</param>

@@ -56,8 +56,12 @@ public sealed class DemoSeedServiceTests
         await WaitForAsync(() => _owner.Calls > 0);
 
         _owner.Owner = TestExecutionContext.OwnerA;
-        _time.Advance(DemoSeedService.OwnerPoll);
-        await WaitForAsync(() => _seeder.Seeded.Count > 0);
+        await WaitForAsync(() =>
+        {
+            // Again each time: the service may start its wait only after the first advance.
+            _time.Advance(DemoSeedService.OwnerPoll);
+            return _seeder.Seeded.Count > 0;
+        });
         await service.StopAsync(Ct);
 
         Assert.Equal([TestExecutionContext.OwnerA], _seeder.Seeded);

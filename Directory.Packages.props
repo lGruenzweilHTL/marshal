@@ -43,6 +43,8 @@
     <PackageVersion Include="SmartReader" Version="0.11.1" />
     <PackageVersion Include="Ical.Net" Version="5.2.3" />
     <PackageVersion Include="Cronos" Version="0.13.0" />
+    <!-- Exact pin: the sandbox tests in Marshal.Plugins.Tests describe the behavior the plugin host needs. -->
+    <PackageVersion Include="Jint" Version="[4.18.2]" />
     <PackageVersion Include="AngleSharp" Version="1.5.2" />
     <PackageVersion Include="SkiaSharp" Version="4.153.0" />
     <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.153.0" />

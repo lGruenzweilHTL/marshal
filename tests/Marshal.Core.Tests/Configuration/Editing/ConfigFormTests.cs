@@ -208,7 +208,8 @@ public sealed class ConfigFormTests : IDisposable
     [MemberData(nameof(ExampleFiles))]
     public void ExampleFile_FormKinds_ReadValues(string relativePath)
     {
-        if (relativePath.StartsWith("tasks/", StringComparison.Ordinal) || relativePath == "marshal.yaml")
+        // The kinds of marshal.yaml and plugins.yaml are in other projects and tested there.
+        if (relativePath.StartsWith("tasks/", StringComparison.Ordinal) || relativePath is "marshal.yaml" or "plugins.yaml")
             return;
 
         string text = File.ReadAllText(Path.Combine(RepositoryRoot(), "deploy", "config.example", relativePath));

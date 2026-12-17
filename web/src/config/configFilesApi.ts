@@ -50,4 +50,4 @@ export function configFilesApi(api: Api) {
 }
 
 /** The kinds in the order the editor lists them. */
-export const configKinds = ['marshal', 'risk', 'satellites', 'mcp', 'skill', 'template'] as const
+export const configKinds = ['marshal', 'risk', 'satellites', 'plugins', 'mcp', 'skill', 'template'] as const

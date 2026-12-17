@@ -19,14 +19,16 @@ using Microsoft.Extensions.Options;
 namespace Marshal.Api.Cli;
 
 /// <summary>
-/// Command mode of the container entry point (<c>marshal tokens ...</c>); runs before and instead of the web host.
+/// Command mode of the container entry point (<c>marshal tokens ...</c>, <c>marshal demo ...</c>, <c>marshal plugins ...</c>); runs before and instead of the web host.
 /// </summary>
 internal static class MarshalCli
 {
-    public static bool IsCommand(string[] args) => args is ["tokens", ..] or ["demo", ..];
+    public static bool IsCommand(string[] args) => args is ["tokens", ..] or ["demo", ..] or ["plugins", ..];
 
     public static async Task<int> RunAsync(string[] args, IDictionary environment)
     {
+        if (args is ["plugins", ..])
+            return await new PluginsCommand(Console.Out, Console.Error).RunAsync(args[1..], CancellationToken.None);
         if (args is ["demo", ..])
             return await RunDemoAsync(args, environment);
 

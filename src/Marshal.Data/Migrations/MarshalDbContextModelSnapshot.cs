@@ -15,7 +15,7 @@ namespace Marshal.Data.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.13");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
             modelBuilder.Entity("Marshal.Data.Apps.AppInstance", b =>
                 {
@@ -1950,6 +1950,48 @@ namespace Marshal.Data.Migrations
                         .HasDatabaseName("ix_notifications_owner_id_outcome");
 
                     b.ToTable("notifications", (string)null);
+                });
+
+            modelBuilder.Entity("Marshal.Data.Plugins.PluginApprovalRow", b =>
+                {
+                    b.Property<string>("PluginId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("plugin_id");
+
+                    b.Property<string>("ApprovedFiles")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("approved_files");
+
+                    b.Property<string>("ApprovedFingerprint")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("approved_fingerprint");
+
+                    b.Property<long?>("DecidedAt")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("decided_at");
+
+                    b.Property<Guid?>("DecidedBy")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("decided_by");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("fingerprint");
+
+                    b.Property<long>("FirstSeen")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("first_seen");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("state");
+
+                    b.HasKey("PluginId")
+                        .HasName("pk_plugin_approvals");
+
+                    b.ToTable("plugin_approvals", (string)null);
                 });
 
             modelBuilder.Entity("Marshal.Data.Secrets.Secret", b =>

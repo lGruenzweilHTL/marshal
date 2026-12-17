@@ -57,6 +57,10 @@ const routes: Route[] = [
   { name: 'config-editor-mcp', path: '/system/config/edit/mcp/notes.yaml' },
   { name: 'config-editor-satellites', path: '/system/config/edit/satellites.yaml' },
   { name: 'config-editor-skill', path: '/system/config/edit/skills/printing/SKILL.md' },
+  { name: 'plugin-update', path: '/system/config/plugins/sunshade' },
+  { name: 'plugin-bundled', path: '/system/config/plugins/proxmox' },
+  { name: 'plugin-incomplete', path: '/system/config/plugins/waste-calendar' },
+  { name: 'plugin-invalid', path: '/system/config/plugins/ice-rink' },
   { name: 'evals', path: '/system/evals' },
   { name: 'eval-case', path: `/system/evals/cases/${ids.evalCase(1)}` },
   { name: 'eval-run', path: `/system/evals/runs/${ids.evalRun}` },
@@ -99,10 +103,10 @@ const checks: Check[] = [
       return delta > 1 ? [`button bottom is ${delta.toFixed(1)} px away from the textarea bottom`] : []
     },
   },
-  ...['config-editor', 'config-editor-raw', 'config-editor-marshal', 'config-editor-mcp', 'config-editor-satellites', 'config-editor-skill'].map(
+  ...['config-editor', 'config-editor-raw', 'config-editor-marshal', 'config-editor-mcp', 'config-editor-satellites', 'config-editor-skill', 'plugin-update', 'plugin-bundled', 'plugin-incomplete', 'plugin-invalid'].map(
     (route): Check => ({
       route,
-      name: 'config editor: no horizontal overflow',
+      name: 'no horizontal overflow',
       run: async (page) => {
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
         return overflow > 1 ? [`the page is ${overflow}px wider than the viewport`] : []

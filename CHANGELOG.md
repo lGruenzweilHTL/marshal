@@ -4,8 +4,19 @@ All notable changes to Marshal are documented here. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+
+- Plugins: folders in `/config/plugins/<id>/` with a `plugin.yaml`, a JavaScript file and optional skills add tools to Marshal. Scripts run in a sandbox without file, process or direct network access and reach only the servers the plugin declares. A plugin is inactive until an admin approves its exact files under System > Configuration; any change needs a new approval.
+- `/config/plugins.yaml` with server URLs, secret names and settings of plugins, editable in the config editor.
+- `marshal plugins validate <dir>` checks a plugin folder without starting Marshal.
+- Health warnings `plugin.pending` and `plugin.invalid`.
+- Templates for a plugin and for a container plugin (a small MCP server) in `templates/`.
+
 ### Changed
 
+- The Proxmox integration is now a plugin that is part of Marshal. Its configuration, tools and tiers are unchanged and it needs no approval.
+- Messages of rejected skills name the full path (`skills/<name>/SKILL.md`).
+- YAML files in `/config` nested deeper than 100 levels are rejected.
 - The webhook rate limit is released when the host stops. Limit and responses are unchanged.
 - API tests start from a database migrated once per run, and stopped test hosts no longer stay in memory.
 

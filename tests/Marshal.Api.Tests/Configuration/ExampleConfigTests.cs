@@ -11,6 +11,7 @@ using Marshal.Artifacts;
 using Marshal.Core.Agent;
 using Marshal.Core.AiTasks;
 using Marshal.Core.Configuration;
+using Marshal.Core.Configuration.Editing;
 using Marshal.Core.Displays;
 using Marshal.Core.Guard;
 using Marshal.Core.Mcp;
@@ -20,6 +21,8 @@ using Marshal.Core.Skills;
 using Marshal.Core.Templates;
 using Marshal.Core.Tools;
 using Marshal.Integrations.CalDav;
+using Marshal.Plugins.Bundled;
+using Marshal.Plugins.Settings;
 using Marshal.Tasks.Maintenance;
 using Marshal.Tasks.Webhooks;
 using Marshal.Testing;
@@ -38,6 +41,7 @@ public sealed class ExampleConfigTests
     [InlineData("marshal.yaml")]
     [InlineData("risk.yaml")]
     [InlineData("satellites.yaml")]
+    [InlineData("plugins.yaml")]
     [InlineData("tasks/briefing.yaml")]
     [InlineData("tasks/media-available.yaml")]
     public void ExampleFile_HasNoLiteralSecrets(string file)
@@ -56,6 +60,18 @@ public sealed class ExampleConfigTests
 
         Assert.Equal(3, risk.CurrentValue.Risk.Count);
         Assert.Equal(["mail.*"], satellites.CurrentValue.Satellites["assist_satellite.kids_room"].DenyTools);
+    }
+
+    [Fact]
+    public void ExamplePlugins_AsShippedAndUncommented_LoadAndValidate()
+    {
+        string text = File.ReadAllText(Path.Combine(_directory, "plugins.yaml"));
+        using var plugins = YamlConfigFile.Load<PluginsFile>(Path.Combine(_directory, "plugins.yaml"), new ConfigSecretScanner(), file => PluginsFile.Validate(file, BundledPlugins.ConfiguredIn), NullLogger.Instance, watch: false);
+
+        Assert.Empty(plugins.CurrentValue.Plugins);
+        ConfigTextValidation<PluginsFile> example = plugins.ValidateText(Uncomment(text));
+        Assert.True(example.IsValid, string.Join('\n', example.Errors.Select(error => error.Message)));
+        Assert.NotEmpty(example.Value!.Plugins);
     }
 
     [Fact]
@@ -263,6 +279,10 @@ public sealed class ExampleConfigTests
         Assert.Equal(["calendar.list_events", "printer.status", "memory.recall"], aiTask.Tools);
         Assert.Equal(ModelTier.Fast, aiTask.ModelTier);
     }
+
+    // The example block starts with "#  sunshade:"; the header comments have one space after the hash.
+    private static string Uncomment(string text) =>
+        string.Join('\n', text.Replace("plugins: {}", "plugins:", StringComparison.Ordinal).Split('\n').Select(line => line.StartsWith("#  ", StringComparison.Ordinal) ? line[1..] : line));
 
     private static string RepositoryRoot()
     {

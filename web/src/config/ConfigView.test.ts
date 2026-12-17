@@ -71,7 +71,7 @@ const summary = {
 }
 
 async function mountConfig(status = 200, body: unknown = summary, language: 'en' | 'de' = 'en') {
-  const fake = new FakeServer().on('GET', '/api/v1/me', 200, admin).on('GET', '/api/v1/config', status, body).on('GET', '/api/v1/config/mcp-tools/pending', 200, [])
+  const fake = new FakeServer().on('GET', '/api/v1/me', 200, admin).on('GET', '/api/v1/config', status, body).on('GET', '/api/v1/config/mcp-tools/pending', 200, []).on('GET', '/api/v1/config/plugins', 200, { plugins: [], problems: [] })
   const { options } = await mountOptions(fake, '/system/config', { language })
   const wrapper = mount(ConfigView, options)
   await flushPromises()

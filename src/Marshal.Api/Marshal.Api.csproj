@@ -18,7 +18,7 @@
     <ProjectReference Include="..\Marshal.Integrations.Media\Marshal.Integrations.Media.csproj" />
     <ProjectReference Include="..\Marshal.Integrations.Moonraker\Marshal.Integrations.Moonraker.csproj" />
     <ProjectReference Include="..\Marshal.Integrations.Notes\Marshal.Integrations.Notes.csproj" />
-    <ProjectReference Include="..\Marshal.Integrations.Proxmox\Marshal.Integrations.Proxmox.csproj" />
+    <ProjectReference Include="..\Marshal.Plugins\Marshal.Plugins.csproj" />
     <ProjectReference Include="..\Marshal.Memory\Marshal.Memory.csproj" />
     <ProjectReference Include="..\Marshal.Artifacts\Marshal.Artifacts.csproj" />
     <ProjectReference Include="..\Marshal.Tasks\Marshal.Tasks.csproj" />

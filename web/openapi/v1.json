@@ -2629,6 +2629,129 @@
         ]
       }
     },
+    "/api/v1/config/plugins": {
+      "get": {
+        "tags": [
+          "Config"
+        ],
+        "summary": "/config/plugins",
+        "description": "Every plugin with its state, permissions, missing settings and errors.",
+        "operationId": "ListPlugins",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/config/plugins/{id}": {
+      "get": {
+        "tags": [
+          "Config"
+        ],
+        "summary": "/config/plugins/{id}",
+        "description": "A plugin with its current files and the files and permissions of the last approved version.",
+        "operationId": "GetPlugin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/config/plugins/{id}/decision": {
+      "post": {
+        "tags": [
+          "Config"
+        ],
+        "summary": "/config/plugins/{id}/decision",
+        "description": "Approves or rejects the version with the given fingerprint; rejecting an approved version withdraws the approval. 409 plugin.changed when the files changed after the review.",
+        "operationId": "DecidePlugin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginInfo"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v1/memory/chunks": {
       "get": {
         "tags": [
@@ -6601,7 +6724,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "\u0060marshal\u0060, \u0060risk\u0060, \u0060satellites\u0060, \u0060mcp\u0060, \u0060skill\u0060 or \u0060template\u0060."
+            "description": "\u0060marshal\u0060, \u0060risk\u0060, \u0060satellites\u0060, \u0060plugins\u0060, \u0060mcp\u0060, \u0060skill\u0060 or \u0060template\u0060."
           },
           "version": {
             "type": "string",
@@ -9695,6 +9818,462 @@
           "superseded"
         ]
       },
+      "PluginApprovalState": {
+        "enum": [
+          "pending",
+          "approved",
+          "rejected",
+          null
+        ]
+      },
+      "PluginAuthType": {
+        "enum": [
+          "none",
+          "header",
+          "basic",
+          "query"
+        ]
+      },
+      "PluginConnectionInfo": {
+        "required": [
+          "name",
+          "url",
+          "fixedUrl",
+          "auth",
+          "authFormat",
+          "secret",
+          "pinnedCertificate"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Name in the manifest."
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Effective base URL; null when the user has not set it."
+          },
+          "fixedUrl": {
+            "type": "boolean",
+            "description": "True when the plugin itself fixes the URL."
+          },
+          "auth": {
+            "description": "Kind of authentication.",
+            "$ref": "#/components/schemas/PluginAuthType"
+          },
+          "authFormat": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Header or query parameter with placeholders for the secret; null for other kinds."
+          },
+          "secret": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Name of the secret that is sent, never its value."
+          },
+          "pinnedCertificate": {
+            "type": "boolean",
+            "description": "True when only one certificate is accepted."
+          }
+        },
+        "description": "A server a plugin may talk to."
+      },
+      "PluginDecisionRequest": {
+        "required": [
+          "fingerprint",
+          "approve"
+        ],
+        "type": "object",
+        "properties": {
+          "fingerprint": {
+            "type": "string",
+            "description": "The version that was reviewed."
+          },
+          "approve": {
+            "type": "boolean",
+            "description": "False rejects it or withdraws its approval."
+          }
+        },
+        "description": "A decision about a plugin."
+      },
+      "PluginDetail": {
+        "required": [
+          "plugin",
+          "fingerprint",
+          "files",
+          "approvedFiles",
+          "approvedPermissions",
+          "firstSeen",
+          "decidedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "plugin": {
+            "description": "State and permissions.",
+            "$ref": "#/components/schemas/PluginInfo"
+          },
+          "fingerprint": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Version of the files; send it with the decision. Null when a file cannot be read."
+          },
+          "files": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Current files by path."
+          },
+          "approvedFiles": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Files of the last approved version by path; null when none was approved."
+          },
+          "approvedPermissions": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PluginPermissions"
+              }
+            ],
+            "description": "What the last approved version may do."
+          },
+          "firstSeen": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When the current files were first seen.",
+            "format": "date-time"
+          },
+          "decidedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When the current files were decided on.",
+            "format": "date-time"
+          }
+        },
+        "description": "A plugin with everything a review needs."
+      },
+      "PluginInfo": {
+        "required": [
+          "id",
+          "name",
+          "version",
+          "description",
+          "bundled",
+          "state",
+          "approval",
+          "missing",
+          "problems",
+          "permissions"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Plugin id."
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Display name; null when the manifest is invalid."
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The author\u0027s version text; null when the manifest is invalid."
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "One line; null when the manifest is invalid."
+          },
+          "bundled": {
+            "type": "boolean",
+            "description": "True for a plugin that is part of Marshal and needs no approval."
+          },
+          "state": {
+            "description": "What it does right now; only an active plugin has tools and skills.",
+            "$ref": "#/components/schemas/PluginState"
+          },
+          "approval": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PluginApprovalState"
+              }
+            ],
+            "description": "The decision about the current files; null for bundled and invalid plugins."
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Keys the user still has to set, relative to the plugin\u0027s section."
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PluginIssue"
+            },
+            "description": "Errors in the plugin\u0027s files and in the user\u0027s values."
+          },
+          "permissions": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PluginPermissions"
+              }
+            ],
+            "description": "What the plugin may do; null when the manifest is invalid."
+          }
+        },
+        "description": "A plugin. All texts come from the plugin: show them, never render them as HTML."
+      },
+      "PluginIssue": {
+        "required": [
+          "file",
+          "path",
+          "line",
+          "column",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "File, relative to the plugin\u0027s folder (or \u0060plugins.yaml\u0060)."
+          },
+          "path": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Key path, or null."
+          },
+          "line": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "1-based line, or null.",
+            "format": "int32"
+          },
+          "column": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "1-based column, or null.",
+            "format": "int32"
+          },
+          "message": {
+            "type": "string",
+            "description": "What is wrong."
+          }
+        },
+        "description": "An error of a plugin or its settings, without secret values."
+      },
+      "PluginList": {
+        "required": [
+          "plugins",
+          "problems"
+        ],
+        "type": "object",
+        "properties": {
+          "plugins": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PluginInfo"
+            },
+            "description": "Bundled plugins first, then by id."
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PluginIssue"
+            },
+            "description": "Entries of \u0060plugins.yaml\u0060 that belong to no plugin."
+          }
+        },
+        "description": "The plugins of the instance."
+      },
+      "PluginPermissions": {
+        "required": [
+          "tools",
+          "connections",
+          "settings",
+          "skills"
+        ],
+        "type": "object",
+        "properties": {
+          "tools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PluginToolInfo"
+            },
+            "description": "Its tools."
+          },
+          "connections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PluginConnectionInfo"
+            },
+            "description": "Servers it may talk to."
+          },
+          "settings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PluginSettingInfo"
+            },
+            "description": "Values the user can set."
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PluginSkillInfo"
+            },
+            "description": "Its skills: instructions the agent follows."
+          }
+        },
+        "description": "What a plugin may do."
+      },
+      "PluginSettingInfo": {
+        "required": [
+          "key",
+          "description",
+          "value",
+          "required"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Key in \u0060plugins.yaml\u0060."
+          },
+          "description": {
+            "type": "string",
+            "description": "What it does."
+          },
+          "value": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Effective value as text; null when it is not set."
+          },
+          "required": {
+            "type": "boolean",
+            "description": "True without a default."
+          }
+        },
+        "description": "A setting of a plugin."
+      },
+      "PluginSkillInfo": {
+        "required": [
+          "name",
+          "description"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Skill name."
+          },
+          "description": {
+            "type": "string",
+            "description": "When the agent uses it."
+          }
+        },
+        "description": "A skill of a plugin."
+      },
+      "PluginState": {
+        "enum": [
+          "active",
+          "pending",
+          "rejected",
+          "invalid",
+          "disabled",
+          "incomplete"
+        ]
+      },
+      "PluginToolInfo": {
+        "required": [
+          "name",
+          "description",
+          "tier",
+          "trustedOutput",
+          "methods",
+          "persists",
+          "parameters"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Full tool id, for example \u0060sunshade.status\u0060."
+          },
+          "description": {
+            "type": "string",
+            "description": "What the model reads about it."
+          },
+          "tier": {
+            "description": "Tier when no rule in \u0060risk.yaml\u0060 matches.",
+            "$ref": "#/components/schemas/RiskTier"
+          },
+          "trustedOutput": {
+            "type": "boolean",
+            "description": "True when its results do not count as third-party content."
+          },
+          "methods": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "HTTP methods it may send."
+          },
+          "persists": {
+            "type": "boolean",
+            "description": "True when it changes something, so it needs confirmation after reading third-party content."
+          },
+          "parameters": {
+            "description": "JSON Schema of its arguments.",
+            "$ref": "#/components/schemas/JsonElement"
+          }
+        },
+        "description": "A tool of a plugin."
+      },
       "PrinterControlConfirmation": {
         "required": [
           "token"
@@ -11212,7 +11791,8 @@
         "required": [
           "name",
           "description",
-          "files"
+          "files",
+          "plugin"
         ],
         "type": "object",
         "properties": {
@@ -11230,6 +11810,13 @@
               "type": "string"
             },
             "description": "Additional files, relative to the skill."
+          },
+          "plugin": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Id of the plugin it is from; null for a skill in \u0060skills/\u0060."
           }
         },
         "description": "A loaded skill."
