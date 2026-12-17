@@ -47,6 +47,9 @@ internal sealed class CatalogFixture : IDisposable
 
     public JintScriptHost Host { get; } = new(PluginLimits.Default, TimeProvider.System, NullLogger<JintScriptHost>.Instance);
 
+    /// <summary>Used instead of <see cref="Host"/> when set.</summary>
+    public IPluginScriptHost? Scripts { get; init; }
+
     public string Language { get; init; } = "en";
 
     private PluginCatalog? _catalog;
@@ -55,7 +58,7 @@ internal sealed class CatalogFixture : IDisposable
         [Bundled, Folder],
         [Settings],
         Approvals,
-        Host,
+        Scripts ?? Host,
         new ConfigSecretScanner(),
         new PluginAnnouncer(new Owner(), Notifications, new Profiles(Language), NullLogger<PluginAnnouncer>.Instance),
         Time,

@@ -46,7 +46,7 @@ public static class PluginsServiceCollectionExtensions
         services.AddSingleton<PluginAnnouncer>();
         services.AddSingleton<PluginCatalog>();
         services.AddSingleton<IPluginCatalog>(provider => provider.GetRequiredService<PluginCatalog>());
-        services.AddSingleton<IHealthWarningProvider, PluginWarnings>();
+        services.AddSingleton<IHealthWarningProvider>(provider => new PluginWarnings(provider.GetRequiredService<IPluginCatalog>(), provider.GetRequiredService<IToolRegistry>));
         services.AddSingleton<IToolSourceProvider, PluginToolSources>();
         services.AddSingleton<ISkillSource, PluginSkillSource>();
         return services;

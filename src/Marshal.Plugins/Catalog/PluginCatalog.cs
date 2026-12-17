@@ -165,7 +165,7 @@ public sealed partial class PluginCatalog : IPluginCatalog, IDisposable
             if (known is not null && (bundle.Fingerprint is null || known.Bundle.Fingerprint != bundle.Fingerprint))
                 known = null;
 
-            CheckedPlugin plugin = known?.Checked ?? CheckedPlugin.Of(bundle, bundledIds, _scripts, _scanner);
+            CheckedPlugin plugin = known?.Checked ?? Check(bundle, bundledIds);
             PluginApproval? approval = bundle.IsBundled || plugin.Problems.Count > 0
                 ? null
                 : known?.Approval ?? await SeeAsync(bundle, cancellationToken);
@@ -177,6 +177,21 @@ public sealed partial class PluginCatalog : IPluginCatalog, IDisposable
 
         var ids = entries.Select(entry => entry.Id).ToHashSet(StringComparer.Ordinal);
         _snapshot = new Snapshot(entries, [.. _settings.SelectMany(source => source.PluginIds.Where(id => !ids.Contains(id)).Select(id => Unknown(source, id)))]);
+    }
+
+    private CheckedPlugin Check(PluginBundle bundle, IReadOnlySet<string> bundledIds)
+    {
+        try
+        {
+            return CheckedPlugin.Of(bundle, bundledIds, _scripts, _scanner);
+        }
+#pragma warning disable CA1031 // Nobody has reviewed these files: whatever they cause must not stop the others or the start.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            LogCheckFailed(_logger, exception, bundle.Folder);
+            return new CheckedPlugin(null, null, [], [new PluginProblem(PluginManifest.FileName, null, null, null, "The plugin cannot be checked. The log has the details.")]);
+        }
     }
 
     // Without the database nobody can say whether the version is approved, so it waits.
@@ -241,6 +256,9 @@ public sealed partial class PluginCatalog : IPluginCatalog, IDisposable
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Reloading the plugins failed; the previous state stays")]
     private static partial void LogRefreshFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Checking plugin {Plugin} failed unexpectedly, so the plugin is rejected")]
+    private static partial void LogCheckFailed(ILogger logger, Exception exception, string plugin);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "The approval of plugin {Plugin} cannot be read, so the plugin stays inactive")]
     private static partial void LogApprovalUnknown(ILogger logger, Exception exception, string plugin);

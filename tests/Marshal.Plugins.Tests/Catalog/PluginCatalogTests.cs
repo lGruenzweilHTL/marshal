@@ -2,7 +2,10 @@ using Marshal.Abstractions;
 using Marshal.Abstractions.Health;
 using Marshal.Abstractions.Notifications;
 using Marshal.Abstractions.Plugins;
+using Marshal.Abstractions.Tools;
+using Marshal.Core.Tools;
 using Marshal.Plugins.Catalog;
+using Marshal.Plugins.Scripting;
 using Marshal.Plugins.Settings;
 using Marshal.Testing;
 
@@ -300,7 +303,7 @@ public sealed class PluginCatalogTests
         using CatalogFixture fixture = new CatalogFixture().WithSunshade();
         fixture.Folder.Plugins["blinds"] = new() { ["plugin.yaml"] = "x: 1\n" };
         await fixture.StartAsync();
-        var warnings = new PluginWarnings(fixture.Catalog);
+        var warnings = new PluginWarnings(fixture.Catalog, () => new ToolRegistry([]));
 
         IReadOnlyList<HealthCondition> conditions = await warnings.GetConditionsAsync(Ct);
 
@@ -312,6 +315,43 @@ public sealed class PluginCatalogTests
         await fixture.Catalog.WhenIdleAsync();
         await fixture.DecideAsync();
         Assert.Empty(await warnings.GetConditionsAsync(Ct));
+    }
+
+    [Fact]
+    public async Task Warning_WhenTheToolsClashWithAnotherSource()
+    {
+        using CatalogFixture fixture = await new CatalogFixture().WithSunshade().StartAsync();
+        await fixture.DecideAsync();
+        var registry = new ToolRegistry([], [new Provider(new FakeToolSource("mcp", isBuiltIn: false, new FakeTool("sunshade.other"))), new PluginToolSources(fixture.Catalog, fixture.Host, null!, null!)]);
+        await registry.RefreshAsync(Ct);
+
+        HealthCondition condition = Assert.Single(await new PluginWarnings(fixture.Catalog, () => registry).GetConditionsAsync(Ct));
+
+        Assert.Equal(("plugin:sunshade", "plugin.tools_rejected"), (condition.Component, condition.Code));
+    }
+
+    [Fact]
+    public async Task UnexpectedFailureOfACheck_RejectsOnlyThatPlugin()
+    {
+        using CatalogFixture fixture = new CatalogFixture { Scripts = new FailingScripts() }.WithSunshade();
+        fixture.Folder.Plugins["advice"] = new() { ["plugin.yaml"] = "apiVersion: 1\nid: advice\nname: A\nversion: 1.0.0\ndescription: d\n", ["skills/shade-advice/SKILL.md"] = Skill };
+
+        await fixture.StartAsync();
+
+        Assert.Equal((PluginState.Invalid, PluginState.Pending), (fixture.Sunshade.State, fixture.Catalog.Find("advice")!.State));
+        Assert.Contains(fixture.Log.Entries, entry => entry.StartsWith("Error: ", StringComparison.Ordinal));
+    }
+
+    private sealed class Provider(IToolSource source) : IToolSourceProvider
+    {
+        public IReadOnlyList<IToolSource> Sources => [source];
+    }
+
+    private sealed class FailingScripts : IPluginScriptHost
+    {
+        public PluginScriptParse Parse(string source, IReadOnlyCollection<string> tools) => throw new InvalidOperationException("broken");
+
+        public Task<Result<string>> RunAsync(PluginScript script, PluginScriptCall call, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     [Fact]

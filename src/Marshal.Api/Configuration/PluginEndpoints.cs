@@ -33,16 +33,16 @@ internal static class PluginEndpoints
         return group;
     }
 
-    private static Ok<PluginList> List(IPluginCatalog catalog) =>
-        TypedResults.Ok(new PluginList([.. catalog.Plugins.Select(PluginInfo.From)], [.. catalog.SettingsProblems.Select(PluginIssue.From)]));
+    private static Ok<PluginList> List(IPluginCatalog catalog, IToolRegistry registry) =>
+        TypedResults.Ok(new PluginList([.. catalog.Plugins.Select(plugin => PluginInfo.From(plugin, registry))], [.. catalog.SettingsProblems.Select(PluginIssue.From)]));
 
-    private static Results<Ok<PluginDetail>, ProblemHttpResult> Read(string id, IPluginCatalog catalog, IPluginScriptHost scripts, IConfigSecretScanner scanner)
+    private static Results<Ok<PluginDetail>, ProblemHttpResult> Read(string id, IPluginCatalog catalog, IToolRegistry registry, IPluginScriptHost scripts, IConfigSecretScanner scanner)
     {
         if (catalog.Find(id) is not { } plugin)
             return new Error("plugin.not_found", $"There is no plugin {id}.", ErrorType.NotFound).ToProblem();
 
         return TypedResults.Ok(new PluginDetail(
-            PluginInfo.From(plugin),
+            PluginInfo.From(plugin, registry),
             plugin.Bundle.Fingerprint,
             Sorted(plugin.Bundle.Files),
             plugin.Approval?.ApprovedFiles is { } approved ? Sorted(approved) : null,
@@ -52,7 +52,7 @@ internal static class PluginEndpoints
     }
 
     private static async Task<Results<Ok<PluginInfo>, ProblemHttpResult>> DecideAsync(
-        string id, PluginDecisionRequest request, IPluginCatalog catalog, ClaimsPrincipal user, IAuditLog audit, CancellationToken ct)
+        string id, PluginDecisionRequest request, IPluginCatalog catalog, IToolRegistry registry, ClaimsPrincipal user, IAuditLog audit, CancellationToken ct)
     {
         Result<PluginEntry> decided = await catalog.DecideAsync(id, request.Fingerprint, request.Approve, user.Owner(), ct);
         if (decided.IsFailure)
@@ -60,7 +60,7 @@ internal static class PluginEndpoints
 
         (AuditActorKind kind, string actor) = user.Actor();
         await audit.RecordAsync(new AuditEntry(kind, actor, request.Approve ? "plugin.approve" : "plugin.reject", id, new { fingerprint = request.Fingerprint }), ct);
-        return TypedResults.Ok(PluginInfo.From(decided.Value));
+        return TypedResults.Ok(PluginInfo.From(decided.Value, registry));
     }
 
     private static SortedDictionary<string, string> Sorted(IReadOnlyDictionary<string, string> files) =>
@@ -105,7 +105,7 @@ public sealed record PluginInfo(
     IReadOnlyList<PluginIssue> Problems,
     PluginPermissions? Permissions)
 {
-    internal static PluginInfo From(PluginEntry plugin) => new(
+    internal static PluginInfo From(PluginEntry plugin, IToolRegistry registry) => new(
         plugin.Id,
         plugin.Checked.Manifest?.Name,
         plugin.Checked.Manifest?.Version,
@@ -114,8 +114,13 @@ public sealed record PluginInfo(
         plugin.State,
         plugin.Approval?.State,
         plugin.Configuration?.Missing ?? [],
-        [.. plugin.Problems.Select(PluginIssue.From)],
+        [.. plugin.Problems.Select(PluginIssue.From), .. ToolProblems(plugin, registry)],
         plugin.Checked.Manifest is null ? null : PluginPermissions.From(plugin.Checked, plugin.Configuration));
+
+    // An active plugin whose tools clash with another source, such as an MCP server with the same id, offers none.
+    private static IEnumerable<PluginIssue> ToolProblems(PluginEntry plugin, IToolRegistry registry) =>
+        plugin.State != PluginState.Active ? [] : registry.Current.Errors.Where(error => error.Source == plugin.SourceName)
+            .Select(error => new PluginIssue(PluginManifest.FileName, "id", null, null, error.Message));
 }
 
 /// <summary>An error of a plugin or its settings, without secret values.</summary>

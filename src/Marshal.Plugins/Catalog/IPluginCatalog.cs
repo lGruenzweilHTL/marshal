@@ -63,6 +63,9 @@ public sealed record PluginEntry(PluginBundle Bundle, CheckedPlugin Checked, Plu
     /// <summary>Plugin id, equal to the folder name.</summary>
     public string Id => Bundle.Folder;
 
+    /// <summary>Name of the plugin as a tool source.</summary>
+    public string SourceName => PluginTool.SourceName(Id);
+
     /// <summary>Problems of the files and of the user's values.</summary>
     public IReadOnlyList<PluginProblem> Problems => [.. Checked.Problems, .. Configuration?.Problems ?? []];
 }
