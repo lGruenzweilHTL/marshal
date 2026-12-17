@@ -89,7 +89,6 @@ public static class MarshalApp
         app.UseRouting();
         app.UseAuthentication();
         app.UseAuthorization();
-        app.UseRateLimiter();
         app.UseMiddleware<AntiforgeryValidationMiddleware>();
         app.UseMiddleware<OwnerContextMiddleware>();
 

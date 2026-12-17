@@ -189,7 +189,9 @@ public sealed class HookApiTests : IDisposable
         for (int i = 0; i < 5; i++)
             Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsync(Kuma, Json("test"), Ct)).StatusCode);
 
-        Assert.Equal(HttpStatusCode.TooManyRequests, (await client.PostAsync(Kuma, Json("test"), Ct)).StatusCode);
+        HttpResponseMessage limited = await client.PostAsync(Kuma, Json("test"), Ct);
+        Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+        Assert.Equal("webhook.rate_limited", JsonDocument.Parse(await limited.Content.ReadAsStringAsync(Ct)).RootElement.GetProperty("code").GetString());
         Assert.Equal(HttpStatusCode.Accepted, (await other.PostAsync(Kuma, Json("test"), Ct)).StatusCode);
     }
 

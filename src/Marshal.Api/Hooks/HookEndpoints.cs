@@ -1,16 +1,13 @@
 using System.Security.Claims;
-using System.Threading.RateLimiting;
 using Marshal.Abstractions;
 using Marshal.Abstractions.Events;
 using Marshal.Abstractions.Identity;
 using Marshal.Abstractions.Tokens;
 using Marshal.Api.Auth;
 using Marshal.Api.Problems;
-using Marshal.Tasks.Webhooks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.Extensions.Options;
 
 namespace Marshal.Api.Hooks;
 
@@ -22,8 +19,6 @@ namespace Marshal.Api.Hooks;
 /// </summary>
 internal static class HookEndpoints
 {
-    public const string RateLimitPolicy = "webhooks";
-
     public const int MaxBodyBytes = 64 * 1024;
 
     private static readonly AuthorizationPolicy _machineToken = new AuthorizationPolicyBuilder(MarshalAuthSchemes.ApiToken).RequireAuthenticatedUser().Build();
@@ -32,7 +27,7 @@ internal static class HookEndpoints
     {
         group.MapPost("/hooks/{source}", ReceiveAsync)
             .RequireAuthorization(_machineToken)
-            .RequireRateLimiting(RateLimitPolicy)
+            .AddEndpointFilter(LimitAsync)
             .DisableAntiforgery()
             .Accepts<object>("application/json", "multipart/form-data", "application/x-www-form-urlencoded")
             .Produces(StatusCodes.Status202Accepted)
@@ -46,26 +41,12 @@ internal static class HookEndpoints
         return group;
     }
 
-    /// <summary>The fixed-window limiter per token (<c>webhooks.requestsPerMinute</c>).</summary>
-    public static IServiceCollection AddHookRateLimiter(this IServiceCollection services)
+    // Runs after authorization and before the handler reads the body.
+    private static async ValueTask<object?> LimitAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
-        services.AddRateLimiter(options =>
-        {
-            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            options.OnRejected = async (context, ct) =>
-            {
-                Error error = new("webhook.rate_limited", "Too many webhook requests for this token. Try again in a minute.");
-                await TypedResults.Problem(detail: error.Message, statusCode: StatusCodes.Status429TooManyRequests, title: error.Code,
-                    extensions: new Dictionary<string, object?> { ["code"] = error.Code }).ExecuteAsync(context.HttpContext);
-            };
-            options.AddPolicy(RateLimitPolicy, context =>
-            {
-                int permits = context.RequestServices.GetRequiredService<IOptions<WebhookOptions>>().Value.RequestsPerMinute;
-                string key = context.User.FindFirstValue(MarshalClaims.TokenId) ?? "anonymous";
-                return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions { PermitLimit = permits, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 });
-            });
-        });
-        return services;
+        HttpContext http = context.HttpContext;
+        string token = http.User.FindFirstValue(MarshalClaims.TokenId) ?? "anonymous";
+        return http.RequestServices.GetRequiredService<HookRateLimiter>().TryAcquire(token) ? await next(context) : RateLimited();
     }
 
     private static async Task<Results<Accepted, ProblemHttpResult>> ReceiveAsync(string source, HttpContext context, ClaimsPrincipal user, IWebhookIngest ingest)
@@ -123,6 +104,10 @@ internal static class HookEndpoints
             return WebhookErrors.InvalidBody(exception.Message);
         }
     }
+
+    private static ProblemHttpResult RateLimited() => TypedResults.Problem(
+        detail: "Too many webhook requests for this token. Try again in a minute.", statusCode: StatusCodes.Status429TooManyRequests, title: "webhook.rate_limited",
+        extensions: new Dictionary<string, object?> { ["code"] = "webhook.rate_limited" });
 
     private static ProblemHttpResult TooLarge() => TypedResults.Problem(
         detail: "The webhook body is larger than 64 KB.", statusCode: StatusCodes.Status413PayloadTooLarge, title: "webhook.too_large",

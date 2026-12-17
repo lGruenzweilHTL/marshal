@@ -39,7 +39,7 @@ public static class ApiServiceCollectionExtensions
     public static IServiceCollection AddMarshalApi(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<HttpOptions>().Bind(configuration.GetSection("http"));
-        services.AddHookRateLimiter();
+        services.AddSingleton<HookRateLimiter>();
         services.AddOptions<OwnerOptions>().Bind(configuration.GetSection("owner")).ValidateAttributes().ValidateOnStart();
 
         // The main file's kind: candidate text is checked against the environment variables the host started with.
