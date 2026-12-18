@@ -6,6 +6,7 @@ using Marshal.Abstractions.Tools;
 using Marshal.Core.Models;
 using Marshal.Data;
 using Marshal.Testing;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
@@ -49,12 +50,22 @@ public sealed class MarshalApiFactory : WebApplicationFactory<Program>
             ["instance:timeZone"] = "Europe/Vienna",
             // Most tests assert on the full tool list; tool retrieval tests turn it back on.
             ["tools:retrieval:enabled"] = "false",
+            // A trusted proxy that no test sends from, so the "forwarded headers are unconfigured" warning stays quiet.
+            ["http:trustedProxies:0"] = "192.0.2.1",
+            // Tests sign in many users from one address; rate limit tests lower this.
+            ["auth:loginAttemptsPerMinute"] = "1000",
         };
         foreach ((string key, string? value) in settings ?? [])
             _settings[key] = value;
 
         Tools = tools;
     }
+
+    /// <summary>The peer address every request appears to come from (the in-memory server has none); loopback by default.</summary>
+    public System.Net.IPAddress? RemoteIp { get; init; } = System.Net.IPAddress.Loopback;
+
+    /// <summary>The host's configuration values; change them before the first request starts the host.</summary>
+    public IDictionary<string, string?> Settings => _settings;
 
     public string Root { get; }
 
@@ -116,6 +127,7 @@ public sealed class MarshalApiFactory : WebApplicationFactory<Program>
             foreach (ITool tool in Tools)
                 services.AddSingleton(tool);
 
+            services.AddSingleton<IStartupFilter>(new RemoteAddressFilter(RemoteIp));
             TestServices?.Invoke(services);
 
             // First, so the copy is there before the startup work opens the database. Not earlier: a failed
@@ -131,6 +143,19 @@ public sealed class MarshalApiFactory : WebApplicationFactory<Program>
         SqliteConnection.ClearAllPools();
         if (disposing && Directory.Exists(Root))
             Directory.Delete(Root, recursive: true);
+    }
+
+    private sealed class RemoteAddressFilter(System.Net.IPAddress? address) : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use((context, pipeline) =>
+            {
+                context.Connection.RemoteIpAddress ??= address;
+                return pipeline(context);
+            });
+            next(app);
+        };
     }
 
     private sealed class FakeFactory(IChatClient client) : IChatClientFactory

@@ -1,3 +1,4 @@
+using System.Net;
 using System.Collections;
 using Marshal.Api.Apps;
 using Marshal.Api.Approvals;
@@ -70,12 +71,22 @@ public static class MarshalApp
         builder.Services.AddSingleton<IConfigValueSources>(new ConfigurationRootValueSources(environment[ConfigDirectoryVariable] as string ?? "/config", environment));
 
         WebApplication app = builder.Build();
-        HttpOptions http = app.Services.GetRequiredService<IOptions<HttpOptions>>().Value;
+        // Bound directly: reading the validated options here would fail before the configuration stage can report the key.
+        HttpOptions http = app.Configuration.GetSection("http").Get<HttpOptions>() ?? new HttpOptions();
         if (http.TrustForwardedHeaders)
         {
             var forwarded = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost };
-            forwarded.KnownIPNetworks.Clear();
-            forwarded.KnownProxies.Clear();
+            // The defaults stay: only loopback (a proxy on the same host, the Vite dev server) is trusted, plus http.trustedProxies.
+            foreach (string entry in http.TrustedProxies)
+            {
+                if (!HttpOptionsValidator.TryParse(entry, out System.Net.IPNetwork network, out IPAddress? address))
+                    continue;
+                if (address is not null)
+                    forwarded.KnownProxies.Add(address);
+                else
+                    forwarded.KnownIPNetworks.Add(network);
+            }
+
             app.UseForwardedHeaders(forwarded);
         }
 

@@ -79,6 +79,7 @@ owner:                      # the instance owner created on first start
 
 http:
   pathBase: ""              # e.g. /marshal behind a reverse proxy
+  # trustedProxies: ["172.18.0.0/16"]   # reverse proxies (address or CIDR) whose X-Forwarded-* headers count; loopback always does
 
 auth:
   providers:                # several may be active at once

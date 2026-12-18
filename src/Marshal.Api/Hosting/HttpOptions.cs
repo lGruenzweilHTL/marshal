@@ -14,6 +14,12 @@ public sealed class HttpOptions
     /// </summary>
     public bool TrustForwardedHeaders { get; set; } = true;
 
+    /// <summary>
+    /// Reverse proxies whose forwarded headers are honored, as addresses or CIDR networks. Loopback is always trusted
+    /// while <see cref="TrustForwardedHeaders"/> is on.
+    /// </summary>
+    public List<string> TrustedProxies { get; set; } = [];
+
     /// <summary>Kestrel listen URLs.</summary>
     public string Urls { get; set; } = "http://0.0.0.0:8080";
 }
