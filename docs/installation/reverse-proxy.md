@@ -32,7 +32,7 @@ http:
 
 Find the address with `docker network inspect <network>` (the subnet) or use the proxy host's LAN address. An entry is an IP address or a CIDR network; a bad entry stops startup.
 
-Without the right entry Marshal sees plain http: browser sessions fail with `auth.https_required`, and `GET /api/v1/system/health` shows the warning `http.forwarded_headers_unconfigured` while neither `http.trustedProxies` nor the `local` provider's `serverDomain` is set.
+Without the right entry Marshal sees plain http: browser sessions fail with `auth.https_required`, and `GET /api/v1/system/health` shows the warning `http.forwarded_headers_unconfigured` (naming the proxy's address) once a request arrives with forwarded headers from an untrusted address, while neither `http.trustedProxies` nor the `local` provider's `serverDomain` is set. Without a proxy no such headers arrive and there is no warning.
 
 > [!WARNING]
 > **Upgrading.** Earlier versions trusted forwarded headers from every sender. After the update, a proxy in another container or on another host needs its `http.trustedProxies` entry, or login fails with `auth.https_required`. A proxy on loopback, such as the Vite dev server, keeps working.

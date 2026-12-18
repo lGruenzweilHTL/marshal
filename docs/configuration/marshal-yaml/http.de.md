@@ -34,7 +34,7 @@ http:
 
 ## Forwarded-Header und Health
 
-Mit `http.trustForwardedHeaders: true`, ohne `http.trustedProxies` und ohne `serverDomain` am `local`-Login-Anbieter meldet [`GET /api/v1/system/health`](../../reference/health-endpoints.md) die Warnung `http.forwarded_headers_unconfigured`: Ein Proxy auf einer anderen Adresse gilt nicht als vertrauenswürdig, Marshal sieht dann den einfachen http-Ursprung und lehnt Browser-Sitzungen mit `auth.https_required` ab.
+Mit `http.trustForwardedHeaders: true`, ohne `http.trustedProxies` und ohne `serverDomain` am `local`-Login-Anbieter meldet [`GET /api/v1/system/health`](../../reference/health-endpoints.md) die Warnung `http.forwarded_headers_unconfigured`, sobald eine Anfrage mit `X-Forwarded-For`, `-Proto` oder `-Host` von einer nicht vertrauenswürdigen Adresse eingetroffen ist. Die Warnung nennt diese Adresse und verschwindet nach einem Neustart, wenn die Header ausbleiben. Eine Installation ohne Proxy sieht solche Header nie und zeigt keine Warnung. Der Proxy auf einer anderen Adresse gilt nicht als vertrauenswürdig, Marshal sieht dann den einfachen http-Ursprung und lehnt Browser-Sitzungen mit `auth.https_required` ab.
 
 ## Update von früheren Versionen
 
