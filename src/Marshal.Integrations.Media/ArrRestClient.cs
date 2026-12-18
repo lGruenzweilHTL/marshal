@@ -104,9 +104,17 @@ public sealed class ArrRestClient(IHttpClientFactory httpClients, IOptions<Media
             using JsonDocument document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
             return document.RootElement.Clone();
         }
-        catch (Exception exception) when (exception is HttpRequestException or JsonException || (exception is TaskCanceledException && !cancellationToken.IsCancellationRequested))
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return Unavailable(kind, $"is not reachable: {exception.Message}");
+            return Unavailable(kind, MediaFailures.TimedOut);
+        }
+        catch (HttpRequestException exception)
+        {
+            return Unavailable(kind, MediaFailures.Unreachable(exception));
+        }
+        catch (JsonException)
+        {
+            return Unavailable(kind, MediaFailures.NotJson);
         }
     }
 
@@ -129,4 +137,16 @@ public sealed class ArrRestClient(IHttpClientFactory httpClients, IOptions<Media
 
     private static DateTimeOffset? Date(JsonElement item, string name) =>
         Text(item, name) is { } text && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out DateTimeOffset date) ? date : null;
+}
+
+/// <summary>The wording shared by the Seerr, Sonarr and Radarr clients for a request that got no usable answer.</summary>
+internal static class MediaFailures
+{
+    public const string TimedOut = "did not answer in time.";
+
+    public const string NotJson = "sent an answer that is not JSON.";
+
+    public const string UnexpectedShape = "sent an unexpected answer.";
+
+    public static string Unreachable(HttpRequestException exception) => $"cannot be reached ({exception.HttpRequestError}): {exception.Message}";
 }

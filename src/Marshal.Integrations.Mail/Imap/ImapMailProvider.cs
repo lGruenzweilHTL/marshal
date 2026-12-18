@@ -1,6 +1,7 @@
 using MailKit;
 using MailKit.Net.Imap;
 using MailKit.Search;
+using MailKit.Security;
 using Marshal.Abstractions;
 using Marshal.Abstractions.Mail;
 using MimeKit;
@@ -352,6 +353,14 @@ public sealed class ImapMailProvider(IEnumerable<ICredentialSource> credentials)
             Result<T> result = await work(client);
             await client.DisconnectAsync(quit: true, cancellationToken);
             return result;
+        }
+        catch (AuthenticationException)
+        {
+            return MailErrors.AuthFailed(account.Alias);
+        }
+        catch (ImapCommandException exception)
+        {
+            return ImapErrors.Refused(account.Alias, exception);
         }
         catch (Exception exception) when (ImapConnector.IsConnectionFailure(exception))
         {
