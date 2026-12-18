@@ -55,7 +55,6 @@ export const en = {
     namePlaceholder: 'e.g. Phone',
     add: 'Add a passkey',
     added: 'Passkey added. You can use it to sign in.',
-    failed: 'Adding the passkey was cancelled or failed.',
   },
   secrets: {
     intro: 'Values are write-only: Marshal uses them but never shows them again.',
@@ -138,7 +137,6 @@ export const de: Catalog<typeof en> = {
     namePlaceholder: 'z. B. Handy',
     add: 'Passkey hinzufügen',
     added: 'Passkey hinzugefügt. Du kannst dich damit anmelden.',
-    failed: 'Das Hinzufügen des Passkeys wurde abgebrochen oder ist fehlgeschlagen.',
   },
   secrets: {
     intro: 'Werte sind nur schreibbar: Marshal nutzt sie, zeigt sie aber nie wieder an.',

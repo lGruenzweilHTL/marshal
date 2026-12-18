@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { reactive, shallowRef } from 'vue'
+import { computed, reactive, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import { useApi } from '../api/inject'
 import { useSubmit } from '../api/useSubmit'
 import { useUserSession } from '../session'
@@ -14,8 +14,11 @@ const user = useUserSession()
 const router = useRouter()
 const { t } = useI18n()
 
+const MIN_PASSWORD = 12
 const draft = reactive({ displayName: '', userName: '', password: '', repeat: '' })
 const mismatch = shallowRef(false)
+const tooShort = shallowRef(false)
+const unavailable = computed(() => create.error.value?.kind === 'problem' && create.error.value.code === 'auth.setup_unavailable')
 
 const create = useSubmit(async () => {
   const result = await api.call((client) =>
@@ -30,7 +33,8 @@ const create = useSubmit(async () => {
 
 function submit() {
   mismatch.value = draft.password !== draft.repeat
-  if (!mismatch.value) void create.submit()
+  tooShort.value = draft.password.length < MIN_PASSWORD
+  if (!mismatch.value && !tooShort.value) void create.submit()
 }
 </script>
 
@@ -43,7 +47,7 @@ function submit() {
     <form class="form" @submit.prevent="submit">
       <Field v-model="draft.displayName" name="displayName" :label="t('auth.setup.displayName')" autocomplete="name" />
       <Field v-model="draft.userName" name="userName" :label="t('auth.setup.userName')" autocomplete="username" required />
-      <Field v-model="draft.password" kind="password" name="password" :label="t('auth.setup.password')" :hint="t('auth.setup.passwordHint')" autocomplete="new-password" required />
+      <Field v-model="draft.password" kind="password" name="password" :label="t('auth.setup.password')" :hint="t('auth.setup.passwordHint')" :error="tooShort ? t('auth.setup.tooShort') : null" autocomplete="new-password" required />
       <Field
         v-model="draft.repeat"
         kind="password"
@@ -54,6 +58,7 @@ function submit() {
         required
       />
       <ErrorBanner v-if="create.error.value" :error="create.error.value" />
+      <p v-if="unavailable" class="t-body-s"><RouterLink to="/login">{{ t('auth.setup.toLogin') }}</RouterLink></p>
       <AppButton type="submit" variant="primary" size="lg" block :loading="create.busy.value">{{ t('auth.setup.submit') }}</AppButton>
     </form>
   </AuthLayout>

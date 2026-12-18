@@ -33,8 +33,8 @@ describe('SetupPage', () => {
     const wrapper = mount(SetupPage, options)
 
     await wrapper.get('input[name="userName"]').setValue('lukas')
-    await wrapper.get('input[name="password"]').setValue('short')
-    await wrapper.get('input[name="repeat"]').setValue('short')
+    await wrapper.get('input[name="password"]').setValue('twelve chars!')
+    await wrapper.get('input[name="repeat"]').setValue('twelve chars!')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
@@ -72,5 +72,35 @@ describe('SetupPage', () => {
 
     expect(server.count('POST', '/api/v1/auth/local/setup')).toBe(0)
     expect(wrapper.text()).toContain('Passwords do not match')
+  })
+  it('blocks a password under 12 characters on the client', async () => {
+    const server = new FakeServer().antiforgery('t')
+    const { options } = await mountOptions(server, '/setup')
+    const wrapper = mount(SetupPage, options)
+
+    await wrapper.get('input[name="userName"]').setValue('lukas')
+    await wrapper.get('input[name="password"]').setValue('short')
+    await wrapper.get('input[name="repeat"]').setValue('short')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(server.count('POST', '/api/v1/auth/local/setup')).toBe(0)
+    expect(wrapper.text()).toContain('at least 12 characters')
+  })
+
+  it('links to the sign-in when the setup is no longer available', async () => {
+    const server = new FakeServer()
+      .antiforgery('t')
+      .on('POST', '/api/v1/auth/local/setup', 404, { code: 'auth.setup_unavailable', detail: 'gone' })
+    const { options } = await mountOptions(server, '/setup')
+    const wrapper = mount(SetupPage, options)
+
+    await wrapper.get('input[name="userName"]').setValue('lukas')
+    await wrapper.get('input[name="password"]').setValue('correct horse battery staple')
+    await wrapper.get('input[name="repeat"]').setValue('correct horse battery staple')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.find('a[href="/login"]').exists()).toBe(true)
   })
 })

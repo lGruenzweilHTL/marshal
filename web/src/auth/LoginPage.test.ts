@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import LoginPage from './LoginPage.vue'
+import * as secureContext from './secureContext'
 import { FakeServer } from '../testing/fakeServer'
 import { mountOptions } from '../testing/mountApp'
 
@@ -14,6 +15,8 @@ function server(setup = 404) {
 }
 
 describe('LoginPage', () => {
+  beforeEach(() => vi.restoreAllMocks())
+
   it('offers one sign-in per provider, keeping the return URL', async () => {
     const { options } = await mountOptions(server(), '/login?returnUrl=%2Fruns%2F1')
     const wrapper = mount(LoginPage, options)
@@ -74,5 +77,47 @@ describe('LoginPage', () => {
     await flushPromises()
 
     expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+  })
+  it.each([
+    ['cookie_blocked', 'did not send the sign-in cookie'],
+    ['provider_error', 'identity provider reported an error'],
+    ['login_failed', 'Sign-in failed'],
+  ])('explains the %s failure', async (code, text) => {
+    const { options } = await mountOptions(server(), `/login?error=${code}`)
+    const wrapper = mount(LoginPage, options)
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toContain(text)
+  })
+
+  it('warns when the page is not a secure context', async () => {
+    vi.spyOn(secureContext, 'insecureContext').mockReturnValue(true)
+    const { options } = await mountOptions(server(), '/login')
+    const wrapper = mount(LoginPage, options)
+    await flushPromises()
+
+    expect(wrapper.get('[data-test="insecure"]').text()).toContain('https://')
+  })
+
+  it('shows no insecure warning on a secure context', async () => {
+    vi.spyOn(secureContext, 'insecureContext').mockReturnValue(false)
+    const { options } = await mountOptions(server(), '/login')
+    const wrapper = mount(LoginPage, options)
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="insecure"]').exists()).toBe(false)
+  })
+
+  it('shows an error with retry when the setup check fails, not a missing link', async () => {
+    const fake = server(500)
+    const { options } = await mountOptions(fake, '/login')
+    const wrapper = mount(LoginPage, options)
+    await flushPromises()
+
+    expect(wrapper.get('[data-test="setup-check-failed"]').text()).toContain('Could not check')
+    expect(wrapper.find('a[href="/setup"]').exists()).toBe(false)
+    await wrapper.get('[data-test="setup-retry"]').trigger('click')
+    await flushPromises()
+    expect(fake.count('GET', '/api/v1/auth/local/setup')).toBe(2)
   })
 })

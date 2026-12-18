@@ -137,7 +137,10 @@ auth:
 
 ## Fehlerbehebung
 
-- Zurück auf der Anmeldeseite mit einem Fehler: Die Redirect-URI beim Provider passt nicht, das Client-Secret ist falsch, oder der Benutzer ist in keiner zugeordneten Gruppe.
+- Zurück auf der Anmeldeseite mit einem Fehler: Die Seite nennt die Ursache.
+  - „Dein Konto hat keinen Zugang“ (`error=access_denied`): Der Benutzer ist in keiner zugeordneten Gruppe, oder der Provider hat die Anmeldung abgelehnt.
+  - „Dein Browser hat das Anmelde-Cookie nicht zurückgeschickt“ (`error=cookie_blocked`): Das Korrelations-Cookie ging verloren. Öffne Marshal über `https://` mit derselben Adresse, von der du die Anmeldung gestartet hast, und erlaube Cookies für die Seite.
+  - „Der Identitätsanbieter hat einen Fehler gemeldet“ (`error=provider_error`) oder das allgemeine „Die Anmeldung ist fehlgeschlagen“ (`error=login_failed`): Die Redirect-URI beim Provider passt nicht, oder das Client-Secret ist falsch. Die genaue Ursache steht im Marshal-Log (eine Warnung zum OIDC-Fehler, ohne Tokens).
 - Gruppen fehlen: Prüfe den Claim-Namen in `claims.groups`; versuch `useUserInfo: true`.
 - Startfehler mit `auth.providers[<n>]...`: Ein Pflichtschlüssel fehlt, oder eine Rolle ist weder `admin` noch `user`.
 

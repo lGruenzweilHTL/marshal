@@ -7,12 +7,16 @@ import { me, mountOptions } from '../testing/mountApp'
 
 class FakePasskeys implements Passkeys {
   readonly requested: string[] = []
-  constructor(private readonly available = true) {}
+  constructor(
+    private readonly available = true,
+    private readonly failure: Error | null = null,
+  ) {}
   supported() {
     return this.available
   }
   async get(optionsJson: string) {
     this.requested.push(optionsJson)
+    if (this.failure) throw this.failure
     return '{"id":"cred-1"}'
   }
   async create() {
@@ -90,5 +94,18 @@ describe('LocalLoginPage', () => {
     const { wrapper } = await mountPage(new FakeServer(), '/login/local', new FakePasskeys(false))
 
     expect(wrapper.find('[data-test="passkey"]').exists()).toBe(false)
+  })
+  it.each([
+    ['NotAllowedError', 'cancelled or timed out'],
+    ['SecurityError', 'need HTTPS'],
+    ['NotSupportedError', 'does not support passkeys'],
+  ])('explains a %s passkey failure', async (name, text) => {
+    const server = new FakeServer().antiforgery('t').on('POST', '/api/v1/auth/local/passkey/options', 200, { challenge: 'abc' })
+    const { wrapper } = await mountPage(server, '/login/local', new FakePasskeys(true, new DOMException('x', name)))
+
+    await wrapper.get('[data-test="passkey"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-test="passkey-error"]').text()).toContain(text)
   })
 })

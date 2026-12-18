@@ -131,6 +131,44 @@ public sealed class OidcLoginTests : IAsyncLifetime
         Assert.Equal(["user"], await RolesAsync("sub-1"));
     }
 
+    [Fact]
+    public async Task Login_CorrelationCookieMissing_RedirectsCookieBlocked()
+    {
+        HttpClient first = Client();
+        HttpResponseMessage start = await first.GetAsync("/api/v1/auth/login/authentik?returnUrl=%2Fchat", Ct);
+        Dictionary<string, StringValues> query = QueryHelpers.ParseQuery(start.Headers.Location!.Query);
+
+        // A second client has no cookie jar entry: the browser dropped the correlation cookie.
+        HttpResponseMessage callback = await Client().PostAsync("/signin-oidc/authentik", new FormUrlEncodedContent(new Dictionary<string, string> { ["code"] = "x", ["state"] = query["state"]! }), Ct);
+
+        Assert.Equal(HttpStatusCode.Redirect, callback.StatusCode);
+        Assert.Equal("/login?error=cookie_blocked", callback.Headers.Location?.OriginalString);
+    }
+
+    [Fact]
+    public async Task Login_ProviderReturnsError_RedirectsProviderError()
+    {
+        HttpClient client = Client();
+        HttpResponseMessage start = await client.GetAsync("/api/v1/auth/login/authentik?returnUrl=%2Fchat", Ct);
+        Dictionary<string, StringValues> query = QueryHelpers.ParseQuery(start.Headers.Location!.Query);
+
+        HttpResponseMessage callback = await client.PostAsync("/signin-oidc/authentik", new FormUrlEncodedContent(new Dictionary<string, string> { ["error"] = "server_error", ["state"] = query["state"]! }), Ct);
+
+        Assert.Equal("/login?error=provider_error", callback.Headers.Location?.OriginalString);
+    }
+
+    [Fact]
+    public async Task Login_ProviderReturnsAccessDenied_RedirectsAccessDenied()
+    {
+        HttpClient client = Client();
+        HttpResponseMessage start = await client.GetAsync("/api/v1/auth/login/authentik?returnUrl=%2Fchat", Ct);
+        Dictionary<string, StringValues> query = QueryHelpers.ParseQuery(start.Headers.Location!.Query);
+
+        HttpResponseMessage callback = await client.PostAsync("/signin-oidc/authentik", new FormUrlEncodedContent(new Dictionary<string, string> { ["error"] = "access_denied", ["state"] = query["state"]! }), Ct);
+
+        Assert.Equal("/login?error=access_denied", callback.Headers.Location?.OriginalString);
+    }
+
     private HttpClient Client() =>
         _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost") });
 

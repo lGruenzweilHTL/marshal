@@ -12,7 +12,7 @@ namespace Marshal.Api.Auth;
 /// The <c>local</c> provider: first-run setup (claims the instance owner), password login, passkey login and passkey
 /// registration for the signed-in user. Every endpoint is 404 unless a <c>local</c> provider is configured.
 /// </summary>
-internal static class LocalAuthEndpoints
+internal static partial class LocalAuthEndpoints
 {
     public static RouteGroupBuilder MapLocalAuthEndpoints(this RouteGroupBuilder group)
     {
@@ -93,22 +93,30 @@ internal static class LocalAuthEndpoints
         return TypedResults.Content(await signIn.MakePasskeyRequestOptionsAsync(user), "application/json");
     }
 
-    private static async Task<Results<NoContent, ProblemHttpResult>> PasskeyLoginAsync(PasskeyCredentialRequest request, UserAccounts accounts, SignInManager<User> signIn, HttpContext context)
+    private static async Task<Results<NoContent, ProblemHttpResult>> PasskeyLoginAsync(PasskeyCredentialRequest request, UserAccounts accounts, SignInManager<User> signIn, HttpContext context, ILoggerFactory loggers)
     {
         PasskeyAssertionResult<User> assertion;
         try
         {
             assertion = await signIn.PerformPasskeyAssertionAsync(request.CredentialJson);
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException ex) when (CeremonyNotStarted(ex))
         {
             return new Error("auth.passkey_not_started", "Request passkey options first.", ErrorType.Validation).ToProblem();
+        }
+        catch (InvalidOperationException ex)
+        {
+            LogPasskeyFailed(loggers.CreateLogger(LogCategory), "login", ex);
+            return PasskeyFailed();
         }
 
         if (!assertion.Succeeded || !await signIn.CanSignInAsync(assertion.User) || await accounts.Users.IsLockedOutAsync(assertion.User))
             return InvalidCredentials();
 
-        UserAccounts.Check(await accounts.Users.AddOrUpdatePasskeyAsync(assertion.User, assertion.Passkey));
+        IdentityResult stored = await accounts.Users.AddOrUpdatePasskeyAsync(assertion.User, assertion.Passkey);
+        if (!stored.Succeeded)
+            return IdentityProblem("auth.passkey_invalid", stored);
+
         await SignInAsync(context, assertion.User, await accounts.Users.GetRolesAsync(assertion.User));
         return TypedResults.NoContent();
     }
@@ -128,7 +136,7 @@ internal static class LocalAuthEndpoints
         return TypedResults.Content(options, "application/json");
     }
 
-    private static async Task<Results<NoContent, ProblemHttpResult>> RegisterPasskeyAsync(PasskeyRegistrationRequest request, ClaimsPrincipal principal, UserAccounts accounts, SignInManager<User> signIn)
+    private static async Task<Results<NoContent, ProblemHttpResult>> RegisterPasskeyAsync(PasskeyRegistrationRequest request, ClaimsPrincipal principal, UserAccounts accounts, SignInManager<User> signIn, ILoggerFactory loggers)
     {
         User? user = await CurrentUserAsync(principal, accounts);
         if (user is null)
@@ -139,9 +147,14 @@ internal static class LocalAuthEndpoints
         {
             attestation = await signIn.PerformPasskeyAttestationAsync(request.CredentialJson);
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException ex) when (CeremonyNotStarted(ex))
         {
             return new Error("auth.passkey_not_started", "Request creation options first.", ErrorType.Validation).ToProblem();
+        }
+        catch (InvalidOperationException ex)
+        {
+            LogPasskeyFailed(loggers.CreateLogger(LogCategory), "registration", ex);
+            return PasskeyFailed();
         }
 
         // The attestation state names the account; it must be the signed-in user.
@@ -164,6 +177,22 @@ internal static class LocalAuthEndpoints
 
     private static ProblemHttpResult SetupUnavailable() =>
         new Error("auth.setup_unavailable", "The first-run setup is not available.", ErrorType.NotFound).ToProblem();
+
+    private const string LogCategory = "Marshal.Api.Auth.LocalAuth";
+
+    /// <summary>
+    /// Identity throws <see cref="InvalidOperationException"/> both when no ceremony is underway (or another kind is)
+    /// and for server misconfiguration or unreadable state; only the first is the caller's mistake.
+    /// </summary>
+    private static bool CeremonyNotStarted(InvalidOperationException exception) =>
+        exception.Message.Contains("is underway", StringComparison.Ordinal) || exception.Message.StartsWith("Expected passkey operation", StringComparison.Ordinal);
+
+    private static ProblemHttpResult PasskeyFailed() =>
+        TypedResults.Problem(title: "auth.passkey_failed", detail: "The passkey could not be processed. The server log has the cause.", statusCode: StatusCodes.Status500InternalServerError,
+            extensions: new Dictionary<string, object?> { ["code"] = "auth.passkey_failed" });
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Passkey {Step} failed on the server")]
+    private static partial void LogPasskeyFailed(ILogger logger, string step, Exception exception);
 
     private static ProblemHttpResult InvalidCredentials() =>
         TypedResults.Problem(title: "auth.invalid_credentials", detail: "The credentials are not valid.", statusCode: StatusCodes.Status401Unauthorized,
