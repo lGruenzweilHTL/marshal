@@ -22,6 +22,7 @@ public sealed class PrinterApiTests : IAsyncLifetime
     private readonly FakePrinterStateCache _states = new();
     private readonly FakeWebcams _webcams = new();
     private readonly FakeSnapshotSource _snapshots = new();
+    private readonly FailingAuditLog.Switch _auditGate = new();
     private MarshalApiFactory _factory = null!;
     private HttpClient _browser = null!;
     private OwnerId _user;
@@ -40,6 +41,7 @@ public sealed class PrinterApiTests : IAsyncLifetime
         {
             TestServices = services =>
             {
+                FailingAuditLog.Decorate(services, _auditGate);
                 services.RemoveAll<IPrinterClient>();
                 services.AddSingleton<IPrinterClient>(_client);
                 services.RemoveAll<IPrinterStateCache>();
@@ -122,6 +124,18 @@ public sealed class PrinterApiTests : IAsyncLifetime
         AuditEvent entry = Assert.Single(await AuditAsync());
         Assert.Equal(("voron", _user.Value.ToString()), (entry.Target, entry.ActorId));
         Assert.Contains("pause the print", entry.Details, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PrinterControl_AuditWriteFails_Returns200()
+    {
+        _auditGate.Fail = true;
+
+        HttpResponseMessage response = await _browser.PostAsJsonAsync($"{Voron}/controls", new { action = "pause" }, Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("done", (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("status").GetString());
+        Assert.Equal(new PrinterCommand.Pause(), Assert.Single(_client.Sent).Command);
     }
 
     [Fact]

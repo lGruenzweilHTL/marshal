@@ -33,11 +33,19 @@ internal static class TokenEndpoints
     private static async Task<Results<Created<CreatedApiTokenResponse>, ProblemHttpResult>> CreateAsync(
         CreateApiTokenRequest request, ClaimsPrincipal user, IApiTokenService tokens, IAuditLog audit, CancellationToken ct)
     {
+        List<string> missing = [];
+        if (string.IsNullOrWhiteSpace(request.Name))
+            missing.Add("name");
+        if (request.Scopes is null)
+            missing.Add("scopes");
+        if (missing.Count > 0)
+            return new Error("token.invalid_request", $"The request needs: {string.Join(", ", missing)}.", ErrorType.Validation).ToProblem();
+
         if (request.Kind is { } kind && kind != ApiTokenKind.Standard)
             return new Error("token.kind_not_creatable", "Only standard tokens can be created here.", ErrorType.Validation).ToProblem();
 
         // Group and preset names become individual scopes first, so the held-scope check and the stored token see only scopes.
-        IReadOnlyList<string> scopes = ScopeCatalog.Expand(request.Scopes);
+        IReadOnlyList<string> scopes = ScopeCatalog.Expand(request.Scopes!);
         IReadOnlySet<string> held = user.Scopes();
         string? escalated = scopes.FirstOrDefault(scope => !held.Contains(scope));
         if (escalated is not null)
@@ -50,7 +58,7 @@ internal static class TokenEndpoints
         ApiTokenInfo info = created.Value.Info;
         (AuditActorKind actorKind, string actorId) = user.Actor();
         await audit.RecordAsync(new AuditEntry(actorKind, actorId, "token.create", info.Id.ToString(), new { info.Name, info.Scopes }), ct);
-        return TypedResults.Created($"/me/tokens/{info.Id}", new CreatedApiTokenResponse(ApiTokenResponse.From(info), created.Value.Plaintext));
+        return TypedResults.Created((string?)null, new CreatedApiTokenResponse(ApiTokenResponse.From(info), created.Value.Plaintext));
     }
 
     private static Ok<GrantableScopesResponse> Scopes(ClaimsPrincipal user)

@@ -47,6 +47,40 @@ public sealed class MemoryApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ChunkEdit_SetValidTimeFails_LeavesChunkUnchanged()
+    {
+        string id = await CreateAsync(new { scope = "general", type = "device", title = "Voron nozzle", content = "0.4 mm nozzle.", importance = 4 });
+
+        HttpResponseMessage edit = await _browser.PutAsJsonAsync(
+            $"{Chunks}/{id}", new { content = "0.6 mm nozzle.", importance = 4, validFrom = "2026-06-02T00:00:00Z", validTo = "2026-06-01T00:00:00Z" }, Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, edit.StatusCode);
+        JsonElement detail = await _browser.GetFromJsonAsync<JsonElement>($"{Chunks}/{id}", Ct);
+        Assert.Equal("0.4 mm nozzle.", detail.GetProperty("chunk").GetProperty("content").GetString());
+        Assert.Equal(0, detail.GetProperty("versions").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task ChunkEdit_WithoutContent_Returns400()
+    {
+        string id = await CreateAsync(new { scope = "general", type = "device", title = "Voron nozzle", content = "0.4 mm nozzle.", importance = 4 });
+
+        HttpResponseMessage edit = await _browser.PutAsJsonAsync($"{Chunks}/{id}", new { importance = 4 }, Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, edit.StatusCode);
+    }
+
+    [Fact]
+    public async Task ChunkCreate_LocationHeader_PointsAtTheChunk()
+    {
+        HttpResponseMessage created = await _browser.PostAsJsonAsync(Chunks, new { scope = "general", type = "device", title = "Voron nozzle", content = "0.4 mm nozzle." }, Ct);
+
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.NotNull(created.Headers.Location);
+        Assert.Equal(HttpStatusCode.OK, (await _browser.GetAsync(created.Headers.Location, Ct)).StatusCode);
+    }
+
+    [Fact]
     public async Task Chunks_SearchFindsByKeyword()
     {
         await CreateAsync(new { scope = "general", type = "device", title = "Voron nozzle", content = "0.6 mm nozzle." });

@@ -52,7 +52,7 @@ internal static partial class MailAccountEndpoints
         TypedResults.Ok((await accounts.ListAsync(ct)).Select(MailAccountItem.From).ToList());
 
     private static async Task<Results<Created<MailAccountItem>, ProblemHttpResult>> CreateAsync(
-        CreateMailAccountRequest request, ClaimsPrincipal user, IMailAccountStore accounts, ISecretWriter secrets, IAuditLog audit, CancellationToken ct)
+        CreateMailAccountRequest request, ClaimsPrincipal user, IMailAccountStore accounts, ISecretWriter secrets, IAuditLog audit, ILoggerFactory loggers, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.Host) || request.Port is < 1 or > 65535 || string.IsNullOrWhiteSpace(request.UserName) || string.IsNullOrEmpty(request.Password))
             return new Error("mail.invalid_account", "host, port (1-65535), userName and password are required.", ErrorType.Validation).ToProblem();
@@ -67,9 +67,13 @@ internal static partial class MailAccountEndpoints
         if (created.IsFailure)
             return created.Error.ToProblem();
 
-        await secrets.SetAsync(secret, request.Password, user.Owner(), ct);
+        if (await StoreSecretAsync(created.Value, secret, request.Password, user, accounts, secrets, loggers, ct) is { } storeFailed)
+            return storeFailed.ToProblem();
+
         await AuditAsync(audit, user, "mail.account.create", created.Value, ct);
-        return TypedResults.Created($"accounts/{created.Value.Id}", MailAccountItem.From(created.Value));
+
+        // No route returns a single account, so there is no Location to point at.
+        return TypedResults.Created((string?)null, MailAccountItem.From(created.Value));
     }
 
     private static async Task<Results<NoContent, ProblemHttpResult>> DeleteAsync(
@@ -116,7 +120,7 @@ internal static partial class MailAccountEndpoints
 
     private static async Task<RedirectHttpResult> CallbackAsync(
         string provider, string? code, string? state, string? error, ClaimsPrincipal user, HttpContext context, IMailAccountStore accounts,
-        OAuthTokenClient tokens, MailOAuthFlows flows, ISecretWriter secrets, IAuditLog audit, CancellationToken ct)
+        OAuthTokenClient tokens, MailOAuthFlows flows, ISecretWriter secrets, IAuditLog audit, ILoggerFactory loggers, CancellationToken ct)
     {
         string page = context.Request.PathBase + AccountsPage;
         if (flows.Take(user.Owner(), provider, state) is not { } flow || OAuthPresets.Find(flow.Provider) is not { } preset)
@@ -138,10 +142,38 @@ internal static partial class MailAccountEndpoints
         if (created.IsFailure)
             return Failed(page, created.Error.Code);
 
-        await secrets.SetAsync(secret, exchanged.Value.RefreshToken, user.Owner(), ct);
+        if (await StoreSecretAsync(created.Value, secret, exchanged.Value.RefreshToken, user, accounts, secrets, loggers, ct) is { } storeFailed)
+            return Failed(page, storeFailed.Code);
+
         await AuditAsync(audit, user, "mail.account.connect", created.Value, ct);
         return TypedResults.Redirect($"{page}?connected={Uri.EscapeDataString(created.Value.Alias)}");
     }
+
+    // The account row exists already: when its credential cannot be written, the account goes again so nothing is left without a credential.
+    private static async Task<Error?> StoreSecretAsync(
+        MailAccount account, SecretName name, string value, ClaimsPrincipal user, IMailAccountStore accounts, ISecretWriter secrets, ILoggerFactory loggers, CancellationToken ct)
+    {
+        try
+        {
+            await secrets.SetAsync(name, value, user.Owner(), ct);
+            return null;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            ILogger logger = loggers.CreateLogger("Marshal.Mail");
+            LogSecretWriteFailed(logger, exception, account.Alias);
+            Result removed = await accounts.DeleteAsync(account.Id, CancellationToken.None);
+            if (removed.IsFailure)
+                LogAccountRemovalFailed(logger, account.Alias, removed.Error.Code);
+            return new Error("mail.secret_write_failed", "The credential could not be stored, so the account was not created.", ErrorType.Unavailable);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The credential of mail account {Alias} could not be written")]
+    private static partial void LogSecretWriteFailed(ILogger logger, Exception exception, string alias);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Mail account {Alias} could not be removed after its credential write failed: {Code}")]
+    private static partial void LogAccountRemovalFailed(ILogger logger, string alias, string code);
 
     // The provider must see the exact same redirect URI in the authorization request and the code exchange.
     private static Uri RedirectUri(HttpRequest request, OAuthPreset preset) =>

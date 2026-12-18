@@ -42,6 +42,39 @@ public sealed class TokenApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task CreateToken_WithoutScopes_Returns400()
+    {
+        (HttpClient browser, _) = await Browser.SignInAsync(_factory, "user");
+
+        HttpResponseMessage response = await browser.PostAsJsonAsync(Tokens, new { name = "no scopes" }, Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("scopes", await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CreateToken_WithoutName_Returns400()
+    {
+        (HttpClient browser, _) = await Browser.SignInAsync(_factory, "user");
+
+        HttpResponseMessage response = await browser.PostAsJsonAsync(Tokens, new { scopes = new[] { ApiScopes.ConversationWrite } }, Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateToken_LocationHeader_IsAbsentOrResolvable()
+    {
+        (HttpClient browser, _) = await Browser.SignInAsync(_factory, "user");
+
+        HttpResponseMessage response = await browser.PostAsJsonAsync(Tokens, new { name = "loc", scopes = new[] { ApiScopes.ConversationWrite } }, Ct);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        if (response.Headers.Location is { } location)
+            Assert.NotEqual(HttpStatusCode.NotFound, (await browser.GetAsync(location, Ct)).StatusCode);
+    }
+
+    [Fact]
     public async Task Create_McpScopes_Accepted()
     {
         (HttpClient browser, _) = await Browser.SignInAsync(_factory, "user");

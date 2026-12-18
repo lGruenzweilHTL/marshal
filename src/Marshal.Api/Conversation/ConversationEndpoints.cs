@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Net.ServerSentEvents;
+using System.Runtime.ExceptionServices;
 using System.Runtime.CompilerServices;
 using System.Security.Claims;
 using System.Threading.Channels;
@@ -55,36 +57,64 @@ internal static partial class ConversationEndpoints
 
         ILogger logger = loggers.CreateLogger("Marshal.Conversation");
         LogTurn(logger, prepared.Value.Context.SessionId?.Value, turn.InputMode);
-        return TypedResults.ServerSentEvents(StreamAsync(conversations, prepared.Value, webClient: token is null, ct));
+        return TypedResults.ServerSentEvents(StreamAsync(conversations, prepared.Value, webClient: token is null, logger, ct));
     }
 
     private static async IAsyncEnumerable<SseItem<object>> StreamAsync(
-        ConversationService conversations, PreparedTurn turn, bool webClient, [EnumeratorCancellation] CancellationToken ct)
+        ConversationService conversations, PreparedTurn turn, bool webClient, ILogger logger, [EnumeratorCancellation] CancellationToken ct)
     {
         var events = Channel.CreateUnbounded<TurnEvent>(new UnboundedChannelOptions { SingleReader = true });
         Task<TurnOutcome> running = RunAsync(conversations, turn, events.Writer, ct);
-        await foreach (TurnEvent turnEvent in events.Reader.ReadAllAsync(ct))
+        try
         {
-            // Reasoning and tool steps are for the web UI; token clients keep the v1 stream unchanged.
-            if (!webClient && turnEvent is ReasoningEvent or ToolEvent or InputRequestEvent or WidgetEvent or AppEvent)
-                continue;
-
-            yield return turnEvent switch
+            await foreach (TurnEvent turnEvent in events.Reader.ReadAllAsync(ct))
             {
-                DeltaEvent delta => new SseItem<object>(new TurnDelta(delta.Text), "delta"),
-                StatusEvent status => new SseItem<object>(new TurnStatus(status.Text), "status"),
-                ArtifactEvent shown => new SseItem<object>(new TurnArtifact(shown.Artifact.Id.ToString(), shown.Artifact.Name, shown.Artifact.Kind, shown.Artifact.Url), "artifact"),
-                ReasoningEvent reasoning => new SseItem<object>(new TurnReasoning(reasoning.Text), "reasoning"),
-                ToolEvent tool => new SseItem<object>(new TurnTool(tool.CallId, tool.Tool, tool.Arguments, tool.State, tool.DurationMs, tool.Result), "tool"),
-                WidgetEvent widget => new SseItem<object>(new TurnWidget(widget.Widget.Kind, widget.Widget.CallId, widget.Widget.Data), "widget"),
-                AppEvent app => new SseItem<object>(new TurnApp(app.App.AppId.ToString(), app.App.Server, app.App.Tool, app.App.CallId), "app"),
-                InputRequestEvent input => new SseItem<object>(new TurnInputRequest(input.Id.ToString()), "input_request"),
-                _ => throw new InvalidOperationException($"Unknown turn event {turnEvent.GetType().Name}."),
-            };
-        }
+                // Reasoning and tool steps are for the web UI; token clients keep the v1 stream unchanged.
+                if (!webClient && turnEvent is ReasoningEvent or ToolEvent or InputRequestEvent or WidgetEvent or AppEvent)
+                    continue;
 
-        TurnOutcome outcome = await running;
-        yield return new SseItem<object>(new TurnFinal(outcome.Speech, outcome.ContinueConversation, outcome.ConversationId), "final");
+                yield return turnEvent switch
+                {
+                    DeltaEvent delta => new SseItem<object>(new TurnDelta(delta.Text), "delta"),
+                    StatusEvent status => new SseItem<object>(new TurnStatus(status.Text), "status"),
+                    ArtifactEvent shown => new SseItem<object>(new TurnArtifact(shown.Artifact.Id.ToString(), shown.Artifact.Name, shown.Artifact.Kind, shown.Artifact.Url), "artifact"),
+                    ReasoningEvent reasoning => new SseItem<object>(new TurnReasoning(reasoning.Text), "reasoning"),
+                    ToolEvent tool => new SseItem<object>(new TurnTool(tool.CallId, tool.Tool, tool.Arguments, tool.State, tool.DurationMs, tool.Result), "tool"),
+                    WidgetEvent widget => new SseItem<object>(new TurnWidget(widget.Widget.Kind, widget.Widget.CallId, widget.Widget.Data), "widget"),
+                    AppEvent app => new SseItem<object>(new TurnApp(app.App.AppId.ToString(), app.App.Server, app.App.Tool, app.App.CallId), "app"),
+                    InputRequestEvent input => new SseItem<object>(new TurnInputRequest(input.Id.ToString()), "input_request"),
+                    _ => throw new InvalidOperationException($"Unknown turn event {turnEvent.GetType().Name}."),
+                };
+            }
+
+            TurnOutcome? outcome = null;
+            Exception? failure = null;
+            try
+            {
+                outcome = await running;
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                failure = exception;
+            }
+
+            if (failure is not null)
+            {
+                LogTurnFailed(logger, failure);
+                if (!webClient)
+                    ExceptionDispatchInfo.Capture(failure).Throw();
+
+                yield return new SseItem<object>(new TurnError("conversation.turn_failed", "The turn failed unexpectedly.", Activity.Current?.TraceId.ToString()), "error");
+                yield break;
+            }
+
+            yield return new SseItem<object>(new TurnFinal(outcome!.Speech, outcome.ContinueConversation, outcome.ConversationId), "final");
+        }
+        finally
+        {
+            // The run is always observed, also when the client went away and the stream stopped reading.
+            await running.ContinueWith(static task => task.Exception, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        }
     }
 
     private static async Task<TurnOutcome> RunAsync(ConversationService conversations, PreparedTurn turn, ChannelWriter<TurnEvent> events, CancellationToken ct)
@@ -98,6 +128,9 @@ internal static partial class ConversationEndpoints
             events.TryComplete();
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "A conversation turn failed unexpectedly")]
+    private static partial void LogTurnFailed(ILogger logger, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Conversation turn in session {SessionId} ({InputMode})")]
     private static partial void LogTurn(ILogger logger, Guid? sessionId, InputMode inputMode);

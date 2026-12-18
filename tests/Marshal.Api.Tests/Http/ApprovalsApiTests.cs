@@ -16,6 +16,7 @@ namespace Marshal.Api.Tests.Http;
 public sealed class ApprovalsApiTests : IAsyncLifetime
 {
     private readonly FakeTool _unlock = FakeTool.Confirm("test.unlock").Returns("Unlocked.");
+    private readonly FailingAuditLog.Switch _auditGate = new();
     private MarshalApiFactory _factory = null!;
     private HttpClient _browser = null!;
     private OwnerId _user;
@@ -24,7 +25,10 @@ public sealed class ApprovalsApiTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        _factory = new MarshalApiFactory(AuthFactory.Local().ToSettings(0), _unlock);
+        _factory = new MarshalApiFactory(AuthFactory.Local().ToSettings(0), _unlock)
+        {
+            TestServices = services => FailingAuditLog.Decorate(services, _auditGate),
+        };
         (_browser, _user) = await Browser.SignInAsync(_factory, "user");
         _factory.Model.ThenText("Done.").ThenText("Done.");
     }
@@ -68,6 +72,19 @@ public sealed class ApprovalsApiTests : IAsyncLifetime
         List<AuditEvent> audit = await _factory.WithDatabaseAsync(_user, db => db.AuditEvents.Where(entry => entry.Action == "approval.approve").ToListAsync(Ct));
         Assert.Equal(2, audit.Count); // the refused second attempt is audited too
         Assert.All(audit, entry => Assert.Equal((queued.Id.ToString(), _user.ToString()), (entry.Target, entry.ActorId)));
+    }
+
+    [Fact]
+    public async Task Approve_AuditWriteFails_Returns200AndLogs()
+    {
+        (_, PendingActionRecord queued) = await QueueAsync(_user);
+        _auditGate.Fail = true;
+
+        HttpResponseMessage approved = await _browser.PostAsync($"/api/v1/approvals/{queued.Id}/approve", null, Ct);
+
+        Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
+        Assert.Equal("approved", (await approved.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("status").GetString());
+        Assert.Single(_unlock.Invocations);
     }
 
     [Fact]

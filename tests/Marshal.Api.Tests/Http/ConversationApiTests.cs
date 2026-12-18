@@ -2,10 +2,13 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Marshal.Abstractions.Tokens;
+using Marshal.Api.Tests.Auth;
+using Marshal.Core.Agent;
 using Marshal.Data;
 using Marshal.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Marshal.Api.Tests.Http;
 
@@ -32,6 +35,62 @@ public sealed class ConversationApiTests
         Assert.Equal("It is sunny.", final.GetProperty("speech").GetString());
         Assert.False(final.GetProperty("continueConversation").GetBoolean());
         Assert.Equal("01JABC", final.GetProperty("conversationId").GetString());
+    }
+
+    [Fact]
+    public async Task WebTurn_RunThrows_StreamsErrorEvent()
+    {
+        await using var factory = new MarshalApiFactory(AuthFactory.Local().ToSettings(0))
+        {
+            TestServices = services =>
+            {
+                services.RemoveAll<IAgentRunner>();
+                services.AddSingleton<IAgentRunner, ThrowingRunner>();
+            },
+        };
+        (HttpClient browser, _) = await Browser.SignInAsync(factory, "user");
+
+        HttpResponseMessage response = await browser.PostAsJsonAsync(Turns, new { text = "hello" }, Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        List<(string Event, JsonElement Data)> events = Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
+        (string name, JsonElement error) = events[^1];
+        Assert.Equal("error", name);
+        Assert.Equal("conversation.turn_failed", error.GetProperty("code").GetString());
+        Assert.DoesNotContain("boom", error.GetRawText(), StringComparison.Ordinal);
+        Assert.DoesNotContain(events, entry => entry.Event == "final");
+    }
+
+    [Fact]
+    public async Task TokenTurn_RunThrows_StreamHasNoErrorEvent()
+    {
+        using var factory = new MarshalApiFactory
+        {
+            TestServices = services =>
+            {
+                services.RemoveAll<IAgentRunner>();
+                services.AddSingleton<IAgentRunner, ThrowingRunner>();
+            },
+        };
+        HttpClient client = await factory.ClientWithTokenAsync(ApiScopes.ConversationWrite);
+        string body = "";
+
+        try
+        {
+            HttpResponseMessage response = await client.PostAsJsonAsync(Turns, Body("c1", "hello"), Ct);
+            body = await response.Content.ReadAsStringAsync(Ct);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or InvalidOperationException or IOException)
+        {
+            // The v1 stream breaks as before; the client sees no error event.
+        }
+
+        Assert.DoesNotContain("event: error", body, StringComparison.Ordinal);
+    }
+
+    private sealed class ThrowingRunner : IAgentRunner
+    {
+        public Task<AgentRunResult> RunAsync(AgentRunRequest request, CancellationToken cancellationToken) => throw new InvalidOperationException("boom");
     }
 
     [Fact]

@@ -40,9 +40,21 @@ internal sealed class WidgetRuns(IRunRecorder recorder, IExecutionContextAccesso
 
         context = context with { RunId = runId };
         using IDisposable scope = executionContext.Use(context);
-        Result<T> result = await action(context);
-        await recorder.CompleteRunAsync(runId, new RunCompletion(result.IsSuccess ? RunOutcome.Ok : RunOutcome.Error, result.IsFailure ? result.Error.Code : null, context.Taint.Sources), cancellationToken);
-        return result;
+
+        // The run is completed whatever the action does: it is failed until the action's result says otherwise.
+        RunOutcome outcome = RunOutcome.Error;
+        string? reason = "widget.action_crashed";
+        try
+        {
+            Result<T> result = await action(context);
+            outcome = result.IsSuccess ? RunOutcome.Ok : RunOutcome.Error;
+            reason = result.IsFailure ? result.Error.Code : null;
+            return result;
+        }
+        finally
+        {
+            await recorder.CompleteRunAsync(runId, new RunCompletion(outcome, reason, context.Taint.Sources), CancellationToken.None);
+        }
     }
 
     /// <summary>Records a step of the current widget run.</summary>

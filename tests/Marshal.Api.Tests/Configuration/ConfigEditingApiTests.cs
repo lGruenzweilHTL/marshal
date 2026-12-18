@@ -165,6 +165,17 @@ public sealed class ConfigEditingApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ConfigSave_EmptyBody_Returns400()
+    {
+        (HttpClient admin, _) = await Browser.SignInAsync(_factory, "admin");
+
+        HttpResponseMessage response = await Send(admin, HttpMethod.Put, Base + "risk.yaml", new { }, ifMatch: "x");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("config.invalid_request", await CodeAsync(response));
+    }
+
+    [Fact]
     public async Task Put_IfNoneMatchStar_CreatesAndRefusesExisting()
     {
         (HttpClient admin, _) = await Browser.SignInAsync(_factory, "admin");

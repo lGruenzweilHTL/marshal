@@ -65,6 +65,19 @@ public sealed class McpAppsApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task App_CorruptStoredJson_Returns500WithCode()
+    {
+        (HttpClient browser, OwnerId user) = await Browser.SignInAsync(_factory, "user");
+        string appId = await ShowAppAsync(browser);
+        await _factory.WithDatabaseAsync(user, db => db.AppInstances.ExecuteUpdateAsync(set => set.SetProperty(app => app.Args, "{not json"), Ct));
+
+        HttpResponseMessage response = await browser.GetAsync($"/api/v1/apps/{appId}", Ct);
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.Contains("app.data_corrupt", await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task App_CallDataAndAvailability()
     {
         (HttpClient browser, _) = await Browser.SignInAsync(_factory, "user");
