@@ -59,6 +59,26 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+describe('SchemaForm secret names', () => {
+  it('says the secret list could not be loaded and offers a retry', async () => {
+    const fake = new FakeServer()
+      .antiforgery('t')
+      .on('GET', '/api/v1/me', 200, { ...me, roles: ['admin'] })
+      .on('GET', '/api/v1/secrets/instance', 503, undefined)
+    const { options } = await mountOptions(fake, '/system/config/edit/mcp/ha.yaml')
+    const wrapper = mount(SchemaForm, { ...options, props: { schema, values: values(), rawOnlyPaths: [] }, attachTo: document.body })
+    await flushPromises()
+
+    const failed = wrapper.get('[data-test="secrets-failed"]')
+    expect(failed.text()).toContain('secret names could not be loaded')
+
+    fake.on('GET', '/api/v1/secrets/instance', 200, secrets)
+    await wrapper.get('[data-test="secrets-retry"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-test="secrets-failed"]').exists()).toBe(false)
+  })
+})
+
 describe('SchemaForm fields', () => {
   it('renders string, number, boolean, enum, list and map fields with their values', async () => {
     const { wrapper } = await mountForm()

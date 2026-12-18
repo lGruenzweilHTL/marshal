@@ -1,10 +1,11 @@
 import { createApp, type Component } from 'vue'
 import App from './App.vue'
-import { createApiSession } from './api/client'
+import { createApiSession, type Api } from './api/client'
+import { ApiFailure } from './api/errors'
 import { apiKey } from './api/inject'
 import { createAppI18n } from './i18n'
-import { browserLocale, createLocale, localeKey, type BrowserLocale } from './i18n/locale'
-import { bannerKey, createErrorBanner, installGlobalErrorHandlers } from './layout/banner'
+import { browserLocale, createLocale, localeKey, type BrowserLocale, type LocaleStore } from './i18n/locale'
+import { bannerKey, createErrorBanner, installGlobalErrorHandlers, type ErrorBanner } from './layout/banner'
 import { createLiveEvents, liveKey, type LiveEvents } from './live/liveEvents'
 import { createAppRouter } from './router'
 import { createUserSession, sessionKey } from './session'
@@ -25,6 +26,15 @@ export interface StartOptions {
   root?: Component
 }
 
+/**
+ * Loads the user's preferences after sign-in. A failure keeps the browser's language and time zone and goes to the
+ * banner, so the user knows why the interface is not in the saved language.
+ */
+export async function loadPreferencesReporting(locale: LocaleStore, api: Api, banner: ErrorBanner): Promise<void> {
+  const result = await locale.loadPreferences(api)
+  if (result.error) banner.report(new ApiFailure(result.error))
+}
+
 /** Creates and mounts the app; the production entry and preview mode share it. */
 export function startApp(options: StartOptions = {}) {
   applyStoredAppearance()
@@ -33,7 +43,7 @@ export function startApp(options: StartOptions = {}) {
   const i18n = createAppI18n()
   const locale = createLocale(i18n, options.browser ?? browserLocale())
   const banner = createErrorBanner()
-  const router = createAppRouter(user, undefined, () => locale.loadPreferences(api), (key) => i18n.global.t(key))
+  const router = createAppRouter(user, undefined, () => loadPreferencesReporting(locale, api, banner), (key) => i18n.global.t(key))
   const app = createApp(options.root ?? App)
   app.provide(apiKey, api)
   app.provide(sessionKey, user)
