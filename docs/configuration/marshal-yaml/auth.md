@@ -47,6 +47,8 @@ Each entry of `auth.providers`:
 | `auth.providers[].roleMappings` | map group to role | empty | `oidc`: IdP group to `admin` or `user`. A login without a mapped group is denied. Roles are re-synced on every login. |
 | `auth.providers[].serverDomain` | string | unset | `local`: WebAuthn relying party id (for example `marshal.example.com`). Unset: the request host. Set it when the proxy does not validate the host header. |
 
+| `auth.loginAttemptsPerMinute` | integer | `10` | Requests per minute and client address that the `/api/v1/auth/local/*` endpoints accept. Beyond it they answer `429` with `auth.rate_limited` and a `Retry-After` header. Behind a reverse proxy the client address is the forwarded one, so set [`http.trustedProxies`](http.md). |
+
 An empty provider list is valid but leaves no way to log in.
 
 ## Validation
@@ -55,6 +57,7 @@ An empty provider list is valid but leaves no way to log in.
 - `auth.providers[i].type must be 'oidc' or 'local'.`
 - `auth.providers uses the name '<name>' more than once.`
 - `auth.providers allows only one 'local' provider.`
+- `auth.loginAttemptsPerMinute must be at least 1.`
 - For `oidc`: `...authority must be an absolute URL.`, `...clientId is required.`, `...clientCredentialSecret is required.`, `...roleMappings needs at least one group.`, `...roleMappings values must be 'admin' or 'user'.`
 - The client secret must resolve at startup; otherwise startup fails naming `auth.providers[i].clientCredentialSecret`.
 

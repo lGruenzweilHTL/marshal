@@ -98,7 +98,7 @@ Jede Zeile mit Benutzerdaten hat einen Eigentümer, und alle Abfragen werden nac
 
 ### Web-Sitzungen
 
-Die Weboberfläche nutzt eine Backend-for-Frontend-Cookie-Sitzung: Tokens des Identitätsanbieters bleiben auf dem Server, und der Browser bekommt nur ein Cookie mit HttpOnly, Secure und `SameSite=Lax`. Zustandsändernde Endpunkte verlangen ein Antiforgery-Token und sind nie per GET erreichbar. Browsersitzungen verlangen HTTPS. OIDC-Anmeldungen werden über das Subject zugeordnet, nie über die E-Mail, und Anmeldungen ohne zugeordnete Gruppe werden abgelehnt. Siehe [Authentifizierung](../api/authentication.md) und [TLS und Domains](../installation/tls-and-domains.md).
+Die Weboberfläche nutzt eine Backend-for-Frontend-Cookie-Sitzung: Tokens des Identitätsanbieters bleiben auf dem Server, und der Browser bekommt nur ein Cookie mit HttpOnly, Secure und `SameSite=Lax`. Zustandsändernde Endpunkte verlangen ein Antiforgery-Token und sind nie per GET erreichbar. Browsersitzungen verlangen HTTPS, und der Benutzer einer Sitzung wird alle 30 Sekunden gegen den Benutzerspeicher geprüft, ein herabgestufter, gesperrter oder gelöschter Benutzer verliert also den Zugriff. Anmelde-Endpunkte sind pro Client-Adresse begrenzt, und Forwarded-Header gelten nur von Loopback und `http.trustedProxies`. OIDC-Anmeldungen werden über das Subject zugeordnet, nie über die E-Mail, und Anmeldungen ohne zugeordnete Gruppe werden abgelehnt. Siehe [Authentifizierung](../api/authentication.md) und [TLS und Domains](../installation/tls-and-domains.md).
 
 ### Webhooks
 
@@ -106,7 +106,7 @@ Webhooks brauchen ein Token mit dem Scope `hooks:<source>` der Quelle. Bodies ü
 
 ### Fehler und Logs verraten nichts
 
-Unbehandelte Ausnahmen liefern einen allgemeinen 500 mit Trace-ID, nie die Meldung oder den Stacktrace der Ausnahme. Logs enthalten nie Secrets, Nachrichtentexte, Notizinhalte oder vollständige Prompts. `/health` meldet nicht aufgelöste Secret-Verweise mit Namen, nie mit Wert.
+Unbehandelte Ausnahmen liefern einen allgemeinen 500 mit Trace-ID, nie die Meldung oder den Stacktrace der Ausnahme. Logs enthalten nie Secrets, Nachrichtentexte, Notizinhalte oder vollständige Prompts. Das anonyme `/health` meldet nur den Gesamtstatus; nicht aufgelöste Secret-Verweise erscheinen mit Namen, nie mit Wert, im angemeldeten `/api/v1/system/health`.
 
 ## Wofür du verantwortlich bist
 

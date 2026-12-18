@@ -98,7 +98,7 @@ Every user-owned row has an owner, and all queries are filtered by the run's own
 
 ### Web sessions
 
-The web UI uses a backend-for-frontend cookie session: identity provider tokens stay on the server, and the browser gets only an HttpOnly, Secure, `SameSite=Lax` cookie. State-changing endpoints require an antiforgery token and are never reachable with GET. Browser sessions require HTTPS. OIDC logins are matched by subject, never by email, and logins without a mapped group are denied. See [authentication](../api/authentication.md) and [TLS and domains](../installation/tls-and-domains.md).
+The web UI uses a backend-for-frontend cookie session: identity provider tokens stay on the server, and the browser gets only an HttpOnly, Secure, `SameSite=Lax` cookie. State-changing endpoints require an antiforgery token and are never reachable with GET. Browser sessions require HTTPS, and a session's user is checked against the user store every 30 seconds, so a demoted, locked-out or deleted user loses access. Sign-in endpoints are rate-limited per client address, and forwarded headers are trusted only from loopback and `http.trustedProxies`. OIDC logins are matched by subject, never by email, and logins without a mapped group are denied. See [authentication](../api/authentication.md) and [TLS and domains](../installation/tls-and-domains.md).
 
 ### Webhooks
 
@@ -106,7 +106,7 @@ Webhooks need a token with the source's `hooks:<source>` scope. Bodies over 64 K
 
 ### Errors and logs do not leak
 
-Unhandled exceptions return a generic 500 with a trace id, never the exception message or stack trace. Logs never contain secrets, message bodies, note contents or full prompts. `/health` reports unresolved secret references by name, never by value.
+Unhandled exceptions return a generic 500 with a trace id, never the exception message or stack trace. Logs never contain secrets, message bodies, note contents or full prompts. The anonymous `/health` reports only the overall status; unresolved secret references appear by name, never by value, in the signed-in `/api/v1/system/health`.
 
 ## What you are responsible for
 

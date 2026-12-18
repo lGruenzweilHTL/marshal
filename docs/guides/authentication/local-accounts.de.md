@@ -49,7 +49,9 @@ Melde dich ab und wieder an, zuerst mit dem Passkey, dann mit dem Passwort.
 ## Sitzungen und Sperre
 
 - Das Sitzungs-Cookie heißt `marshal_session`: HttpOnly, Secure, `SameSite=Lax`. Es gilt 14 Tage und verlängert sich bei Nutzung.
-- Fünf fehlgeschlagene Passwortversuche sperren das Konto eine Zeit lang.
+- Fünf fehlgeschlagene Passwortversuche sperren das Konto eine Zeit lang. Solange es gesperrt ist, wird auch das richtige Passwort mit `429` und dem Code `auth.locked_out` abgelehnt; die Anmeldeseite sagt das, und der Header `Retry-After` nennt die Dauer.
+- Die Anmelde-Endpunkte nehmen von einer Client-Adresse `auth.loginAttemptsPerMinute` Anfragen pro Minute an (Standard 10). Weitere bekommen `429` mit `auth.rate_limited`.
+- Eine laufende Sitzung endet innerhalb von 30 Sekunden, wenn ihr Benutzer gesperrt oder gelöscht wird oder andere Rollen bekommt. Der Benutzer meldet sich neu an.
 - Passkeys sind an den Hostnamen gebunden. Prüft dein Reverse Proxy den Host-Header nicht, setz `serverDomain` (zum Beispiel `marshal.example.com`) am Provider `local`.
 
 ## Weitere Benutzer

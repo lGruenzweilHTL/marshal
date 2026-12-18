@@ -16,18 +16,19 @@ internal static partial class LocalAuthEndpoints
 {
     public static RouteGroupBuilder MapLocalAuthEndpoints(this RouteGroupBuilder group)
     {
-        RouteGroupBuilder local = group.MapGroup("/auth/local").WithTags("Auth").AddEndpointFilter(RequireLocalProvider);
+        RouteGroupBuilder local = group.MapGroup("/auth/local").WithTags("Auth").AddEndpointFilter(RequireLocalProvider).AddEndpointFilter(LimitAttempts)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
         local.MapGet("/setup", GetSetupAsync).AllowAnonymous().WithName("GetLocalSetup")
             .WithDescription("200 while the instance owner is unclaimed and the first-run setup is available, otherwise 404.");
         local.MapPost("/setup", SetupAsync).AllowAnonymous().WithName("CompleteLocalSetup")
             .WithDescription("Claims the instance owner: sets user name, display name and password, grants admin and signs in.");
         local.MapPost("/login", PasswordLoginAsync).AllowAnonymous().WithName("LocalPasswordLogin")
             .WithDescription("Signs in with user name and password.");
-        local.MapPost("/passkey/options", PasskeyRequestOptionsAsync).AllowAnonymous().WithName("LocalPasskeyRequestOptions")
+        local.MapPost("/passkey/options", PasskeyRequestOptionsAsync).AllowAnonymous().WithName("LocalPasskeyRequestOptions").Produces(StatusCodes.Status200OK)
             .WithDescription("WebAuthn request options (PublicKeyCredentialRequestOptions JSON) for passkey login.");
         local.MapPost("/passkey", PasskeyLoginAsync).AllowAnonymous().WithName("LocalPasskeyLogin")
             .WithDescription("Signs in with a passkey assertion (PublicKeyCredential JSON).");
-        local.MapPost("/passkeys/creation-options", PasskeyCreationOptionsAsync).RequireAuthorization().WithName("LocalPasskeyCreationOptions")
+        local.MapPost("/passkeys/creation-options", PasskeyCreationOptionsAsync).RequireAuthorization().WithName("LocalPasskeyCreationOptions").Produces(StatusCodes.Status200OK)
             .WithDescription("WebAuthn creation options (PublicKeyCredentialCreationOptions JSON) to add a passkey to the signed-in user.");
         local.MapPost("/passkeys", RegisterPasskeyAsync).RequireAuthorization().WithName("RegisterLocalPasskey")
             .WithDescription("Stores a passkey attestation for the signed-in user.");
@@ -38,6 +39,16 @@ internal static partial class LocalAuthEndpoints
         LocalProvider(context.HttpContext) is null
             ? new Error("auth.local_not_configured", "The local login provider is not configured.", ErrorType.NotFound).ToProblem()
             : await next(context);
+
+    // Per client address (behind a trusted proxy, the forwarded one); every local endpoint counts, so guessing cannot move to another one.
+    private static async ValueTask<object?> LimitAttempts(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        HttpContext http = context.HttpContext;
+        TimeSpan? retryAfter = http.RequestServices.GetRequiredService<LoginRateLimiter>().TryAcquire(http.Connection.RemoteIpAddress?.ToString() ?? "unknown");
+        return retryAfter is null
+            ? await next(context)
+            : TooManyRequests(http, "auth.rate_limited", "Too many sign-in attempts. Try again later.", retryAfter.Value);
+    }
 
     private static async Task<Results<Ok<LocalSetupStatus>, ProblemHttpResult>> GetSetupAsync(UserAccounts accounts, CancellationToken ct) =>
         await accounts.FindUnclaimedOwnerAsync(ct) is null ? SetupUnavailable() : TypedResults.Ok(new LocalSetupStatus(true));
@@ -76,10 +87,19 @@ internal static partial class LocalAuthEndpoints
     private static async Task<Results<NoContent, ProblemHttpResult>> PasswordLoginAsync(LocalLoginRequest request, UserAccounts accounts, SignInManager<User> signIn, HttpContext context)
     {
         User? user = string.IsNullOrEmpty(request.UserName) ? null : await accounts.Users.FindByNameAsync(request.UserName);
-        if (user is null || string.IsNullOrEmpty(request.Password))
+        if (user is null)
+        {
+            // Hash work for a name that does not exist, so the response time does not tell which names do.
+            SpendPasswordHashTime(accounts.Users.PasswordHasher, request.Password);
+            return InvalidCredentials();
+        }
+
+        if (string.IsNullOrEmpty(request.Password))
             return InvalidCredentials();
 
         Microsoft.AspNetCore.Identity.SignInResult result = await signIn.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: true);
+        if (result.IsLockedOut)
+            return await LockedOutAsync(context, accounts, user);
         if (!result.Succeeded)
             return InvalidCredentials();
 
@@ -110,7 +130,9 @@ internal static partial class LocalAuthEndpoints
             return PasskeyFailed();
         }
 
-        if (!assertion.Succeeded || !await signIn.CanSignInAsync(assertion.User) || await accounts.Users.IsLockedOutAsync(assertion.User))
+        if (assertion.Succeeded && await accounts.Users.IsLockedOutAsync(assertion.User))
+            return await LockedOutAsync(context, accounts, assertion.User);
+        if (!assertion.Succeeded || !await signIn.CanSignInAsync(assertion.User))
             return InvalidCredentials();
 
         IdentityResult stored = await accounts.Users.AddOrUpdatePasskeyAsync(assertion.User, assertion.Passkey);
@@ -197,6 +219,29 @@ internal static partial class LocalAuthEndpoints
     private static ProblemHttpResult InvalidCredentials() =>
         TypedResults.Problem(title: "auth.invalid_credentials", detail: "The credentials are not valid.", statusCode: StatusCodes.Status401Unauthorized,
             extensions: new Dictionary<string, object?> { ["code"] = "auth.invalid_credentials" });
+
+    private static string? _dummyHash;
+
+    private static void SpendPasswordHashTime(IPasswordHasher<User> hasher, string? password)
+    {
+        var stranger = new User { Id = default, UserName = "", DisplayName = "", CreatedAt = DateTimeOffset.UnixEpoch };
+        _dummyHash ??= hasher.HashPassword(stranger, "marshal-dummy-password");
+        _ = hasher.VerifyHashedPassword(stranger, _dummyHash, password ?? "");
+    }
+
+    private static async Task<ProblemHttpResult> LockedOutAsync(HttpContext context, UserAccounts accounts, User user)
+    {
+        DateTimeOffset? end = await accounts.Users.GetLockoutEndDateAsync(user);
+        TimeSpan wait = end is { } until ? until - DateTimeOffset.UtcNow : TimeSpan.FromMinutes(5);
+        return TooManyRequests(context, "auth.locked_out", "This account is locked after too many failed attempts. Try again later.", wait);
+    }
+
+    private static ProblemHttpResult TooManyRequests(HttpContext context, string code, string detail, TimeSpan retryAfter)
+    {
+        context.Response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return TypedResults.Problem(title: code, detail: detail, statusCode: StatusCodes.Status429TooManyRequests,
+            extensions: new Dictionary<string, object?> { ["code"] = code });
+    }
 
     private static ProblemHttpResult IdentityProblem(string code, IdentityResult result) =>
         new Error(code, string.Join(" ", result.Errors.Select(error => error.Description)), ErrorType.Validation).ToProblem();

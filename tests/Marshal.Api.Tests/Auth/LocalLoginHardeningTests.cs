@@ -1,0 +1,132 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Marshal.Api.Tests.Http;
+using Marshal.Data.Identity;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace Marshal.Api.Tests.Auth;
+
+public sealed class LocalLoginHardeningTests
+{
+    private const string Password = Browser.Password;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Login_BeyondTheLimit_Returns429WithRetryAfter()
+    {
+        await using MarshalApiFactory factory = await FactoryAsync(limit: 3);
+        HttpClient client = Browser.Create(factory);
+
+        for (int attempt = 0; attempt < 3; attempt++)
+            Assert.Equal(HttpStatusCode.Unauthorized, (await LoginAsync(client, "nobody", "wrong")).StatusCode);
+        HttpResponseMessage limited = await LoginAsync(client, "nobody", "wrong");
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+        Assert.Equal("application/problem+json", limited.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("auth.rate_limited", (await limited.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("code").GetString());
+        Assert.InRange(int.Parse(limited.Headers.GetValues("Retry-After").Single(), System.Globalization.CultureInfo.InvariantCulture), 1, 60);
+    }
+
+    [Fact]
+    public async Task Login_OtherAddressBehindTheProxy_HasItsOwnLimit()
+    {
+        await using MarshalApiFactory factory = await FactoryAsync(limit: 1);
+        HttpClient client = Browser.Create(factory);
+        await LoginAsync(client, "nobody", "wrong", from: "203.0.113.5");
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await LoginAsync(client, "nobody", "wrong", from: "203.0.113.5")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await LoginAsync(client, "nobody", "wrong", from: "203.0.113.6")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Login_UnknownUser_StillVerifiesAPasswordHash()
+    {
+        var hasher = new CountingHasher();
+        await using MarshalApiFactory factory = await FactoryAsync(hasher: hasher);
+
+        HttpResponseMessage response = await LoginAsync(Browser.Create(factory), "nobody", "wrong");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(1, hasher.Verifications);
+    }
+
+    [Fact]
+    public async Task Login_FifthWrongPassword_LocksOutWithItsOwnProblem()
+    {
+        await using MarshalApiFactory factory = await FactoryAsync();
+        HttpClient client = Browser.Create(factory);
+        await SetupAsync(client);
+
+        for (int attempt = 0; attempt < 4; attempt++)
+            Assert.Equal(HttpStatusCode.Unauthorized, (await LoginAsync(client, "lukas", "wrong")).StatusCode);
+        HttpResponseMessage locked = await LoginAsync(client, "lukas", "wrong");
+
+        await AssertLockedOutAsync(locked);
+    }
+
+    [Fact]
+    public async Task Login_LockedOutAccount_RejectsTheRightPasswordToo()
+    {
+        await using MarshalApiFactory factory = await FactoryAsync();
+        HttpClient client = Browser.Create(factory);
+        await SetupAsync(client);
+        for (int attempt = 0; attempt < 5; attempt++)
+            await LoginAsync(client, "lukas", "wrong");
+
+        HttpResponseMessage locked = await LoginAsync(client, "lukas", Password);
+
+        await AssertLockedOutAsync(locked);
+        Assert.False(locked.Headers.TryGetValues("Set-Cookie", out IEnumerable<string>? cookies) && cookies.Any(cookie => cookie.StartsWith("marshal_session=", StringComparison.Ordinal)));
+    }
+
+    private static async Task AssertLockedOutAsync(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
+        Assert.Equal("auth.locked_out", (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("code").GetString());
+        Assert.True(int.Parse(response.Headers.GetValues("Retry-After").Single(), System.Globalization.CultureInfo.InvariantCulture) > 0);
+    }
+
+    private static async Task<MarshalApiFactory> FactoryAsync(int limit = 1000, CountingHasher? hasher = null)
+    {
+        MarshalApiFactory factory = await AuthFactory.CreateAsync(AuthFactory.Local());
+        factory.Settings["auth:loginAttemptsPerMinute"] = limit.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (hasher is not null)
+        {
+            factory.TestServices = services =>
+            {
+                services.RemoveAll<IPasswordHasher<User>>();
+                services.AddSingleton<IPasswordHasher<User>>(hasher);
+            };
+        }
+
+        return factory;
+    }
+
+    private static async Task<HttpResponseMessage> LoginAsync(HttpClient client, string userName, string password, string? from = null)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/local/login") { Content = JsonContent.Create(new { userName, password }) };
+        if (from is not null)
+            request.Headers.Add("X-Forwarded-For", from);
+        return await client.SendAsync(request, Ct);
+    }
+
+    private static Task<HttpResponseMessage> SetupAsync(HttpClient client) =>
+        client.PostAsJsonAsync("/api/v1/auth/local/setup", new { userName = "lukas", displayName = "Lukas G", password = Password }, Ct);
+
+    private sealed class CountingHasher : PasswordHasher<User>
+    {
+        private int _verifications;
+
+        public int Verifications => _verifications;
+
+        public override PasswordVerificationResult VerifyHashedPassword(User user, string hashedPassword, string providedPassword)
+        {
+            Interlocked.Increment(ref _verifications);
+            return base.VerifyHashedPassword(user, hashedPassword, providedPassword);
+        }
+    }
+}

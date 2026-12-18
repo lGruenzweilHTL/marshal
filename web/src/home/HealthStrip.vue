@@ -10,17 +10,14 @@ import { AppIcon } from '../ui'
 
 /** A strip at the top of Home when a health check reports a problem; silent while everything is fine. */
 const api = useApi()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const health = useLoad(() => loadHealth(api), { isEmpty: (report) => report.status === 'healthy' })
 
 const title = computed(() =>
   health.state.value === 'error' ? t('home.healthFailed') : health.data.value?.status === 'unhealthy' ? t('home.healthDown') : t('home.healthProblem'),
 )
 const details = computed(() =>
-  Object.entries(health.data.value?.checks ?? {})
-    .filter(([, check]) => check.status !== 'healthy')
-    .map(([name, check]) => [name, ...(check.warnings ?? []), check.description].filter(Boolean).join(': '))
-    .join(' · '),
+  (health.data.value?.warnings ?? []).map((warning) => (locale.value === 'de' ? warning.message.de : warning.message.en)).join(' · '),
 )
 </script>
 

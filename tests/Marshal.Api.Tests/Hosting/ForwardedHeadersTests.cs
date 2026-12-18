@@ -1,0 +1,132 @@
+using System.Net;
+using System.Net.Http.Json;
+using Marshal.Abstractions.Health;
+using Marshal.Api.Hosting;
+using Marshal.Api.Tests.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+
+namespace Marshal.Api.Tests.Hosting;
+
+public sealed class ForwardedHeadersTests
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task ForwardedProto_FromLoopback_IsHonoured()
+    {
+        using MarshalApiFactory factory = LocalFactory(IPAddress.Loopback);
+
+        Assert.Contains("auth.antiforgery_", await LoginBodyAsync(factory), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ForwardedProto_FromAnotherAddress_IsIgnored()
+    {
+        using MarshalApiFactory factory = LocalFactory(IPAddress.Parse("10.0.0.9"));
+
+        Assert.Contains("auth.https_required", await LoginBodyAsync(factory), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ForwardedProto_FromConfiguredNetwork_IsHonoured()
+    {
+        using MarshalApiFactory factory = LocalFactory(IPAddress.Parse("10.0.0.9"), new() { ["http:trustedProxies:0"] = "10.0.0.0/24" });
+
+        Assert.Contains("auth.antiforgery_", await LoginBodyAsync(factory), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ForwardedProto_FromConfiguredSingleAddress_IsHonoured()
+    {
+        using MarshalApiFactory factory = LocalFactory(IPAddress.Parse("172.18.0.2"), new() { ["http:trustedProxies:0"] = "172.18.0.2" });
+
+        Assert.Contains("auth.antiforgery_", await LoginBodyAsync(factory), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ForwardedProto_NotTrusted_IsIgnoredEvenFromLoopback()
+    {
+        using MarshalApiFactory factory = LocalFactory(IPAddress.Loopback, new() { ["http:trustForwardedHeaders"] = "false" });
+
+        Assert.Contains("auth.https_required", await LoginBodyAsync(factory), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("not-an-address")]
+    [InlineData("10.0.0.0/33")]
+    [InlineData("")]
+    public void Validator_BadEntry_NamesTheKey(string entry)
+    {
+        ValidateOptionsResult result = new HttpOptionsValidator().Validate(null, new HttpOptions { TrustedProxies = ["10.0.0.0/8", entry] });
+
+        Assert.True(result.Failed);
+        Assert.Contains(result.Failures!, failure => failure.StartsWith("http.trustedProxies[1]", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Validator_AddressesAndNetworks_Pass() =>
+        Assert.True(new HttpOptionsValidator().Validate(null, new HttpOptions { TrustedProxies = ["10.0.0.0/8", "172.18.0.2", "fd00::/8", "::1"] }).Succeeded);
+
+    [Fact]
+    public void Startup_BadTrustedProxy_IsReported()
+    {
+        using var factory = new MarshalApiFactory(new() { ["http:trustedProxies:0"] = "banana" });
+
+        Exception error = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+
+        Assert.Contains(StartupErrors.Reported(error).Errors, reported => reported.Key == "http.trustedProxies[0]");
+    }
+
+    [Fact]
+    public async Task Health_TrustOnWithoutProxiesOrDomain_Warns()
+    {
+        using MarshalApiFactory factory = LocalFactory(IPAddress.Loopback, new() { ["http:trustedProxies:0"] = null });
+
+        Assert.Contains(await WarningsAsync(factory), warning => warning.Code == "http.forwarded_headers_unconfigured");
+    }
+
+    [Theory]
+    [InlineData("http:trustedProxies:0", "10.0.0.0/8", null)]
+    [InlineData("http:trustForwardedHeaders", "false", "http:trustedProxies:0")]
+    [InlineData("auth:providers:0:serverDomain", "marshal.example.com", "http:trustedProxies:0")]
+    public async Task Health_ProxiesDomainOrTrustOff_DoesNotWarn(string key, string value, string? clear)
+    {
+        var extra = new Dictionary<string, string?> { [key] = value };
+        if (clear is not null)
+            extra[clear] = null;
+        using MarshalApiFactory factory = LocalFactory(IPAddress.Loopback, extra);
+
+        Assert.DoesNotContain(await WarningsAsync(factory), warning => warning.Code == "http.forwarded_headers_unconfigured");
+    }
+
+    /// <summary>A host with a local provider; a null value removes a setting the test factory sets by default.</summary>
+    private static MarshalApiFactory LocalFactory(IPAddress remote, Dictionary<string, string?>? extra = null)
+    {
+        var settings = new Dictionary<string, string?> { ["auth:providers:0:name"] = "local", ["auth:providers:0:type"] = "local" };
+        foreach ((string key, string? value) in extra ?? [])
+        {
+            if (value is not null)
+                settings[key] = value;
+        }
+
+        var factory = new MarshalApiFactory(settings) { RemoteIp = remote };
+        foreach (string key in (extra ?? []).Where(pair => pair.Value is null).Select(pair => pair.Key))
+            factory.Settings.Remove(key);
+        return factory;
+    }
+
+    private static async Task<string> LoginBodyAsync(MarshalApiFactory factory)
+    {
+        HttpClient client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Forwarded-Proto", "https");
+        HttpResponseMessage response = await client.PostAsJsonAsync("/api/v1/auth/local/login", new { userName = "x", password = "y" }, Ct);
+        return await response.Content.ReadAsStringAsync(Ct);
+    }
+
+    private static async Task<IReadOnlyList<HealthWarning>> WarningsAsync(MarshalApiFactory factory)
+    {
+        _ = factory.Server;
+        return await factory.Services.GetRequiredService<ISystemHealth>().GetWarningsAsync(Ct);
+    }
+}

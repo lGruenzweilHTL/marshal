@@ -48,13 +48,24 @@ export function runStep(overrides: Partial<Schemas['RunStepDetail']> = {}): Sche
   }
 }
 
-export function health(overrides: { status?: string; warnings?: string[] | null } = {}) {
+/** The anonymous `/health` body: the overall status only. */
+export function health(overrides: { status?: string } = {}) {
+  return { status: overrides.status ?? 'healthy' }
+}
+
+/** One entry of `/api/v1/system/health`. */
+export function healthWarning(overrides: Partial<Schemas['HealthWarningView']> = {}): Schemas['HealthWarningView'] {
   return {
-    status: overrides.status ?? 'healthy',
-    checks: {
-      database: { status: 'healthy', description: null, warnings: null },
-      secrets: { status: overrides.status ?? 'healthy', description: null, warnings: overrides.warnings ?? null },
+    component: 'secrets:printers[0].apiKeySecret (moonraker_voron)',
+    code: 'secrets.missing',
+    severity: 'warning',
+    message: {
+      de: 'Die Secret-Referenz printers[0].apiKeySecret (moonraker_voron) lässt sich nicht auflösen.',
+      en: 'The secret reference printers[0].apiKeySecret (moonraker_voron) does not resolve.',
     },
+    link: '/security/secrets',
+    since: '2026-10-08T08:00:00Z',
+    ...overrides,
   }
 }
 

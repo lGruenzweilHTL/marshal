@@ -1,26 +1,27 @@
-import type { Api, ApiResult } from '../api/client'
+import type { Api, ApiResult, Schemas } from '../api/client'
 
-/** Body of the unversioned `/health` endpoint (not part of the OpenAPI document). */
+export type HealthStatus = 'healthy' | 'degraded' | 'unhealthy'
+
+/**
+ * The overall status from the unversioned `/health` (status only, anonymous) and the warnings from the signed-in
+ * `/api/v1/system/health`. `warnings` is null when the details could not be read; the status still shows.
+ */
 export interface HealthReport {
-  status: 'healthy' | 'degraded' | 'unhealthy'
-  checks: Record<string, HealthCheck>
+  status: HealthStatus
+  warnings: Schemas['HealthWarningView'][] | null
 }
 
-export interface HealthCheck {
-  status: 'healthy' | 'degraded' | 'unhealthy'
-  description: string | null
-  warnings: string[] | null
-}
-
-/** Reads `/health`; an unhealthy instance answers 503 with the same body, so 503 is data, not a failure. */
+/** Reads both; an unhealthy instance answers `/health` with 503 and the same body, so 503 is data, not a failure. */
 export async function loadHealth(api: Api): Promise<ApiResult<HealthReport>> {
-  const result = await api.fetch('/health')
-  if (result.error) return result
-  const response = result.data
+  const [probe, details] = await Promise.all([api.fetch('/health'), api.call((client) => client.GET('/api/v1/system/health'))])
+  if (probe.error) return probe
+  const response = probe.data
   if (!response.ok && response.status !== 503) return { error: { kind: 'problem', status: response.status } }
+  let status: HealthStatus
   try {
-    return { data: (await response.json()) as HealthReport }
+    status = ((await response.json()) as { status: HealthStatus }).status
   } catch (cause) {
     return { error: { kind: 'unexpected', cause } }
   }
+  return { data: { status, warnings: details.error ? null : details.data.warnings } }
 }

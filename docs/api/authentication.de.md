@@ -94,7 +94,22 @@ Die Weboberfläche meldet sich über einen Backend-for-Frontend-Ablauf (BFF) an.
 
 Die Anmeldung beginnt bei `/api/v1/auth/login/{provider}` und endet bei `/api/v1/auth/logout`. `GET /api/v1/auth/providers` listet die aktiven Anbieter ohne Authentifizierung. Richte Anbieter unter [OpenID Connect](../guides/authentication/oidc.md) oder [lokale Konten](../guides/authentication/local-accounts.md) ein.
 
-Browser-Sitzungen brauchen HTTPS. Eine Sitzungsanfrage über einfaches HTTP scheitert mit dem Problem-Code `auth.https_required`. Hinter einem TLS-Proxy muss der Proxy `X-Forwarded-Proto` senden, und `http.trustForwardedHeaders` muss eingeschaltet bleiben.
+Browser-Sitzungen brauchen HTTPS. Eine Sitzungsanfrage über einfaches HTTP scheitert mit dem Problem-Code `auth.https_required`. Hinter einem TLS-Proxy muss der Proxy `X-Forwarded-Proto` senden, `http.trustForwardedHeaders` muss eingeschaltet bleiben, und ein Proxy auf einem anderen Host oder in einem anderen Container muss in `http.trustedProxies` stehen ([Reverse Proxy](../installation/reverse-proxy.md#dem-proxy-vertrauen)). Header anderer Absender werden ignoriert.
+
+### Anmeldegrenzen und Sperre
+
+Die Endpunkte des `local`-Anbieters (`/api/v1/auth/local/*`) antworten in zwei Fällen mit `429` und einem Problem-Body. Beide tragen den Header `Retry-After` (Sekunden):
+
+| Code | Ursache |
+|---|---|
+| `auth.rate_limited` | Die Client-Adresse hat mehr als `auth.loginAttemptsPerMinute` Anfragen (Standard 10) in einer Minute an diese Endpunkte gesendet. |
+| `auth.locked_out` | Das Konto ist nach fünf falschen Passwörtern gesperrt. Auch das richtige Passwort wird abgelehnt, bis die Sperre endet. Anders als ein falsches Passwort (`401`, `auth.invalid_credentials`) nennt diese Antwort die Sperre. |
+
+Ein unbekannter Benutzername und ein falsches Passwort antworten beide mit `401` `auth.invalid_credentials` und brauchen gleich lang.
+
+### Neuprüfung der Sitzung
+
+Marshal prüft den Benutzer eines Sitzungs-Cookies höchstens alle 30 Sekunden gegen den Benutzerspeicher: Der Benutzer muss existieren, darf nicht gesperrt sein und muss dieselben Rollen wie die Sitzung haben. Sonst scheitert die Anfrage mit `401`, und das Sitzungs-Cookie wird gelöscht. Ein herabgestufter, gesperrter oder gelöschter Benutzer verliert den Zugriff also innerhalb von 30 Sekunden und meldet sich neu an. Bearer-Tokens sind nicht betroffen.
 
 ### Antiforgery
 

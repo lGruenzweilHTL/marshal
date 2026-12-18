@@ -8,7 +8,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 namespace Marshal.Api.Health;
 
 /// <summary>
-/// <c>/health</c>: liveness and readiness (database, configuration, secrets, MCP servers, memory vector search, core tool namespaces), unauthenticated, without values.
+/// <c>/health</c>: liveness and readiness (database, configuration, secrets, MCP servers, memory vector search, core tool namespaces), unauthenticated, the overall status only.
 /// </summary>
 internal static class HealthEndpoints
 {
@@ -24,6 +24,7 @@ internal static class HealthEndpoints
         services.AddSingleton<IHealthWarningProvider, MemoryWarnings>();
         services.AddSingleton<IHealthWarningProvider, ToolsWarnings>();
         services.AddSingleton<IHealthWarningProvider, HomeAssistantWarnings>();
+        services.AddSingleton<IHealthWarningProvider, HttpWarnings>();
         return services.AddHealthChecks()
             .AddCheck<DatabaseHealthCheck>("database")
             .AddCheck<ConfigurationHealthCheck>("config")
@@ -49,19 +50,11 @@ internal static class HealthEndpoints
         return app;
     }
 
+    // Anonymous: the overall status only. Descriptions and warnings name configuration, hosts and files, so they
+    // stay behind the signed-in /api/v1/system/health.
     private static Task WriteAsync(HttpContext context, HealthReport report)
     {
         context.Response.ContentType = "application/json";
-        var body = new
-        {
-            status = report.Status.ToString().ToLowerInvariant(),
-            checks = report.Entries.ToDictionary(entry => entry.Key, entry => new
-            {
-                status = entry.Value.Status.ToString().ToLowerInvariant(),
-                description = entry.Value.Description,
-                warnings = entry.Value.Data.TryGetValue("warnings", out object? warnings) ? warnings : null,
-            }),
-        };
-        return context.Response.WriteAsync(JsonSerializer.Serialize(body, JsonSerializerOptions.Web), context.RequestAborted);
+        return context.Response.WriteAsync(JsonSerializer.Serialize(new { status = report.Status.ToString().ToLowerInvariant() }, JsonSerializerOptions.Web), context.RequestAborted);
     }
 }

@@ -11,49 +11,36 @@ Die unversionierten Endpunkte von Marshal und vom Executor-Host, die den Zustand
 
 ### `GET /health`
 
-Liveness und Readiness. Keine Authentifizierung und keine Secret-Werte in der Antwort. Nutze den Endpunkt für Healthchecks von Containern und für Uptime-Monitore.
+Liveness und Readiness. Keine Authentifizierung. Die Antwort enthält nur den Gesamtstatus, keine Namen der Prüfungen, Beschreibungen oder Warnungen, und verrät so nichts über deine Konfiguration. Nutze den Endpunkt für Healthchecks von Containern und für Uptime-Monitore. Für Details liest du als angemeldeter Benutzer die Warnungen von [`GET /api/v1/system/health`](#get-apiv1systemhealth).
 
 ```sh
 curl -s http://<marshal>:8080/health
 ```
 
-| HTTP-Status | Gesamt-`status` | Bedeutung |
+| HTTP-Status | Body | Bedeutung |
 |---|---|---|
-| `200` | `healthy` | Alle Prüfungen sind gesund. |
-| `200` | `degraded` | Mindestens eine Prüfung hat Warnungen. Marshal bedient weiter Anfragen. |
-| `503` | `unhealthy` | Mindestens eine Prüfung ist gescheitert. |
+| `200` | `{"status":"healthy"}` | Alle Prüfungen sind gesund. |
+| `200` | `{"status":"degraded"}` | Mindestens eine Prüfung hat Warnungen. Marshal bedient weiter Anfragen. |
+| `503` | `{"status":"unhealthy"}` | Mindestens eine Prüfung ist gescheitert. |
 
-Antwort:
-
-```json
-{
-  "status": "degraded",
-  "checks": {
-    "database": { "status": "healthy", "description": "reachable", "warnings": null },
-    "config": { "status": "healthy", "description": "loaded", "warnings": null },
-    "secrets": { "status": "degraded", "description": "optional secrets missing", "warnings": ["secret reference mail_work does not resolve"] },
-    "mcp": { "status": "healthy", "description": "1 of 1 servers connected", "warnings": null },
-    "memory": { "status": "healthy", "description": "sqlite-vec <version>", "warnings": null },
-    "homeassistant": { "status": "healthy", "description": "connected", "warnings": null }
-  }
-}
-```
-
-Jede Prüfung hat einen `status` (`healthy`, `degraded` oder `unhealthy`), eine `description` und `warnings`, eine Liste von Sätzen oder null.
+Die HTTP-Statuscodes sind dieselben wie in früheren Versionen, Healthchecks, die nur den Status auswerten, funktionieren also weiter. Frühere Versionen lieferten zusätzlich ein Objekt `checks`; es entfällt. Monitore, die es ausgewertet haben, lesen stattdessen `/api/v1/system/health`.
 
 ### Prüfungen
 
+Marshal führt diese Prüfungen aus und fasst sie im Gesamtstatus zusammen. Ihre Befunde erscheinen als Warnungen (mit `component`, Code und Meldung) in `GET /api/v1/system/health`.
+
 | Prüfung | Gesund | Eingeschränkt oder ungesund |
 |---|---|---|
-| `database` | `reachable`. | `unhealthy`: `unreachable`. |
-| `config` | `loaded`. | `degraded` mit `reload failed`. Die Warnungen nennen jede Datei, deren letztes Neuladen gescheitert ist (`risk.yaml`, `satellites.yaml`, `plugins.yaml`: `last reload failed, previous version active`), und Fehler in Skills und Templates (`skills/...`, `templates/...`). Die vorherige Konfiguration bleibt aktiv. |
-| `secrets` | `resolved`. | `degraded` mit `optional secrets missing`. Die Warnungen nennen die Referenzen: `secret reference <name> does not resolve`. Nur Namen, nie Werte. Ein Secret, das der Start braucht (API-Schlüssel der Modelle, OIDC-Client-Secret, das Home-Assistant-Token), lässt stattdessen den Start scheitern. |
-| `mcp` | `<n> of <m> servers connected`. | `degraded` mit derselben Zählung. Die Warnungen nennen Server, die ausgefallen sind (`MCP server <id> is down: <reason>`) oder sich gerade verbinden, `untrustedTools`-Globs ohne passendes Werkzeug und Konfigurationsfehler in `/config/mcp` (`mcp/<file>: <message>`). Die Werkzeuge eines ausgefallenen Servers sind verborgen; andere Werkzeuge funktionieren weiter. |
-| `memory` | `sqlite-vec <version>`. | `unhealthy` mit dem Fehler, wenn die Erweiterung `sqlite-vec` nicht lädt. Die Vektorsuche scheitert, bis sie lädt. |
-| `homeassistant` | `not configured` oder `connected`. | `degraded` mit `not connected` und dem letzten Fehler, wenn `ha.url` gesetzt ist und der Cache keine Verbindung hat. |
+| `database` | Die Datenbank antwortet. | `unhealthy`: nicht erreichbar. |
+| `config` | Die Konfigurationsdateien sind geladen. | `degraded`: Eine Datei ist beim Neuladen gescheitert (die vorherige Version bleibt aktiv), oder ein Skill oder Template wurde abgelehnt. |
+| `secrets` | Jedes referenzierte Secret ist auflösbar. | `degraded`: Eine optionale Secret-Referenz ist nicht auflösbar (die Warnung nennt die Referenz, nie einen Wert). Ein Secret, das der Start braucht (API-Schlüssel der Modelle, OIDC-Client-Secret, das Home-Assistant-Token), lässt stattdessen den Start scheitern. |
+| `mcp` | Jeder MCP-Server ist verbunden. | `degraded`: Ein Server ist ausgefallen oder verbindet sich gerade, ein `untrustedTools`-Glob trifft kein Werkzeug, oder eine Datei in `/config/mcp` wurde abgelehnt. Die Werkzeuge eines ausgefallenen Servers sind verborgen; andere Werkzeuge funktionieren weiter. |
+| `memory` | Die Erweiterung `sqlite-vec` lädt. | `unhealthy`: Sie lädt nicht. Die Vektorsuche scheitert, bis sie lädt. |
+| `tools` | Jeder Name in `tools.core` ist bekannt. | `degraded`: `tools.core` nennt einen unbekannten Namensraum. |
+| `homeassistant` | Nicht konfiguriert oder verbunden. | `degraded`: `ha.url` ist gesetzt und es gibt keine Verbindung. |
 
 > [!NOTE]
-> Die Weboberfläche zeigt dieselben Informationen auf der Seite **System** und schiebt das Zustands-Widget auf **Start** nach oben, wenn eine Prüfung Warnungen hat.
+> Die Weboberfläche zeigt die Warnungen auf der Seite **System** und schiebt das Zustands-Widget auf **Start** nach oben, wenn der Status nicht gesund ist. Kann sie die Warnungen nicht lesen, zeigt sie nur den Gesamtstatus.
 
 ### `GET /api/versions`
 
@@ -71,7 +58,7 @@ Braucht Authentifizierung. Gibt die Version der Anwendung (`version`), `supporte
 
 ### `GET /api/v1/system/health`
 
-Braucht einen angemeldeten Benutzer oder ein Token mit dem Scope `admin`. Gibt `warnings` zurück: die aktuellen Warnungen zum Zustand, zuerst Fehler, dann nach Komponente und Code. Ist alles in Ordnung, ist die Liste leer. Änderungen erscheinen auf dem Live-Thema `health` (Ereignis `health.changed`, siehe [Live-Ereignisse](../api/live-events.md)). `/health` bleibt unverändert.
+Braucht einen angemeldeten Benutzer oder ein Token mit dem Scope `admin`. Gibt `warnings` zurück: die aktuellen Warnungen zum Zustand, zuerst Fehler, dann nach Komponente und Code. Ist alles in Ordnung, ist die Liste leer. Änderungen erscheinen auf dem Live-Thema `health` (Ereignis `health.changed`, siehe [Live-Ereignisse](../api/live-events.md)). Das anonyme `/health` liefert nur den Gesamtstatus.
 
 #### Warnungen zum Zustand
 
@@ -94,6 +81,7 @@ Jede Warnung hat eine Komponente `component` (zum Beispiel `database`, `mcp:pape
 | `plugin.invalid` | warning | Ein Plugin hat Fehler und ist inaktiv. |
 | `plugin.tools_rejected` | warning | Die Werkzeuge eines aktiven Plugins fehlen, weil eine andere Quelle den Namen schon verwendet, zum Beispiel ein MCP-Server mit derselben Id. |
 | `tools.unknown_core_namespace` | warning | `tools.core` nennt einen Namensraum, den keine Werkzeugquelle hat. |
+| `http.forwarded_headers_unconfigured` | warning | `http.trustForwardedHeaders` ist eingeschaltet, aber weder `http.trustedProxies` noch der `serverDomain` des `local`-Anbieters ist gesetzt. Ein Proxy auf einer anderen Adresse gilt nicht als vertrauenswürdig ([Reverse Proxy](../installation/reverse-proxy.md#dem-proxy-vertrauen)). |
 
 Die Weboberfläche zeigt die Warnungen in einem Banner auf jeder Seite, und das Modell kann sie mit `system.health` lesen (siehe [Werkzeuge](tools.md)).
 

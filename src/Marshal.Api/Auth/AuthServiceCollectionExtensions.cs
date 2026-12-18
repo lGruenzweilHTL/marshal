@@ -20,6 +20,8 @@ internal static partial class AuthServiceCollectionExtensions
         services.AddOptions<AuthOptions>().Bind(configuration.GetSection("auth")).ValidateOnStart();
         services.AddSingleton<IValidateOptions<AuthOptions>, AuthOptionsValidator>();
         services.AddMemoryCache();
+        services.AddSingleton<LoginRateLimiter>();
+        services.AddSingleton<SessionRevalidator>();
         services.AddSingleton<IClaimsTransformation, ScopeClaimsTransformation>();
         services.AddAntiforgery(options =>
         {
@@ -86,6 +88,8 @@ internal static partial class AuthServiceCollectionExtensions
         options.Cookie.SameSite = SameSiteMode.Lax;
         options.ExpireTimeSpan = TimeSpan.FromDays(14);
         options.SlidingExpiration = true;
+        // Role, lockout and deletion changes reach a running session within SessionRevalidator.Interval.
+        options.Events.OnValidatePrincipal = context => context.HttpContext.RequestServices.GetRequiredService<SessionRevalidator>().ValidateAsync(context);
         // The SPA handles navigation; API calls get status codes instead of redirects.
         options.Events.OnRedirectToLogin = context => StatusOnly(context, StatusCodes.Status401Unauthorized);
         options.Events.OnRedirectToAccessDenied = context => StatusOnly(context, StatusCodes.Status403Forbidden);

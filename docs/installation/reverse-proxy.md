@@ -16,9 +16,26 @@ Put a TLS reverse proxy in front of Marshal, with or without a path prefix, for 
 ## What Marshal expects
 
 - **HTTPS at the browser.** The session and antiforgery cookies are `Secure`. Without HTTPS, browser requests fail with `auth.https_required`.
-- **Forwarded headers.** With `http.trustForwardedHeaders: true` (default) Marshal honours `X-Forwarded-For`, `-Proto` and `-Host` from any sender, so cookies, OIDC redirect URIs and the passkey relying party see the public https origin. Because it trusts every sender, never expose port 8080 to untrusted networks. Pass the original `Host`.
+- **Forwarded headers.** With `http.trustForwardedHeaders: true` (default) Marshal honours `X-Forwarded-For`, `-Proto` and `-Host` from loopback and from the addresses in `http.trustedProxies`, so cookies, OIDC redirect URIs and the passkey relying party see the public https origin. Headers from any other sender are ignored. Pass the original `Host`. See [Trust the proxy](#trust-the-proxy).
 - **No response buffering** for the server-sent event streams: `POST /api/v1/conversation/turns` and `GET /api/v1/events`. Buffering delays spoken replies and live updates.
 - **No WebSockets.** Marshal exposes no WebSocket endpoint to clients, so no upgrade headers are needed.
+
+## Trust the proxy
+
+Marshal trusts forwarded headers only from loopback and from `http.trustedProxies`. If the proxy runs on the same host and connects through `127.0.0.1`, nothing to set. Otherwise add the proxy's address or network:
+
+```yaml
+http:
+  trustedProxies:
+    - 172.18.0.0/16   # the Docker network of the proxy container
+```
+
+Find the address with `docker network inspect <network>` (the subnet) or use the proxy host's LAN address. An entry is an IP address or a CIDR network; a bad entry stops startup.
+
+Without the right entry Marshal sees plain http: browser sessions fail with `auth.https_required`, and `GET /api/v1/system/health` shows the warning `http.forwarded_headers_unconfigured` while neither `http.trustedProxies` nor the `local` provider's `serverDomain` is set.
+
+> [!WARNING]
+> **Upgrading.** Earlier versions trusted forwarded headers from every sender. After the update, a proxy in another container or on another host needs its `http.trustedProxies` entry, or login fails with `auth.https_required`. A proxy on loopback, such as the Vite dev server, keeps working.
 
 ## Path prefix
 
@@ -96,7 +113,7 @@ curl -i https://marshal.example.com/health
 curl -N -H "Authorization: Bearer <token>" "https://marshal.example.com/api/v1/events?topics=<topic>"
 ```
 
-The first returns 200 with a JSON body. The second streams events as they happen, not in one block.
+The first returns 200 with the JSON body `{"status":"healthy"}` (`degraded` also answers 200, `unhealthy` answers 503). The second streams events as they happen, not in one block.
 
 ## Related
 

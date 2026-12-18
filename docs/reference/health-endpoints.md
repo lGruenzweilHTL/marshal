@@ -11,49 +11,36 @@ The unversioned endpoints of Marshal and of the executor host that report health
 
 ### `GET /health`
 
-Liveness and readiness. No authentication, and no secret values in the response. Use it for container health checks and uptime monitors.
+Liveness and readiness. No authentication. The response carries the overall status only, with no check names, descriptions or warnings, so it reveals nothing about your configuration. Use it for container health checks and uptime monitors. For details, read the warnings of [`GET /api/v1/system/health`](#get-apiv1systemhealth) as a signed-in user.
 
 ```sh
 curl -s http://<marshal>:8080/health
 ```
 
-| HTTP status | Overall `status` | Meaning |
+| HTTP status | Body | Meaning |
 |---|---|---|
-| `200` | `healthy` | All checks are healthy. |
-| `200` | `degraded` | At least one check has warnings. Marshal still serves requests. |
-| `503` | `unhealthy` | At least one check failed. |
+| `200` | `{"status":"healthy"}` | All checks are healthy. |
+| `200` | `{"status":"degraded"}` | At least one check has warnings. Marshal still serves requests. |
+| `503` | `{"status":"unhealthy"}` | At least one check failed. |
 
-Response body:
-
-```json
-{
-  "status": "degraded",
-  "checks": {
-    "database": { "status": "healthy", "description": "reachable", "warnings": null },
-    "config": { "status": "healthy", "description": "loaded", "warnings": null },
-    "secrets": { "status": "degraded", "description": "optional secrets missing", "warnings": ["secret reference mail_work does not resolve"] },
-    "mcp": { "status": "healthy", "description": "1 of 1 servers connected", "warnings": null },
-    "memory": { "status": "healthy", "description": "sqlite-vec <version>", "warnings": null },
-    "homeassistant": { "status": "healthy", "description": "connected", "warnings": null }
-  }
-}
-```
-
-Each check has a `status` (`healthy`, `degraded` or `unhealthy`), a `description` and `warnings`, a list of sentences or null.
+The HTTP status codes are the same as in earlier versions, so health checks that only look at the status keep working. Earlier versions also returned a `checks` object; it is gone. Monitors that parsed it should read `/api/v1/system/health` instead.
 
 ### Checks
 
+Marshal runs these checks and folds them into the overall status. Their findings appear as warnings (with a `component`, a code and a message) in `GET /api/v1/system/health`.
+
 | Check | Healthy | Degraded or unhealthy |
 |---|---|---|
-| `database` | `reachable`. | `unhealthy`: `unreachable`. |
-| `config` | `loaded`. | `degraded` with `reload failed`. Warnings list each file whose last reload failed (`risk.yaml`, `satellites.yaml`, `plugins.yaml`: `last reload failed, previous version active`), and skill and template errors (`skills/...`, `templates/...`). The previous configuration stays active. |
-| `secrets` | `resolved`. | `degraded` with `optional secrets missing`. Warnings name the references: `secret reference <name> does not resolve`. Names only, never values. A secret that startup requires (model API keys, OIDC client secret, the Home Assistant token) fails startup instead. |
-| `mcp` | `<n> of <m> servers connected`. | `degraded` with the same count. Warnings list servers that are down (`MCP server <id> is down: <reason>`) or connecting, `untrustedTools` globs that match no tool, and configuration errors in `/config/mcp` (`mcp/<file>: <message>`). A down server's tools are hidden while other tools keep working. |
-| `memory` | `sqlite-vec <version>`. | `unhealthy` with the error when the `sqlite-vec` extension does not load. Vector search fails until it does. |
-| `homeassistant` | `not configured` or `connected`. | `degraded` with `not connected` and the last error, when `ha.url` is set and the cache has no connection. |
+| `database` | The database answers. | `unhealthy`: unreachable. |
+| `config` | Configuration files are loaded. | `degraded`: a file failed to reload (the previous version stays active), or a skill or template was rejected. |
+| `secrets` | Every referenced secret resolves. | `degraded`: an optional secret reference does not resolve (the warning names the reference, never a value). A secret that startup requires (model API keys, OIDC client secret, the Home Assistant token) fails startup instead. |
+| `mcp` | Every MCP server is connected. | `degraded`: a server is down or connecting, an `untrustedTools` glob matches no tool, or a file in `/config/mcp` is rejected. A down server's tools are hidden while other tools keep working. |
+| `memory` | The `sqlite-vec` extension loads. | `unhealthy`: it does not load. Vector search fails until it does. |
+| `tools` | Every name in `tools.core` is known. | `degraded`: `tools.core` names an unknown namespace. |
+| `homeassistant` | Not configured, or connected. | `degraded`: `ha.url` is set and there is no connection. |
 
 > [!NOTE]
-> The web UI shows the same information on the **System** page and moves the health widget up on **Home** when a check has warnings.
+> The web UI shows the warnings on the **System** page and moves the health widget up on **Home** when the status is not healthy. If it cannot read the warnings, it shows the overall status only.
 
 ### `GET /api/versions`
 
@@ -71,7 +58,7 @@ Requires authentication. Returns the application `version`, `supportedApiVersion
 
 ### `GET /api/v1/system/health`
 
-Requires a signed-in user or a token with the `admin` scope. Returns `warnings`: the current health warnings, errors first, then by component and code. The list is empty when everything is fine. Changes are published on the live topic `health` (event `health.changed`, see [live events](../api/live-events.md)). `/health` is unchanged.
+Requires a signed-in user or a token with the `admin` scope. Returns `warnings`: the current health warnings, errors first, then by component and code. The list is empty when everything is fine. Changes are published on the live topic `health` (event `health.changed`, see [live events](../api/live-events.md)). The anonymous `/health` returns only the overall status.
 
 #### Health warnings
 
@@ -94,6 +81,7 @@ Each warning has a `component` (for example `database`, `mcp:paperless`), a stab
 | `plugin.invalid` | warning | A plugin has errors and is inactive. |
 | `plugin.tools_rejected` | warning | The tools of an active plugin are missing, because another source, such as an MCP server with the same id, already uses the name. |
 | `tools.unknown_core_namespace` | warning | `tools.core` names a namespace no tool source has. |
+| `http.forwarded_headers_unconfigured` | warning | `http.trustForwardedHeaders` is on, but neither `http.trustedProxies` nor the `local` provider's `serverDomain` is set. A proxy on another address is not trusted ([reverse proxy](../installation/reverse-proxy.md#trust-the-proxy)). |
 
 The web UI shows the warnings in a banner on every page, and the model can read them with `system.health` (see [tools](tools.md)).
 

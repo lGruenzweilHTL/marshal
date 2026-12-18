@@ -11,6 +11,8 @@ internal sealed partial class AuthOptionsValidator : IValidateOptions<AuthOption
     public ValidateOptionsResult Validate(string? name, AuthOptions options)
     {
         var errors = new List<string>();
+        if (options.LoginAttemptsPerMinute < 1)
+            errors.Add("auth.loginAttemptsPerMinute must be at least 1.");
         for (int index = 0; index < options.Providers.Count; index++)
         {
             LoginProviderOptions? provider = options.Providers[index];

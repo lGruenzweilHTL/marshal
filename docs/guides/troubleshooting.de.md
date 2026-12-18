@@ -71,7 +71,7 @@ marshal: startup failed (2 errors)
 | Symptom | Ursache | Lösung |
 |---|---|---|
 | Das Gedächtnis verfehlt einen Fakt in einer anderen Sprache | Das Embedding-Modell ist nicht mehrsprachig. | Nimm ein mehrsprachiges Modell; Marshal bettet beim nächsten Start neu ein. |
-| Die Gedächtnisprüfung in `/health` ist unhealthy | Die Erweiterung `sqlite-vec` wurde nicht geladen. | Prüfe die Plattform des Images und den Text in `/health`; nimm das offizielle Image. |
+| `/health` ist `unhealthy` mit der Warnung `memory.vector_search_unavailable` | Die Erweiterung `sqlite-vec` wurde nicht geladen. | Prüfe die Plattform des Images und die Warnung `memory.vector_search_unavailable` auf der Seite **System**; nimm das offizielle Image. |
 | Falsches Projekt aktiv | Abgeleitete Aktivierung. | Sag „nicht dieses Projekt“ (`memory.correct_project`) oder korrigiere die Alias-Namen in **Gedächtnis**, Projekte. |
 | Ein gemerkter Fakt ist weg | Weich gelöscht oder ersetzt. | Öffne den Verlauf des Eintrags in **Gedächtnis**. |
 

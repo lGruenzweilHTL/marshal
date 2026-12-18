@@ -16,9 +16,26 @@ Stell einen TLS-Reverse-Proxy vor Marshal, mit oder ohne Pfadpräfix, für Traef
 ## Was Marshal erwartet
 
 - **HTTPS im Browser.** Die Sitzungs- und Antiforgery-Cookies sind `Secure`. Ohne HTTPS schlagen Browser-Anfragen mit `auth.https_required` fehl.
-- **Forwarded-Header.** Mit `http.trustForwardedHeaders: true` (Standard) beachtet Marshal `X-Forwarded-For`, `-Proto` und `-Host` von jedem Absender, damit Cookies, OIDC-Redirect-URIs und die Passkey-Relying-Party den öffentlichen HTTPS-Ursprung sehen. Weil Marshal jedem Absender vertraut, darfst du Port 8080 nie in nicht vertrauenswürdige Netze öffnen. Reich den ursprünglichen `Host` weiter.
+- **Forwarded-Header.** Mit `http.trustForwardedHeaders: true` (Standard) beachtet Marshal `X-Forwarded-For`, `-Proto` und `-Host` von Loopback und von den Adressen in `http.trustedProxies`, damit Cookies, OIDC-Redirect-URIs und die Passkey-Relying-Party den öffentlichen HTTPS-Ursprung sehen. Header anderer Absender werden ignoriert. Reich den ursprünglichen `Host` weiter. Siehe [Dem Proxy vertrauen](#dem-proxy-vertrauen).
 - **Keine Pufferung von Antworten** für die Server-Sent-Event-Streams: `POST /api/v1/conversation/turns` und `GET /api/v1/events`. Pufferung verzögert gesprochene Antworten und Live-Updates.
 - **Keine WebSockets.** Marshal bietet Clients keinen WebSocket-Endpunkt an, Upgrade-Header sind also nicht nötig.
+
+## Dem Proxy vertrauen
+
+Marshal vertraut Forwarded-Headern nur von Loopback und von `http.trustedProxies`. Läuft der Proxy auf demselben Host und verbindet sich über `127.0.0.1`, musst du nichts setzen. Sonst trag die Adresse oder das Netz des Proxys ein:
+
+```yaml
+http:
+  trustedProxies:
+    - 172.18.0.0/16   # das Docker-Netz des Proxy-Containers
+```
+
+Die Adresse findest du mit `docker network inspect <Netz>` (das Subnetz) oder als LAN-Adresse des Proxy-Hosts. Ein Eintrag ist eine IP-Adresse oder ein CIDR-Netz; ein falscher Eintrag stoppt den Start.
+
+Ohne den passenden Eintrag sieht Marshal einfaches http: Browser-Sitzungen schlagen mit `auth.https_required` fehl, und `GET /api/v1/system/health` zeigt die Warnung `http.forwarded_headers_unconfigured`, solange weder `http.trustedProxies` noch der `serverDomain` des `local`-Anbieters gesetzt ist.
+
+> [!WARNING]
+> **Update.** Frühere Versionen vertrauten Forwarded-Headern von jedem Absender. Nach dem Update braucht ein Proxy in einem anderen Container oder auf einem anderen Host seinen Eintrag in `http.trustedProxies`, sonst scheitert die Anmeldung mit `auth.https_required`. Ein Proxy auf Loopback, etwa der Vite-Entwicklungsserver, funktioniert weiter.
 
 ## Pfadpräfix
 
@@ -96,7 +113,7 @@ curl -i https://marshal.example.com/health
 curl -N -H "Authorization: Bearer <token>" "https://marshal.example.com/api/v1/events?topics=<topic>"
 ```
 
-Der erste Aufruf liefert 200 mit einem JSON-Body. Der zweite streamt Ereignisse, sobald sie passieren, nicht in einem Block.
+Der erste Aufruf liefert 200 mit dem JSON-Body `{"status":"healthy"}` (`degraded` antwortet ebenfalls mit 200, `unhealthy` mit 503). Der zweite streamt Ereignisse, sobald sie passieren, nicht in einem Block.
 
 ## Verwandte Seiten
 

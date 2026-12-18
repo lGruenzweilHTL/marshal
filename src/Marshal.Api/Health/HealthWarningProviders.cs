@@ -3,6 +3,8 @@ using Marshal.Abstractions.Health;
 using Marshal.Abstractions.Mcp;
 using Marshal.Abstractions.Skills;
 using Marshal.Abstractions.Templates;
+using Marshal.Api.Auth;
+using Marshal.Api.Hosting;
 using Marshal.Core.Configuration;
 using Marshal.Core.Guard;
 using Marshal.Core.Mcp;
@@ -143,4 +145,23 @@ internal sealed class ModelWarnings(IOptions<Marshal.Core.Models.ModelRoutingOpt
             .. _required.Where(tier => !options.Value.Models.Values.Any(model => model is not null && model.Tier == tier)).Select(tier => new HealthCondition($"models:{tier}", "models.tier_missing", HealthSeverity.Warning,
                 new HealthText($"Für die Stufe {tier} ist kein Modell konfiguriert.", $"No model is configured for the {tier} tier."), "/system/config")),
         ]);
+}
+
+/// <summary>
+/// <c>http.forwarded_headers_unconfigured</c>: forwarded headers are on, but no proxy is trusted besides loopback and no
+/// passkey domain is pinned, so behind a proxy on another address the origin is misdetected.
+/// </summary>
+internal sealed class HttpWarnings(IOptions<HttpOptions> http, IOptions<AuthOptions> auth) : IHealthWarningProvider
+{
+    public ValueTask<IReadOnlyList<HealthCondition>> GetConditionsAsync(CancellationToken cancellationToken)
+    {
+        bool domainSet = auth.Value.Providers.Any(provider => provider.Type == LoginProviderOptions.LocalType && !string.IsNullOrWhiteSpace(provider.ServerDomain));
+        return ValueTask.FromResult<IReadOnlyList<HealthCondition>>(http.Value.TrustForwardedHeaders && http.Value.TrustedProxies.Count == 0 && !domainSet
+            ?
+            [new HealthCondition("http", "http.forwarded_headers_unconfigured", HealthSeverity.Warning,
+                new HealthText(
+                    "Weitergeleitete Header werden nur von Loopback akzeptiert. Hinter einem Reverse Proxy auf einer anderen Adresse http.trustedProxies setzen.",
+                    "Forwarded headers are only accepted from loopback. Behind a reverse proxy on another address, set http.trustedProxies."), "/system/config")]
+            : []);
+    }
 }

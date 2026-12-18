@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import HomeView from './HomeView.vue'
 import { FakeServer } from '../testing/fakeServer'
-import { approvalItem, health, maintenanceItem, notificationEntry, printerState, printerSummary, runSummary, taskItem } from '../testing/fixtures'
+import { approvalItem, health, healthWarning, maintenanceItem, notificationEntry, printerState, printerSummary, runSummary, taskItem } from '../testing/fixtures'
 import { me, mountOptions } from '../testing/mountApp'
 import { useViewport } from '../testing/viewport'
 
@@ -25,6 +25,7 @@ function server() {
     .on('GET', '/api/v1/me', 200, me)
     .antiforgery('xsrf')
     .on('GET', '/health', 200, health())
+    .on('GET', '/api/v1/system/health', 200, { warnings: [] })
     .on('GET', '/api/v1/approvals', 200, [approvalItem({ expiresAt: future })])
     .on('GET', '/api/v1/printers', 200, [printerSummary()])
     .on('GET', '/api/v1/tasks', 200, [taskItem({ id: 't-run', name: 'babysitter', status: 'running' }), taskItem()])
@@ -112,7 +113,9 @@ describe('HomeView', () => {
 
   it('warns about health problems and links to the system view', async () => {
     useViewport('phone')
-    const fake = server().on('GET', '/health', 200, health({ status: 'degraded', warnings: ['printers[0].apiKeySecret (moonraker_voron)'] }))
+    const fake = server()
+      .on('GET', '/health', 200, health({ status: 'degraded' }))
+      .on('GET', '/api/v1/system/health', 200, { warnings: [healthWarning()] })
     const { wrapper } = await mountHome(fake)
 
     const strip = wrapper.get('[data-test="health"]')

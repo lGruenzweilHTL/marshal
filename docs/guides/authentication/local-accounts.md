@@ -49,7 +49,9 @@ Sign out and sign in again with the passkey, then with the password.
 ## Sessions and lockout
 
 - The session cookie is `marshal_session`: HttpOnly, Secure, `SameSite=Lax`. It lasts 14 days with sliding renewal.
-- Five failed password attempts lock the account for a time.
+- Five failed password attempts lock the account for a time. While it is locked, even the right password is refused with `429` and the code `auth.locked_out`; the sign-in page says so, and the `Retry-After` header tells how long.
+- The sign-in endpoints accept `auth.loginAttemptsPerMinute` requests per minute (default 10) from one client address. More get `429` with `auth.rate_limited`.
+- A running session ends within 30 seconds when its user is locked out, deleted or gets different roles. The user signs in again.
 - Passkeys are bound to the host name. If your reverse proxy does not validate the host header, set `serverDomain` (for example `marshal.example.com`) on the `local` provider.
 
 ## Other users

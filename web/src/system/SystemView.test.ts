@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 import SystemView from './SystemView.vue'
 import { FakeServer } from '../testing/fakeServer'
-import { health } from '../testing/fixtures'
+import { health, healthWarning } from '../testing/fixtures'
 import { me, mountOptions } from '../testing/mountApp'
 
 const info = {
@@ -23,6 +23,7 @@ function server(user = me) {
     .on('GET', '/api/v1/me', 200, user)
     .on('GET', '/api/v1/system', 200, info)
     .on('GET', '/health', 200, health())
+    .on('GET', '/api/v1/system/health', 200, { warnings: [] })
     .on('GET', '/api/v1/tasks', 200, [])
     .on('GET', '/api/v1/tasks/kill-switch', 200, { active: false })
 }
@@ -39,17 +40,14 @@ describe('SystemView', () => {
     document.body.innerHTML = ''
   })
 
-  it('shows the app version, API versions and health details', async () => {
-    const fake = server().on('GET', '/health', 503, { status: 'unhealthy', checks: { database: { status: 'unhealthy', description: 'database is locked', warnings: null } } })
+  it('shows the app version, API versions and the overall status', async () => {
+    const fake = server().on('GET', '/health', 503, { status: 'unhealthy' })
     const wrapper = await mountSystem(fake)
 
     expect(wrapper.get('[data-test="version"]').text()).toBe('0.1.0+abc')
     expect(wrapper.get('[data-test="api-versions"]').text()).toContain('1.0')
-    const database = wrapper.get('[data-check="database"]').text()
-    expect(database).toContain('Database')
-    expect(database).toContain('unhealthy')
-    expect(database).toContain('database is locked')
     expect(wrapper.get('[data-test="overall"]').text()).toContain('unhealthy')
+    expect(wrapper.find('[data-test="all-good"]').exists()).toBe(true)
   })
 
   it('marks each simulated integration in demo mode', async () => {
@@ -87,10 +85,27 @@ describe('SystemView', () => {
     expect(wrapper.get('[data-source="uptime-kuma"]').text()).toContain('10:15')
   })
 
-  it('lists warnings of a degraded check', async () => {
-    const wrapper = await mountSystem(server().on('GET', '/health', 200, health({ status: 'degraded', warnings: ['a (b)'] })))
+  it('lists the warnings in the interface language', async () => {
+    const fake = server()
+      .on('GET', '/health', 200, health({ status: 'degraded' }))
+      .on('GET', '/api/v1/system/health', 200, { warnings: [healthWarning()] })
+    const wrapper = await mountSystem(fake)
 
-    expect(wrapper.get('[data-check="secrets"]').text()).toContain('a (b)')
+    const row = wrapper.get('[data-warning="secrets.missing"]').text()
+    expect(row).toContain('does not resolve')
+    expect(row).toContain('Secrets')
+    expect(wrapper.get('[data-test="overall"]').text()).toContain('degraded')
+    expect(wrapper.find('[data-test="all-good"]').exists()).toBe(false)
+  })
+
+  it('shows the status without details when the warnings cannot be read', async () => {
+    const fake = server()
+      .on('GET', '/health', 200, health({ status: 'degraded' }))
+      .on('GET', '/api/v1/system/health', 403, { status: 403, code: 'auth.forbidden' })
+    const wrapper = await mountSystem(fake)
+
+    expect(wrapper.get('[data-test="overall"]').text()).toContain('degraded')
+    expect(wrapper.find('[data-test="details-unavailable"]').exists()).toBe(true)
   })
 
   it('shows deprecated API versions', async () => {
@@ -125,9 +140,10 @@ describe('SystemView', () => {
   })
 
   it('speaks German', async () => {
-    const wrapper = await mountSystem(server(), 'de')
+    const fake = server().on('GET', '/api/v1/system/health', 200, { warnings: [healthWarning()] })
+    const wrapper = await mountSystem(fake, 'de')
 
-    expect(wrapper.get('[data-check="database"]').text()).toContain('Datenbank')
-    expect(wrapper.get('[data-check="database"]').text()).toContain('in Ordnung')
+    expect(wrapper.get('[data-warning="secrets.missing"]').text()).toContain('lässt sich nicht auflösen')
+    expect(wrapper.get('[data-test="overall"]').text()).toContain('in Ordnung')
   })
 })
