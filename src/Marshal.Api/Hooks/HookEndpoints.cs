@@ -105,9 +105,19 @@ internal static class HookEndpoints
         }
     }
 
-    private static ProblemHttpResult RateLimited() => TypedResults.Problem(
+    // The limiter's window is one minute, so a minute is the longest a sender has to wait.
+    private static RetryAfterResult RateLimited() => new RetryAfterResult(TypedResults.Problem(
         detail: "Too many webhook requests for this token. Try again in a minute.", statusCode: StatusCodes.Status429TooManyRequests, title: "webhook.rate_limited",
-        extensions: new Dictionary<string, object?> { ["code"] = "webhook.rate_limited" });
+        extensions: new Dictionary<string, object?> { ["code"] = "webhook.rate_limited" }), seconds: 60);
+
+    private sealed class RetryAfterResult(IResult inner, int seconds) : IResult
+    {
+        public Task ExecuteAsync(HttpContext httpContext)
+        {
+            httpContext.Response.Headers.RetryAfter = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return inner.ExecuteAsync(httpContext);
+        }
+    }
 
     private static ProblemHttpResult TooLarge() => TypedResults.Problem(
         detail: "The webhook body is larger than 64 KB.", statusCode: StatusCodes.Status413PayloadTooLarge, title: "webhook.too_large",

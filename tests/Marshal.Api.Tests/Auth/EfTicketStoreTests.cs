@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Marshal.Api.Tests.Auth;
@@ -23,7 +24,7 @@ public sealed class EfTicketStoreTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         _database = await TestDatabase.CreateAsync();
-        _store = new EfTicketStore(_database.Factory, _database.Accessor, new EphemeralDataProtectionProvider(), new MemoryCache(new MemoryCacheOptions()), _time);
+        _store = new EfTicketStore(_database.Factory, _database.Accessor, new EphemeralDataProtectionProvider(), new MemoryCache(new MemoryCacheOptions()), _time, NullLogger<EfTicketStore>.Instance);
     }
 
     public async ValueTask DisposeAsync() => await _database.DisposeAsync();
@@ -100,6 +101,19 @@ public sealed class EfTicketStoreTests : IAsyncLifetime
         await _store.RemoveAsync(key);
 
         Assert.Null(await _store.RetrieveAsync(key));
+    }
+
+    [Fact]
+    public async Task Retrieve_TicketFromLostKeyRing_ReturnsNullAndDeletesRow()
+    {
+        string key = await _store.StoreAsync(Ticket("Alice", _time.GetUtcNow().AddHours(1)));
+        // A different (ephemeral) key ring cannot unprotect the stored value, as after /data/keys was lost.
+        var afterKeyLoss = new EfTicketStore(_database.Factory, _database.Accessor, new EphemeralDataProtectionProvider(), new MemoryCache(new MemoryCacheOptions()), _time, NullLogger<EfTicketStore>.Instance);
+
+        Assert.Null(await afterKeyLoss.RetrieveAsync(key));
+
+        await using MarshalDbContext db = _database.CreateContext(TestExecutionContext.OwnerA);
+        Assert.Empty(await db.AuthTickets.ToListAsync(Ct));
     }
 
     [Fact]

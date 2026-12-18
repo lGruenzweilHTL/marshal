@@ -42,4 +42,7 @@ internal sealed class ExecutorCallbackAuthenticationHandler(
         var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, SchemeName));
         return AuthenticateResult.Success(new AuthenticationTicket(principal, SchemeName));
     }
+
+    protected override async Task HandleChallengeAsync(AuthenticationProperties properties) =>
+        BearerChallenge.Write(Response, (await HandleAuthenticateOnceSafeAsync()).Failure?.Message);
 }

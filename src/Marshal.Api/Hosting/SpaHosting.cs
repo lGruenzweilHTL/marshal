@@ -59,7 +59,11 @@ internal static partial class SpaHosting
         IFileInfo file = environment.WebRootFileProvider.GetFileInfo(EntryPage);
         if (!file.Exists)
         {
-            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            await Results.Problem(
+                detail: "The web app is not built: index.html is missing from the web root. Build the web app (npm run build in web/) or use the container image.",
+                statusCode: StatusCodes.Status404NotFound,
+                title: "spa.not_built",
+                extensions: new Dictionary<string, object?> { ["code"] = "spa.not_built" }).ExecuteAsync(context);
             return;
         }
 

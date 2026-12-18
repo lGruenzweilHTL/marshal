@@ -200,6 +200,19 @@ public sealed class AiTasksApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task MalformedMultipartHeaders_400NotAServerError()
+    {
+        HttpClient client = await ClientAsync();
+        // A header line without a colon: the multipart reader throws InvalidDataException.
+        var body = new StringContent("--xyz\r\nthis is not a header\r\n\r\nabc\r\n--xyz--\r\n", Encoding.UTF8);
+        body.Headers.ContentType = MediaTypeHeaderValue.Parse("multipart/form-data; boundary=xyz");
+
+        HttpResponseMessage response = await client.PostAsync("/api/v1/ai-tasks", body, Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
     public async Task OpenApi_DocumentsTheEndpoint()
     {
         JsonElement document = await _factory.CreateClient().GetFromJsonAsync<JsonElement>("/openapi/v1.json", Ct);

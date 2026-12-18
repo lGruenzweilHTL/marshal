@@ -16,6 +16,7 @@ using Marshal.Api.Mail;
 using Marshal.Api.Maintenance;
 using Marshal.Api.McpServer;
 using Marshal.Api.Notifications;
+using Marshal.Api.Problems;
 using Marshal.Api.Memory;
 using Marshal.Api.Music;
 using Marshal.Api.Printers;
@@ -80,6 +81,8 @@ public static class MarshalApp
 
         // Unhandled exceptions become a `server.unexpected` problem (UnexpectedProblems) and are logged with the trace id.
         app.UseExceptionHandler();
+        // Empty 400/401/403/405/415 responses get a problem body with a stable code.
+        app.UseStatusCodePages(UnexpectedProblems.WriteStatusCodeAsync);
         app.UseSecurityHeaders();
         string? pathBase = http.PathBase;
         if (!string.IsNullOrWhiteSpace(pathBase))
