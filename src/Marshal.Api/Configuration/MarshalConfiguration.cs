@@ -58,6 +58,14 @@ public static class MarshalConfiguration
         {
             YamlText.Load(File.ReadAllText(path));
         }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(FromEnvironment(environment)).Build();
+            throw new StartupFailedException(
+                [new StartupError(MainFile, null, $"cannot be read ({error.GetType().Name}); check that the file is readable by the user Marshal runs as.")],
+                StartupReport.IsVerbose(configuration),
+                error);
+        }
         catch (YamlException error)
         {
             IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(FromEnvironment(environment)).Build();

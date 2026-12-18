@@ -82,6 +82,18 @@ public sealed class ModelRoutingOptionsValidatorTests
         Assert.Contains(key, _validator.Validate(null, options).FailureMessage, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Validate_NullModelEntry_Fails()
+    {
+        var options = new ModelRoutingOptions { Embedding = new EmbeddingModelOptions { Provider = "ollama", Model = "bge-m3" } };
+        options.Models["fast"] = null!;
+
+        ValidateOptionsResult result = _validator.Validate(null, options);
+
+        Assert.True(result.Failed);
+        Assert.Contains("models.fast is required.", result.FailureMessage, StringComparison.Ordinal);
+    }
+
     private ValidateOptionsResult Validate(params (string Key, ModelOptions Options)[] models)
     {
         var options = new ModelRoutingOptions { Embedding = new EmbeddingModelOptions { Provider = "ollama", Model = "bge-m3" } };

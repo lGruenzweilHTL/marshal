@@ -121,3 +121,26 @@ internal sealed class McpWarnings(McpToolSources sources, IMcpServerCatalog cata
                 new HealthText($"Die MCP-Server-Datei mcp/{error.File} wurde abgelehnt.", $"The MCP server file mcp/{error.File} was rejected."), Link)),
         ]);
 }
+
+/// <summary><c>auth.no_login_provider</c>: nobody can sign in.</summary>
+internal sealed class LoginProviderWarnings(IOptions<Marshal.Api.Auth.AuthOptions> options) : IHealthWarningProvider
+{
+    public ValueTask<IReadOnlyList<HealthCondition>> GetConditionsAsync(CancellationToken cancellationToken) =>
+        ValueTask.FromResult<IReadOnlyList<HealthCondition>>(options.Value.Providers.Count > 0
+            ? []
+            : [new HealthCondition("auth", "auth.no_login_provider", HealthSeverity.Warning,
+                new HealthText("Es ist kein Login-Anbieter konfiguriert (auth.providers); niemand kann sich anmelden.", "No login provider is configured (auth.providers); nobody can sign in."), "/system/config")]);
+}
+
+/// <summary><c>models.tier_missing</c>: no model for the fast or standard tier. The advisor tier is optional.</summary>
+internal sealed class ModelWarnings(IOptions<Marshal.Core.Models.ModelRoutingOptions> options) : IHealthWarningProvider
+{
+    private static readonly Marshal.Abstractions.Models.ModelTier[] _required = [Marshal.Abstractions.Models.ModelTier.Fast, Marshal.Abstractions.Models.ModelTier.Standard];
+
+    public ValueTask<IReadOnlyList<HealthCondition>> GetConditionsAsync(CancellationToken cancellationToken) =>
+        ValueTask.FromResult<IReadOnlyList<HealthCondition>>(
+        [
+            .. _required.Where(tier => !options.Value.Models.Values.Any(model => model is not null && model.Tier == tier)).Select(tier => new HealthCondition($"models:{tier}", "models.tier_missing", HealthSeverity.Warning,
+                new HealthText($"Für die Stufe {tier} ist kein Modell konfiguriert.", $"No model is configured for the {tier} tier."), "/system/config")),
+        ]);
+}
