@@ -18,12 +18,13 @@ namespace Marshal.Api.Auth;
 /// small. Lookups by key run before authentication, so they bypass the owner filter; the key is a 256-bit secret.
 /// Tickets are cached in memory for a short time to avoid a database read per request.
 /// </summary>
-internal sealed class EfTicketStore(
+internal sealed partial class EfTicketStore(
     IDbContextFactory<MarshalDbContext> contexts,
     IExecutionContextAccessor executionContext,
     IDataProtectionProvider protectionProvider,
     IMemoryCache cache,
-    TimeProvider timeProvider) : ITicketStore
+    TimeProvider timeProvider,
+    ILogger<EfTicketStore> logger) : ITicketStore
 {
     private static readonly TimeSpan _cacheLifetime = TimeSpan.FromSeconds(30);
 
@@ -68,7 +69,18 @@ internal sealed class EfTicketStore(
             if (row is null)
                 return null;
 
-            ticket = TicketSerializer.Default.Deserialize(_protector.Unprotect(row.Value));
+            try
+            {
+                ticket = TicketSerializer.Default.Deserialize(_protector.Unprotect(row.Value));
+            }
+            catch (Exception exception) when (exception is CryptographicException or ArgumentException)
+            {
+                // Sealed with a key ring that is gone (data protection keys lost or replaced): nobody can open it again.
+                LogUnprotectFailed(logger, exception);
+                await RemoveAsync(key);
+                return null;
+            }
+
             if (ticket is not null)
                 cache.Set(id, ticket, _cacheLifetime);
         }
@@ -95,6 +107,9 @@ internal sealed class EfTicketStore(
         db.AuthTickets.Remove(row);
         await db.SaveChangesAsync();
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "An authentication ticket could not be unprotected; the session is dropped and the user signs in again.")]
+    private static partial void LogUnprotectFailed(ILogger logger, Exception exception);
 
     private byte[] Protect(AuthenticationTicket ticket) => _protector.Protect(TicketSerializer.Default.Serialize(ticket));
 

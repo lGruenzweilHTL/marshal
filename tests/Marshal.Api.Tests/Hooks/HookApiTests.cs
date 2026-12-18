@@ -196,6 +196,32 @@ public sealed class HookApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Post_BeyondThePerTokenLimit_SaysWhenToRetry()
+    {
+        HttpClient client = await _factory.ClientWithTokenAsync(ApiScopes.HooksUptimeKuma);
+        for (int i = 0; i < 5; i++)
+            await client.PostAsync(Kuma, Json("test"), Ct);
+
+        HttpResponseMessage limited = await client.PostAsync(Kuma, Json("test"), Ct);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+        Assert.Equal(TimeSpan.FromSeconds(60), limited.Headers.RetryAfter?.Delta);
+    }
+
+    [Fact]
+    public async Task Hook_FormOverflow_Returns413()
+    {
+        HttpClient client = await _factory.ClientWithTokenAsync(ApiScopes.HooksUptimeKuma);
+        var content = new StringContent("msg=" + new string('a', 70 * 1024), Encoding.UTF8, "application/x-www-form-urlencoded");
+
+        HttpResponseMessage response = await client.PostAsync(Kuma, content, Ct);
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+        Assert.Equal("webhook.too_large", JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct)).RootElement.GetProperty("code").GetString());
+        Assert.Empty(_events.Events);
+    }
+
+    [Fact]
     public async Task OpenApi_ListsTheHookEndpoint()
     {
         string document = await _factory.CreateClient().GetStringAsync("/openapi/v1.json", Ct);

@@ -42,4 +42,25 @@ internal sealed class ApiTokenAuthenticationHandler(
         var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, SchemeName));
         return AuthenticateResult.Success(new AuthenticationTicket(principal, SchemeName));
     }
+
+    protected override async Task HandleChallengeAsync(AuthenticationProperties properties) =>
+        BearerChallenge.Write(Response, (await HandleAuthenticateOnceSafeAsync()).Failure?.Message);
+}
+
+/// <summary>The <c>WWW-Authenticate</c> header of a bearer 401: the reason travels as <c>error_description</c> (RFC 6750).</summary>
+internal static class BearerChallenge
+{
+    public static void Write(HttpResponse response, string? failure)
+    {
+        response.StatusCode = StatusCodes.Status401Unauthorized;
+        if (string.IsNullOrWhiteSpace(failure))
+        {
+            response.Headers.WWWAuthenticate = "Bearer";
+            return;
+        }
+
+        // Quoted-string: no quotes, backslashes or non-ASCII characters.
+        string description = new([.. failure.Where(character => character is >= ' ' and <= '~' and not '"' and not '\\')]);
+        response.Headers.WWWAuthenticate = $"Bearer error=\"invalid_token\", error_description=\"{description}\"";
+    }
 }

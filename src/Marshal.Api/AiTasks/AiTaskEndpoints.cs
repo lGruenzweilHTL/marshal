@@ -99,7 +99,7 @@ internal static class AiTaskEndpoints
         {
             return TooLarge(limits);
         }
-        catch (IOException)
+        catch (Exception exception) when (exception is IOException or InvalidDataException)
         {
             // Malformed framing, e.g. a multipart body without any part.
             return Invalid("The multipart body is malformed or has no 'task' part.");

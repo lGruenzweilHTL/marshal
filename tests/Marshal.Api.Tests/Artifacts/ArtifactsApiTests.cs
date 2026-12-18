@@ -281,6 +281,19 @@ public sealed class ArtifactsApiTests : IAsyncLifetime
         return (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetString()!;
     }
 
+    [Fact]
+    public async Task ArtifactUpload_MalformedMultipart_Returns400Malformed()
+    {
+        var body = new StringContent("--xyz\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.bin\"\r\n\r\nabc", System.Text.Encoding.UTF8);
+        body.Headers.ContentType = MediaTypeHeaderValue.Parse("multipart/form-data; boundary=xyz");
+
+        HttpResponseMessage response = await _browser.PostAsync("/api/v1/artifacts", body, Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        JsonElement problem = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal("request.malformed", problem.GetProperty("code").GetString());
+    }
+
     private Task<HttpResponseMessage> UploadAsync(string name, byte[] content) => UploadAsync(_browser, name, content);
 
     private static async Task<HttpResponseMessage> UploadAsync(HttpClient client, string name, byte[] content)

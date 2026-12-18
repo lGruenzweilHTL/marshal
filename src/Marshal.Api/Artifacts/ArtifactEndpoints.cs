@@ -112,8 +112,20 @@ internal static class ArtifactEndpoints
             return new Error("artifacts.invalid_upload", "Send the file as multipart/form-data in a field named 'file'.", ErrorType.Validation).ToProblem();
 
         var reader = new MultipartReader(boundary, context.Request.Body);
-        while (await reader.ReadNextSectionAsync(ct) is { } section)
+        while (true)
         {
+            MultipartSection? section;
+            try
+            {
+                section = await reader.ReadNextSectionAsync(ct);
+            }
+            catch (Exception exception) when (RequestBodyProblems.IsBodyFailure(exception))
+            {
+                return RequestBodyProblems.IsTooLarge(exception) ? TooLarge(options.Value) : RequestBodyProblems.ToProblem(exception);
+            }
+
+            if (section is null)
+                break;
             if (!ContentDispositionHeaderValue.TryParse(section.ContentDisposition, out ContentDispositionHeaderValue? disposition)
                 || !disposition.IsFileDisposition())
             {
@@ -126,9 +138,9 @@ internal static class ArtifactEndpoints
             {
                 created = await store.CreateAsync(new ArtifactDraft(name, ArtifactSource.Upload), section.Body, ct);
             }
-            catch (BadHttpRequestException exception) when (exception.StatusCode == StatusCodes.Status413PayloadTooLarge)
+            catch (Exception exception) when (RequestBodyProblems.IsBodyFailure(exception))
             {
-                return TooLarge(options.Value);
+                return RequestBodyProblems.IsTooLarge(exception) ? TooLarge(options.Value) : RequestBodyProblems.ToProblem(exception);
             }
 
             if (created.IsFailure)
@@ -246,7 +258,16 @@ internal static class ArtifactEndpoints
             bodySize.MaxRequestBodySize = limit + 1;
 
         string name = Uri.UnescapeDataString(context.Request.Headers["X-Artifact-Name"].ToString());
-        Result<ArtifactRecord> created = await store.CreateAsync(new ArtifactDraft(name, ArtifactSource.Executor, $"task:{task.Value}", Tainted: true), context.Request.Body, ct);
+        Result<ArtifactRecord> created;
+        try
+        {
+            created = await store.CreateAsync(new ArtifactDraft(name, ArtifactSource.Executor, $"task:{task.Value}", Tainted: true), context.Request.Body, ct);
+        }
+        catch (Exception exception) when (RequestBodyProblems.IsBodyFailure(exception))
+        {
+            return RequestBodyProblems.IsTooLarge(exception) ? TooLarge(options.Value) : RequestBodyProblems.ToProblem(exception);
+        }
+
         if (created.IsFailure)
             return created.Error.Code == "artifacts.too_large" ? TooLarge(options.Value) : created.Error.ToProblem();
 
