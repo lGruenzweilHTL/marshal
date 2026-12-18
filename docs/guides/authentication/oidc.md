@@ -137,7 +137,10 @@ Open the login page. A button with the provider's display name appears (`GET /ap
 
 ## Troubleshooting
 
-- Back on the login page with an error: the redirect URI at the provider does not match, the client secret is wrong, or the user is in no mapped group.
+- Back on the login page with an error: the page names the cause.
+  - "Your account has no access" (`error=access_denied`): the user is in no mapped group, or the provider denied the sign-in.
+  - "Browser did not send the sign-in cookie" (`error=cookie_blocked`): the correlation cookie was lost. Open Marshal over `https://` with the same address you started the sign-in from, and allow cookies for the site.
+  - "The identity provider reported an error" (`error=provider_error`) or the generic "Sign-in failed" (`error=login_failed`): the redirect URI at the provider does not match or the client secret is wrong. The Marshal log has the exact cause (a warning from the OIDC remote failure, without tokens).
 - Groups missing: check the claim name in `claims.groups`; try `useUserInfo: true`.
 - Startup error naming `auth.providers[<n>]...`: a required key is missing or a role is neither `admin` nor `user`.
 

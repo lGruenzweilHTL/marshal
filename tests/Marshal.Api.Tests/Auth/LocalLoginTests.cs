@@ -137,6 +137,18 @@ public sealed class LocalLoginTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Unauthorized, login.StatusCode);
     }
 
+    [Fact]
+    public async Task PasskeyLogin_WithoutOptionsFirst_ReturnsCodedNotStartedProblem()
+    {
+        await SetupAsync(Client());
+        using var authenticator = new FakeAuthenticator("https://localhost", "localhost");
+
+        HttpResponseMessage login = await Client().PostAsJsonAsync("/api/v1/auth/local/passkey", new { credentialJson = authenticator.Get("{\"challenge\":\"AAAA\",\"rpId\":\"localhost\"}") }, Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, login.StatusCode);
+        Assert.Equal("auth.passkey_not_started", (await login.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(Ct)).GetProperty("code").GetString());
+    }
+
     private HttpClient Client() => Browser.Create(_factory);
 
     private static Task<HttpResponseMessage> SetupAsync(HttpClient client, string userName = "lukas") =>

@@ -37,11 +37,11 @@ function server(providers = [{ name: 'local', type: 'local', displayName: 'Local
 
 const passkeys: Passkeys = { supported: () => true, get: async () => '{}', create: async () => '{"id":"new-key"}' }
 
-async function mountSecurity(fake: FakeServer, language: 'en' | 'de' = 'en') {
+async function mountSecurity(fake: FakeServer, language: 'en' | 'de' = 'en', passkeysOverride: Passkeys = passkeys) {
   const mounted = await mountOptions(fake, '/security', { language })
   const wrapper = mount(SecurityView, {
     attachTo: document.body,
-    global: { ...mounted.options.global, provide: { ...mounted.options.global.provide, [passkeysKey as symbol]: passkeys } },
+    global: { ...mounted.options.global, provide: { ...mounted.options.global.provide, [passkeysKey as symbol]: passkeysOverride } },
   })
   await flushPromises()
   return wrapper
@@ -204,6 +204,17 @@ describe('SecurityView', () => {
 
     expect(JSON.parse(fake.request('POST', '/api/v1/auth/local/passkeys')!.body)).toEqual({ credentialJson: '{"id":"new-key"}', name: 'Phone' })
     expect(wrapper.find('[data-test="passkey-added"]').exists()).toBe(true)
+  })
+
+  it('says that the device already has a passkey', async () => {
+    const failing: Passkeys = { ...passkeys, create: async () => Promise.reject(new DOMException('x', 'InvalidStateError')) }
+    const fake = server().on('POST', '/api/v1/auth/local/passkeys/creation-options', 200, { challenge: 'c' })
+    const wrapper = await mountSecurity(fake, 'en', failing)
+
+    await wrapper.get('form[data-test="add-passkey"]').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.get('[data-test="passkey-error"]').text()).toContain('already has a passkey')
   })
 
   it('links to the secrets section', async () => {

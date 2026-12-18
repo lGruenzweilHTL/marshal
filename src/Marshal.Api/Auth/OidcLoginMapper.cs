@@ -21,7 +21,8 @@ internal sealed partial class OidcLoginMapper(
         Result<IReadOnlyList<string>> roles = provisioner.RolesFor(provider, external);
         if (subject is null || roles.IsFailure)
         {
-            LogDenied(logger, provider.Name, subject);
+            LogDenied(logger, provider.Name);
+            LogDeniedSubject(logger, provider.Name, subject);
             context.Response.Redirect($"{context.Request.PathBase}/login?error=access_denied");
             context.HandleResponse();
             return;
@@ -71,6 +72,9 @@ internal sealed partial class OidcLoginMapper(
         return user;
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "OIDC login via {Provider} denied for subject {Subject}: no mapped group")]
-    private static partial void LogDenied(ILogger logger, string provider, string? subject);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "OIDC login via {Provider} denied: no mapped group or no subject claim")]
+    private static partial void LogDenied(ILogger logger, string provider);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "OIDC login via {Provider} denied for subject {Subject}")]
+    private static partial void LogDeniedSubject(ILogger logger, string provider, string? subject);
 }

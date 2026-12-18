@@ -6,6 +6,7 @@ import type { Schemas } from '../api/client'
 import { useApi } from '../api/inject'
 import { useLoad } from '../api/useLoad'
 import { useSubmit } from '../api/useSubmit'
+import { passkeyError, type PasskeyErrorKind } from '../auth/passkeyError'
 import { usePasskeys } from '../auth/passkeys'
 import { useFormat } from '../i18n/locale'
 import { AppButton, AppIcon, Badge, Banner, Card, Checkbox, CodeBlock, Dialog, ErrorBanner, Field, IconTile, ListCard, ListRow, LoadBoundary, Page, PageHeader, Section, useDesktop, type Tone } from '../ui'
@@ -95,17 +96,17 @@ const dates = (token: Token) =>
 
 const passkeyName = shallowRef('')
 const passkeyAdded = shallowRef(false)
-const passkeyFailed = shallowRef(false)
+const passkeyFailed = shallowRef<PasskeyErrorKind | null>(null)
 const addPasskey = useSubmit(async () => {
   passkeyAdded.value = false
-  passkeyFailed.value = false
+  passkeyFailed.value = null
   const options = await api.call((client) => client.POST('/api/v1/auth/local/passkeys/creation-options', { parseAs: 'text' }))
   if (options.error) return options
   let credentialJson: string
   try {
     credentialJson = await passkeys.create(options.data as string)
-  } catch {
-    passkeyFailed.value = true
+  } catch (error) {
+    passkeyFailed.value = passkeyError(error)
     return { data: undefined }
   }
   const result = await api.call((client) => client.POST('/api/v1/auth/local/passkeys', { body: { credentialJson, name: passkeyName.value || null } }))
@@ -229,7 +230,7 @@ const addPasskey = useSubmit(async () => {
           <AppButton type="submit" :icon="Plus" :loading="addPasskey.busy.value">{{ t('security.passkeys.add') }}</AppButton>
         </form>
         <Banner v-if="passkeyAdded" tone="success" :title="t('security.passkeys.added')" data-test="passkey-added" />
-        <Banner v-if="passkeyFailed" :title="t('security.passkeys.failed')" />
+        <Banner v-if="passkeyFailed" :title="t(`auth.passkeyError.${passkeyFailed}`)" data-test="passkey-error" />
         <ErrorBanner v-if="addPasskey.error.value" :error="addPasskey.error.value" />
       </Card>
     </Section>

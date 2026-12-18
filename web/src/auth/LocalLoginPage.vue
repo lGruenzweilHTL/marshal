@@ -8,6 +8,7 @@ import { useSubmit } from '../api/useSubmit'
 import { useUserSession } from '../session'
 import { AppButton, Banner, ErrorBanner, Field } from '../ui'
 import AuthLayout from './AuthLayout.vue'
+import { passkeyError, type PasskeyErrorKind } from './passkeyError'
 import { usePasskeys } from './passkeys'
 import { returnUrl } from './returnUrl'
 
@@ -20,7 +21,7 @@ const router = useRouter()
 const { t } = useI18n()
 
 const draft = reactive({ userName: '', password: '' })
-const passkeyFailed = shallowRef(false)
+const passkeyFailed = shallowRef<PasskeyErrorKind | null>(null)
 
 async function signedIn() {
   await user.refresh()
@@ -28,21 +29,21 @@ async function signedIn() {
 }
 
 const password = useSubmit(async () => {
-  passkeyFailed.value = false
+  passkeyFailed.value = null
   const result = await api.call((client) => client.POST('/api/v1/auth/local/login', { body: { userName: draft.userName, password: draft.password } }))
   if (!result.error) await signedIn()
   return result
 })
 
 const passkey = useSubmit(async () => {
-  passkeyFailed.value = false
+  passkeyFailed.value = null
   const options = await api.call((client) => client.POST('/api/v1/auth/local/passkey/options', { body: { userName: draft.userName || null }, parseAs: 'text' }))
   if (options.error) return options
   let credentialJson: string
   try {
     credentialJson = await passkeys.get(options.data as string)
-  } catch {
-    passkeyFailed.value = true
+  } catch (error) {
+    passkeyFailed.value = passkeyError(error)
     return { data: undefined }
   }
   const result = await api.call((client) => client.POST('/api/v1/auth/local/passkey', { body: { credentialJson } }))
@@ -62,7 +63,7 @@ const passkey = useSubmit(async () => {
       <AppButton variant="primary" size="lg" block :icon="KeyRound" data-test="passkey" :loading="passkey.busy.value" :disabled="password.busy.value" @click="passkey.submit()">
         {{ t('auth.local.passkey') }}
       </AppButton>
-      <Banner v-if="passkeyFailed" :title="t('auth.local.passkeyFailed')" />
+      <Banner v-if="passkeyFailed" :title="t(`auth.passkeyError.${passkeyFailed}`)" data-test="passkey-error" />
       <ErrorBanner v-if="passkey.error.value" :error="passkey.error.value" />
       <div class="or" role="separator"><span>{{ t('auth.local.or') }}</span></div>
     </template>

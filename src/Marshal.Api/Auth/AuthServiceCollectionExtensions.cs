@@ -13,7 +13,7 @@ namespace Marshal.Api.Auth;
 /// Authentication: machine tokens, the BFF session cookie (tickets server-side) and one OIDC handler per configured
 /// <c>oidc</c> provider.
 /// </summary>
-internal static class AuthServiceCollectionExtensions
+internal static partial class AuthServiceCollectionExtensions
 {
     public static IServiceCollection AddMarshalAuth(this IServiceCollection services, IConfiguration configuration)
     {
@@ -151,7 +151,9 @@ internal static class AuthServiceCollectionExtensions
         options.Events.OnTicketReceived = context => context.HttpContext.RequestServices.GetRequiredService<OidcLoginMapper>().MapAsync(context, provider);
         options.Events.OnRemoteFailure = context =>
         {
-            context.Response.Redirect($"{context.Request.PathBase}/login?error=login_failed");
+            string reason = RemoteFailureReason(context);
+            LogRemoteFailure(context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Marshal.Api.Auth.Oidc"), provider.Name, reason, context.Failure);
+            context.Response.Redirect($"{context.Request.PathBase}/login?error={reason}");
             context.HandleResponse();
             return Task.CompletedTask;
         };
@@ -159,4 +161,24 @@ internal static class AuthServiceCollectionExtensions
         foreach (string scope in provider.Scopes)
             options.Scope.Add(scope);
     }
+
+    /// <summary>
+    /// The <c>error</c> the login page shows: the browser lost the correlation cookie, the provider answered with an
+    /// error (<c>access_denied</c> keeps its own text), or anything else (<c>login_failed</c>).
+    /// </summary>
+    private static string RemoteFailureReason(RemoteFailureContext context)
+    {
+        string message = context.Failure?.Message ?? string.Empty;
+        if (message.Contains("Correlation failed", StringComparison.Ordinal) || message.Contains("Unable to unprotect the message.State", StringComparison.Ordinal))
+            return "cookie_blocked";
+
+        string? error = context.Request.HasFormContentType ? context.Request.Form["error"].ToString() : context.Request.Query["error"].ToString();
+        if (string.Equals(error, "access_denied", StringComparison.Ordinal))
+            return "access_denied";
+
+        return string.IsNullOrEmpty(error) ? "login_failed" : "provider_error";
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "OIDC login via {Provider} failed ({Reason})")]
+    private static partial void LogRemoteFailure(ILogger logger, string provider, string reason, Exception? failure);
 }

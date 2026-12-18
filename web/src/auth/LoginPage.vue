@@ -6,9 +6,10 @@ import { RouterLink, useRoute } from 'vue-router'
 import type { Schemas } from '../api/client'
 import { useApi } from '../api/inject'
 import { useLoad } from '../api/useLoad'
-import { AppButton, Banner, LoadBoundary } from '../ui'
+import { AppButton, Banner, ErrorBanner, LoadBoundary } from '../ui'
 import AuthLayout from './AuthLayout.vue'
 import { returnUrl } from './returnUrl'
+import { insecureContext } from './secureContext'
 
 /** The sign-in choices: one button per login provider; local sign-in opens its own page. */
 const api = useApi()
@@ -17,6 +18,19 @@ const { t } = useI18n()
 
 const providers = useLoad(() => api.call((client) => client.GET('/api/v1/auth/providers')))
 const setup = useLoad(() => api.call((client) => client.GET('/api/v1/auth/local/setup')), { isEmpty: () => false })
+/** A missing first-run setup is a 404; any other failure of the check is a real error the user should see. */
+const setupCheckFailed = computed(() => {
+  const error = setup.error.value
+  return error !== null && !(error.kind === 'problem' && error.status === 404)
+})
+const failure = computed(() => {
+  const error = route.query.error
+  if (typeof error !== 'string' || error === '') return null
+  return (
+    { access_denied: 'denied', cookie_blocked: 'cookieBlocked', provider_error: 'providerError' } as Record<string, 'denied' | 'cookieBlocked' | 'providerError'>
+  )[error] ?? 'failed'
+})
+const insecure = insecureContext()
 const target = computed(() => returnUrl(route.query))
 
 function serverLogin(provider: Schemas['LoginProviderInfo']): string {
@@ -31,7 +45,8 @@ function serverLogin(provider: Schemas['LoginProviderInfo']): string {
       <p class="ink-2">{{ t('auth.login.intro') }}</p>
     </div>
     <Banner v-if="route.query.reason === 'expired'" tone="info" :title="t('auth.login.expired')" data-test="expired" />
-    <Banner v-if="route.query.error === 'access_denied'" :title="t('auth.login.denied')" />
+    <Banner v-if="failure" :title="t(`auth.login.${failure}`)" data-test="login-error" />
+    <Banner v-if="insecure" tone="warning" :title="t('auth.login.insecure')" data-test="insecure" />
 
     <LoadBoundary :load="providers">
       <template #default="{ data }">
@@ -64,7 +79,12 @@ function serverLogin(provider: Schemas['LoginProviderInfo']): string {
       </template>
     </LoadBoundary>
 
-    <p v-if="setup.data.value?.available" class="t-body-s ink-2">
+    <ErrorBanner v-if="setupCheckFailed && setup.error.value" :error="setup.error.value" :title="t('auth.login.setupCheckFailed')" data-test="setup-check-failed">
+      <template #action>
+        <AppButton variant="secondary" size="sm" data-test="setup-retry" @click="setup.retry()">{{ t('actions.retry') }}</AppButton>
+      </template>
+    </ErrorBanner>
+    <p v-else-if="setup.data.value?.available" class="t-body-s ink-2">
       {{ t('auth.login.setup') }} <RouterLink to="/setup">{{ t('auth.login.setupLink') }}</RouterLink>
     </p>
   </AuthLayout>
