@@ -139,6 +139,29 @@ describe('PrinterView', () => {
     expect(dialog()).toBeNull()
   })
 
+  it('keeps the dialog and its token when the confirmation fails, and shows the error inside it', async () => {
+    const fake = server()
+      .on('POST', `${base}/controls`, 200, { status: 'confirmation_required', description: 'start printing benchy.gcode', token: 'tok-1' })
+      .on('POST', `${base}/controls/confirm`, 503, undefined)
+    const { wrapper } = await mountPrinter(fake)
+
+    await wrapper.get('[data-file="benchy.gcode"] [data-control="print"]').trigger('click')
+    await flushPromises()
+    dialog()!.querySelector<HTMLButtonElement>('[data-test="confirm"]')!.click()
+    await flushPromises()
+
+    expect(dialog()).not.toBeNull()
+    expect(dialog()!.querySelector('[role="alert"]')).not.toBeNull()
+
+    fake.on('POST', `${base}/controls/confirm`, 200, { status: 'done', description: 'start printing benchy.gcode' })
+    dialog()!.querySelector<HTMLButtonElement>('[data-test="confirm"]')!.click()
+    await flushPromises()
+
+    expect(fake.count('POST', `${base}/controls/confirm`)).toBe(2)
+    expect(JSON.parse(fake.request('POST', `${base}/controls/confirm`)!.body)).toEqual({ token: 'tok-1' })
+    expect(dialog()).toBeNull()
+  })
+
   it('cancelling the dialog sends nothing', async () => {
     const fake = server().on('POST', `${base}/controls`, 200, { status: 'confirmation_required', description: 'set the bed to 60 °C', token: 'tok-2' })
     const { wrapper } = await mountPrinter(fake)

@@ -28,8 +28,11 @@ export function usePrinterControls(printer: () => string, done?: () => void, wid
   const confirmation = useSubmit(async () => {
     const token = pending.value?.token ?? ''
     const result = await api.call((client) => client.POST('/api/v1/printers/{printer}/controls/confirm', { params: path(), body: widget ? { token, widget: true } : { token } }))
-    pending.value = null
-    if (result.data) done?.()
+    // A failed confirmation keeps the dialog and its token: the user can retry or dismiss it.
+    if (result.data) {
+      pending.value = null
+      done?.()
+    }
     return result
   })
 

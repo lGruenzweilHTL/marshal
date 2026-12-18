@@ -38,6 +38,7 @@ export const en = {
     callFailedDetail: 'The call failed ({detail}).',
   },
   widgets: {
+    printer: { refreshFailed: 'The printer state could not be refreshed. This is the state from the reply.' },
     music: {
       label: 'Music on {speaker}',
       nothing: 'Nothing is playing.',
@@ -234,6 +235,7 @@ export const de: Catalog<typeof en> = {
     callFailedDetail: 'Der Aufruf ist fehlgeschlagen ({detail}).',
   },
   widgets: {
+    printer: { refreshFailed: 'Der Druckerstatus konnte nicht aktualisiert werden. Das ist der Stand aus der Antwort.' },
     music: {
       label: 'Musik auf {speaker}',
       nothing: 'Es läuft nichts.',
