@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { createApiSession } from './client'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createApiSession, xhrUpload } from './client'
 import { FakeServer, json } from '../testing/fakeServer'
 
 const base = 'https://marshal.test'
@@ -105,5 +105,91 @@ describe('call', () => {
 
     expect((await api.fetch('/health')).data?.status).toBe(503)
     expect((await offline.fetch('/health')).error).toEqual({ kind: 'network' })
+  })
+})
+
+describe('failures at the edges', () => {
+  it('a 401 of a plain fetch triggers unauthorized', async () => {
+    const server = new FakeServer().on('GET', '/health', 401)
+    const api = createApiSession({ baseUrl: base, fetch: server.fetch })
+    let calls = 0
+    api.onUnauthorized(() => calls++)
+
+    const result = await api.fetch('/health')
+
+    expect(result.data?.status).toBe(401)
+    expect(calls).toBe(1)
+  })
+
+  it('a 401 of the antiforgery fetch triggers unauthorized', async () => {
+    const server = new FakeServer().on('GET', '/api/v1/auth/antiforgery', 401).on('POST', '/api/v1/auth/logout', 204)
+    const api = createApiSession({ baseUrl: base, fetch: server.fetch })
+    let calls = 0
+    api.onUnauthorized(() => calls++)
+
+    const result = await api.call((c) => c.POST('/api/v1/auth/logout'))
+
+    expect(result.error).toMatchObject({ kind: 'problem', status: 401 })
+    expect(calls).toBe(1)
+  })
+
+  it('a TypeError thrown outside the transport is unexpected, not network', async () => {
+    const api = createApiSession({ baseUrl: base, fetch: new FakeServer().fetch })
+
+    const result = await api.call(() => {
+      throw new TypeError('x is not a function')
+    })
+
+    expect(result.error?.kind).toBe('unexpected')
+  })
+
+  it('keeps the Retry-After seconds of a response', async () => {
+    const server = new FakeServer().on('GET', '/api/v1/tasks', 429, { code: 'rate_limited' }, { 'Retry-After': '30' })
+    const api = createApiSession({ baseUrl: base, fetch: server.fetch })
+
+    const result = await api.call((c) => c.GET('/api/v1/tasks'))
+
+    expect(result.error).toMatchObject({ kind: 'problem', status: 429, retryAfter: 30 })
+  })
+
+  it('ignores a Retry-After that is not a number of seconds', async () => {
+    const server = new FakeServer().on('GET', '/api/v1/tasks', 503, undefined, { 'Retry-After': 'Wed, 21 Oct 2026 07:28:00 GMT' })
+    const api = createApiSession({ baseUrl: base, fetch: server.fetch })
+
+    const result = await api.call((c) => c.GET('/api/v1/tasks'))
+
+    expect(result.error).toMatchObject({ kind: 'problem', status: 503 })
+    expect(result.error && 'retryAfter' in result.error ? result.error.retryAfter : undefined).toBeUndefined()
+  })
+
+  it('a rejected upload transport is a network error', async () => {
+    const server = new FakeServer().antiforgery('t')
+    const api = createApiSession({ baseUrl: base, fetch: server.fetch, upload: () => Promise.reject(new TypeError('Failed to fetch')) })
+
+    const result = await api.upload('/api/v1/artifacts', new FormData())
+
+    expect(result.error).toEqual({ kind: 'network' })
+  })
+})
+
+describe('xhrUpload', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('rejects when the request times out', async () => {
+    const listeners = new Map<string, () => void>()
+    const instance = {
+      upload: { addEventListener: () => {} },
+      addEventListener: (name: string, listener: () => void) => listeners.set(name, listener),
+      open: () => {},
+      setRequestHeader: () => {},
+      timeout: 0,
+      send: () => queueMicrotask(() => listeners.get('timeout')?.()),
+    }
+    vi.stubGlobal('XMLHttpRequest', function () {
+      return instance
+    })
+
+    await expect(xhrUpload('https://marshal.test/up', new FormData(), {}, () => {})).rejects.toBeInstanceOf(TypeError)
+    expect(instance.timeout).toBeGreaterThan(0)
   })
 })

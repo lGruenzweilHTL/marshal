@@ -3,7 +3,7 @@ export type ApiError =
   /** No response: the server or the network could not be reached. */
   | { kind: 'network' }
   /** An error status, with the ProblemDetails `code`, `detail` and `traceId` when the body carries them. */
-  | { kind: 'problem'; status: number; code?: string; detail?: string; traceId?: string; errors?: ProblemError[] }
+  | { kind: 'problem'; status: number; code?: string; detail?: string; traceId?: string; errors?: ProblemError[]; retryAfter?: number }
   /** Anything thrown while preparing the request or reading the response. */
   | { kind: 'unexpected'; cause: unknown }
 
@@ -25,26 +25,37 @@ export class ApiFailure extends Error {
   }
 }
 
-/** `fetch` rejects with a TypeError when no response arrives (offline, DNS, refused, CORS). */
-export function isNetworkFailure(cause: unknown): boolean {
-  return cause instanceof TypeError
+/**
+ * Runs the transport (`fetch` or the upload) and turns its rejection into a network failure: `fetch` rejects with a
+ * TypeError when no response arrives (offline, DNS, refused, CORS). Only the transport call is wrapped, so a TypeError
+ * from our own code stays `unexpected`. An abort is not a network failure and passes through.
+ */
+export async function reach<T>(transport: () => Promise<T>): Promise<T> {
+  try {
+    return await transport()
+  } catch (cause) {
+    if (cause instanceof TypeError) throw new ApiFailure({ kind: 'network' })
+    throw cause
+  }
 }
 
-/** Maps anything thrown during a call to an {@link ApiError}. */
+/** Maps anything thrown during a call to an {@link ApiError}; unknown causes are logged once. */
 export function fromThrown(cause: unknown): ApiError {
   if (cause instanceof ApiFailure) return cause.error
-  if (isNetworkFailure(cause)) return { kind: 'network' }
+  if (!(cause instanceof DOMException && cause.name === 'AbortError')) console.error(cause)
   return { kind: 'unexpected', cause }
 }
 
 /** The problem error for an error response; `body` is the parsed JSON body when there was one. */
-export function fromResponse(status: number, body: unknown): ApiError {
+export function fromResponse(status: number, body: unknown, headers?: Headers): ApiError {
   const problem = body && typeof body === 'object' ? (body as Record<string, unknown>) : {}
   const text = (key: string) => (typeof problem[key] === 'string' && problem[key] !== '' ? (problem[key] as string) : undefined)
   const errors = Array.isArray(problem.errors)
     ? (problem.errors as unknown[]).filter((entry): entry is ProblemError => !!entry && typeof (entry as ProblemError).message === 'string')
     : undefined
-  return { kind: 'problem', status, code: text('code'), detail: text('detail'), traceId: text('traceId'), ...(errors ? { errors } : {}) }
+  const seconds = Number(headers?.get('Retry-After'))
+  const retryAfter = Number.isInteger(seconds) && seconds > 0 ? seconds : undefined
+  return { kind: 'problem', status, code: text('code'), detail: text('detail'), traceId: text('traceId'), ...(errors ? { errors } : {}), ...(retryAfter ? { retryAfter } : {}) }
 }
 
 /** Reads an error response body as JSON when it is JSON; anything else counts as no body. */

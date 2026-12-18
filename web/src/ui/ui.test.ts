@@ -87,6 +87,26 @@ describe('Badge, Banner, Segmented, Switch', () => {
     expect(wrapper.text()).toContain('Trace id 00-ab-01')
   })
 
+  it('lists the errors of a problem with path and position', () => {
+    const wrapper = mount(ErrorBanner, {
+      props: { error: { kind: 'problem', status: 422, errors: [{ path: 'tasks.0.cron', line: 4, column: 3, message: 'Invalid cron.' }, { message: 'Second.' }] } },
+      global: global(),
+    })
+    const items = wrapper.findAll('li').map((item) => item.text())
+    expect(items).toHaveLength(2)
+    expect(items[0]).toContain('tasks.0.cron')
+    expect(items[0]).toContain('4')
+    expect(items[0]).toContain('Invalid cron.')
+    expect(items[1]).toBe('Second.')
+  })
+
+  it('says so when a server error has no body', () => {
+    const wrapper = mount(ErrorBanner, { props: { error: { kind: 'problem', status: 500 } }, global: global() })
+    expect(wrapper.text()).toContain('HTTP 500')
+    const withBody = mount(ErrorBanner, { props: { error: { kind: 'problem', status: 500, detail: 'x', code: 'server.unexpected' } }, global: global() })
+    expect(withBody.text()).not.toContain('HTTP 500')
+  })
+
   it('marks the selected segment as pressed and switches on click', async () => {
     const wrapper = mount(Segmented, {
       props: { label: 'View', options: [{ value: 'graph', label: 'Graph' }, { value: 'scatter', label: 'Scatter' }], modelValue: 'graph' },
