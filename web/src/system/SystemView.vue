@@ -9,13 +9,13 @@ import { useFormat } from '../i18n/locale'
 import { useUserSession } from '../session'
 import KillSwitch from '../tasks/KillSwitch.vue'
 import { Badge, Card, IconTile, KeyValueList, ListCard, ListRow, LoadBoundary, Page, PageHeader, Section, useDesktop, type Tone } from '../ui'
-import { loadHealth, type HealthCheck, type HealthReport } from './health'
+import { loadHealth, type HealthReport, type HealthStatus } from './health'
 
 /** Health checks, version and API versions, the kill switch and (for admins) the way to the configuration. */
 const api = useApi()
 const user = useUserSession()
 const desktop = useDesktop()
-const { t, te } = useI18n()
+const { t, te, locale } = useI18n()
 const format = useFormat()
 
 const info = useLoad(() => api.call((client) => client.GET('/api/v1/system')), { isEmpty: () => false })
@@ -24,10 +24,16 @@ const tasks = useLoad(() => api.call((client) => client.GET('/api/v1/tasks')), {
 const running = computed(() => (tasks.data.value ?? []).filter((task) => task.status === 'running').length)
 const isAdmin = computed(() => user.current.value?.roles.includes('admin') === true)
 
-const tones: Record<HealthCheck['status'], Tone> = { healthy: 'success', degraded: 'warning', unhealthy: 'danger' }
+const tones: Record<HealthStatus, Tone> = { healthy: 'success', degraded: 'warning', unhealthy: 'danger' }
 const icons: Record<string, Component> = { database: Database, config: FileCog, secrets: KeyRound, mcp: Plug, memory: Bot, homeassistant: House }
-const checkName = (name: string) => (te(`system.checks.${name}`) ? t(`system.checks.${name}`) : name)
-const checkDetail = (check: HealthCheck) => [check.description, ...(check.warnings ?? [])].filter(Boolean).join(' · ') || undefined
+// A component is `<area>` or `<area>:<what>` (for example `mcp:paperless`); the area names the row.
+const area = (component: string) => component.split(':', 1)[0]!
+const componentLabel = (component: string) => {
+  const name = te(`system.checks.${area(component)}`) ? t(`system.checks.${area(component)}`) : area(component)
+  const rest = component.slice(area(component).length + 1)
+  return rest ? `${name} · ${rest}` : name
+}
+const message = (warning: Schemas['HealthWarningView']) => (locale.value === 'de' ? warning.message.de : warning.message.en)
 const sourceIcons: Record<string, Component> = { ha: House, calendar: CalendarDays, printer: Printer, mail: Mail, executor: Terminal, 'uptime-kuma': Activity }
 const simulatedIcons: Record<string, Component> = { home_assistant: House, caldav: CalendarDays, printers: Printer, mail: Mail, rss: Rss, notes: NotebookText }
 const simulatedName = (name: string) => (te(`system.demo.names.${name}`) ? t(`system.demo.names.${name}`) : name)
@@ -55,9 +61,13 @@ const about = (data: { version: string; supportedApiVersions: string[]; deprecat
           <LoadBoundary :load="health">
             <template #default="{ data }">
               <ListCard :label="t('system.health')">
-                <ListRow v-for="(check, name) in data.checks" :key="name" :data-check="name" :title="checkName(String(name))" :subtitle="checkDetail(check)">
-                  <template #lead><IconTile :icon="icons[name] ?? HeartPulse" :tone="check.status === 'healthy' ? 'neutral' : tones[check.status]" /></template>
-                  <template #trail><Badge :tone="tones[check.status]" dot :label="t(`system.status.${check.status}`)" /></template>
+                <ListRow v-if="data.warnings === null" data-test="details-unavailable" :title="t('system.detailsUnavailable')" />
+                <ListRow v-else-if="data.warnings.length === 0" data-test="all-good" :title="t('system.allGood')">
+                  <template #lead><IconTile :icon="HeartPulse" /></template>
+                </ListRow>
+                <ListRow v-for="warning in data.warnings ?? []" :key="`${warning.component}/${warning.code}`" :data-warning="warning.code" :title="message(warning)" :subtitle="componentLabel(warning.component)">
+                  <template #lead><IconTile :icon="icons[area(warning.component)] ?? HeartPulse" :tone="warning.severity === 'error' ? 'danger' : 'warning'" /></template>
+                  <template #trail><Badge :tone="warning.severity === 'error' ? 'danger' : 'warning'" dot :label="t(`system.severity.${warning.severity}`)" /></template>
                 </ListRow>
               </ListCard>
             </template>

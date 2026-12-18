@@ -117,7 +117,7 @@ docker compose logs marshal
 curl -k https://<host>/health
 ```
 
-`/health` returns `{"status":"healthy",...}` or `degraded` (both HTTP 200). Open the **Chat** view in the web interface and send a message.
+`/health` returns `{"status":"healthy"}` or `{"status":"degraded"}` (both HTTP 200). Open the **Chat** view in the web interface and send a message.
 
 ## Troubleshooting
 

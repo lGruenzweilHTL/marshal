@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Marshal.Abstractions.Mcp;
+using Marshal.Abstractions.Tokens;
 using Marshal.Api.Health;
 using Marshal.Core.Mcp;
 using Marshal.Core.Secrets;
@@ -16,7 +17,7 @@ namespace Marshal.Api.Tests.Http;
 public sealed class HealthApiTests
 {
     [Fact]
-    public async Task Health_Anonymous_ReportsChecks()
+    public async Task Health_Anonymous_ReturnsOnlyTheOverallStatus()
     {
         using var factory = new MarshalApiFactory();
 
@@ -24,14 +25,36 @@ public sealed class HealthApiTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         JsonElement body = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal(["status"], body.EnumerateObject().Select(property => property.Name));
         Assert.Equal("healthy", body.GetProperty("status").GetString());
-        JsonElement checks = body.GetProperty("checks");
-        Assert.Equal("healthy", checks.GetProperty("database").GetProperty("status").GetString());
-        Assert.Equal("healthy", checks.GetProperty("config").GetProperty("status").GetString());
-        Assert.Equal("healthy", checks.GetProperty("secrets").GetProperty("status").GetString());
-        Assert.Equal("healthy", checks.GetProperty("mcp").GetProperty("status").GetString());
-        Assert.Equal("healthy", checks.GetProperty("memory").GetProperty("status").GetString());
-        Assert.Equal("healthy", checks.GetProperty("tools").GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task Health_Degraded_Returns200WithoutNamingTheProblem()
+    {
+        using var factory = new MarshalApiFactory();
+        HttpClient client = factory.CreateClient();
+        factory.Services.GetRequiredService<SecretHealth>().Set(["printers[0].apiKeySecret (moonraker_voron)"]);
+
+        HttpResponseMessage response = await client.GetAsync("/health", Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        string body = await response.Content.ReadAsStringAsync(Ct);
+        Assert.Equal("""{"status":"degraded"}""", body);
+    }
+
+    [Fact]
+    public async Task Health_Unhealthy_Returns503WithoutDescription()
+    {
+        using var factory = new MarshalApiFactory
+        {
+            TestServices = services => services.AddHealthChecks().AddCheck("broken", () => HealthCheckResult.Unhealthy("database is locked at /data/marshal.db")),
+        };
+
+        HttpResponseMessage response = await factory.CreateClient().GetAsync("/health", Ct);
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal("""{"status":"unhealthy"}""", await response.Content.ReadAsStringAsync(Ct));
     }
 
     [Fact]
@@ -39,11 +62,10 @@ public sealed class HealthApiTests
     {
         using var factory = new MarshalApiFactory(new Dictionary<string, string?> { ["tools:core:0"] = "agent", ["tools:core:1"] = "printr" });
 
-        JsonElement body = await factory.CreateClient().GetFromJsonAsync<JsonElement>("/health", Ct);
+        JsonElement warning = Assert.Single(await WarningsAsync(factory), entry => entry.GetProperty("code").GetString() == "tools.unknown_core_namespace");
 
-        JsonElement tools = body.GetProperty("checks").GetProperty("tools");
-        Assert.Equal("degraded", tools.GetProperty("status").GetString());
-        Assert.Equal(["tools.core: unknown namespace 'printr'"], tools.GetProperty("warnings").EnumerateArray().Select(warning => warning.GetString()));
+        Assert.Equal("tools:printr", warning.GetProperty("component").GetString());
+        Assert.Equal("degraded", (await factory.CreateClient().GetFromJsonAsync<JsonElement>("/health", Ct)).GetProperty("status").GetString());
     }
 
     [Fact]
@@ -69,14 +91,11 @@ public sealed class HealthApiTests
         await File.WriteAllTextAsync(Path.Combine(factory.ConfigDirectory, "mcp", "search.yaml"), "id: search\ntransport: http\nurl: http://127.0.0.1:1/mcp\n", Ct);
         await File.WriteAllTextAsync(Path.Combine(factory.ConfigDirectory, "mcp", "bad.yaml"), "id: home_assistant\ntransport: http\nurl: http://ha/api/mcp\n", Ct);
 
-        HttpResponseMessage response = await factory.CreateClient().GetAsync("/health", Ct);
+        JsonElement[] warnings = await WarningsAsync(factory);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        JsonElement mcp = (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("checks").GetProperty("mcp");
-        Assert.Equal("degraded", mcp.GetProperty("status").GetString());
-        string[] warnings = [.. mcp.GetProperty("warnings").EnumerateArray().Select(warning => warning.GetString()!)];
-        Assert.Contains(warnings, warning => warning.StartsWith("MCP server search is down", StringComparison.Ordinal));
-        Assert.Contains(warnings, warning => warning.StartsWith("mcp/bad.yaml: ", StringComparison.Ordinal));
+        Assert.Contains(warnings, warning => warning.GetProperty("code").GetString() == "mcp.unreachable" && warning.GetProperty("component").GetString() == "mcp:search");
+        Assert.Contains(warnings, warning => warning.GetProperty("code").GetString() == "mcp.config_rejected" && warning.GetProperty("component").GetString() == "mcp:bad.yaml");
+        Assert.Equal(HttpStatusCode.OK, (await factory.CreateClient().GetAsync("/health", Ct)).StatusCode);
     }
 
     [Fact]
@@ -89,13 +108,9 @@ public sealed class HealthApiTests
         Directory.CreateDirectory(Path.Combine(factory.ConfigDirectory, "mcp"));
         await File.WriteAllTextAsync(Path.Combine(factory.ConfigDirectory, "mcp", "ha.yaml"), "id: ha\ntransport: http\nurl: http://ha/api/mcp\nuntrustedTools: [todo__get_itemz]\n", Ct);
 
-        HttpResponseMessage response = await factory.CreateClient().GetAsync("/health", Ct);
+        JsonElement warning = Assert.Single(await WarningsAsync(factory), entry => entry.GetProperty("code").GetString() == "mcp.untrusted_tools_unmatched");
 
-        JsonElement mcp = (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("checks").GetProperty("mcp");
-        Assert.Equal("degraded", mcp.GetProperty("status").GetString());
-        Assert.Contains("1 of 1 servers connected", mcp.GetProperty("description").GetString(), StringComparison.Ordinal);
-        string warning = Assert.Single(mcp.GetProperty("warnings").EnumerateArray()).GetString()!;
-        Assert.Contains("todo__get_itemz", warning, StringComparison.Ordinal);
+        Assert.Contains("todo__get_itemz", warning.GetProperty("message").GetProperty("en").GetString(), StringComparison.Ordinal);
     }
 
     private sealed class FakeTransports(FakeMcpServer server) : IMcpTransportFactory
@@ -110,10 +125,10 @@ public sealed class HealthApiTests
         HttpClient client = factory.CreateClient();
         factory.Services.GetRequiredService<SecretHealth>().Set(["printers[0].apiKeySecret (moonraker_voron)"]);
 
-        string body = await client.GetStringAsync("/health", Ct);
+        JsonElement warning = Assert.Single(await WarningsAsync(factory), entry => entry.GetProperty("code").GetString() == "secrets.missing");
 
-        Assert.Contains("\"degraded\"", body, StringComparison.Ordinal);
-        Assert.Contains("printers[0].apiKeySecret (moonraker_voron)", body, StringComparison.Ordinal);
+        Assert.Contains("printers[0].apiKeySecret (moonraker_voron)", warning.GetProperty("message").GetProperty("en").GetString(), StringComparison.Ordinal);
+        Assert.Equal("degraded", (await client.GetFromJsonAsync<JsonElement>("/health", Ct)).GetProperty("status").GetString());
     }
 
     [Fact]
@@ -124,10 +139,10 @@ public sealed class HealthApiTests
         await File.WriteAllTextAsync(Path.Combine(factory.ConfigDirectory, "satellites.yaml"), "satellites: [broken\n", Ct);
         factory.Services.GetRequiredService<Core.Configuration.YamlConfigFile<Core.Satellites.SatellitesFile>>().Reload();
 
-        string body = await client.GetStringAsync("/health", Ct);
+        JsonElement warning = Assert.Single(await WarningsAsync(factory), entry => entry.GetProperty("code").GetString() == "config.reload_failed");
 
-        Assert.Contains("satellites.yaml", body, StringComparison.Ordinal);
-        Assert.Contains("\"degraded\"", body, StringComparison.Ordinal);
+        Assert.Contains("satellites.yaml", warning.GetProperty("message").GetProperty("en").GetString(), StringComparison.Ordinal);
+        Assert.Equal("degraded", (await client.GetFromJsonAsync<JsonElement>("/health", Ct)).GetProperty("status").GetString());
     }
 
     [Fact]
@@ -137,9 +152,16 @@ public sealed class HealthApiTests
         Directory.CreateDirectory(Path.Combine(factory.ConfigDirectory, "skills", "broken"));
         await File.WriteAllTextAsync(Path.Combine(factory.ConfigDirectory, "skills", "broken", "SKILL.md"), "---\nname: broken\n---\nBody\n", Ct);
 
-        string body = await factory.CreateClient().GetStringAsync("/health", Ct);
+        JsonElement warning = Assert.Single(await WarningsAsync(factory), entry => entry.GetProperty("code").GetString() == "config.skill_rejected");
 
-        Assert.Contains("skills/broken/SKILL.md", body, StringComparison.Ordinal);
+        Assert.Contains("broken/SKILL.md", warning.GetProperty("message").GetProperty("en").GetString(), StringComparison.Ordinal);
+    }
+
+    private static async Task<JsonElement[]> WarningsAsync(MarshalApiFactory factory)
+    {
+        HttpClient admin = await factory.ClientWithTokenAsync(ApiScopes.Admin);
+        JsonElement body = await admin.GetFromJsonAsync<JsonElement>("/api/v1/system/health", Ct);
+        return [.. body.GetProperty("warnings").EnumerateArray()];
     }
 
     private sealed class PlainFactory(DbContextOptions<MarshalDbContext> options) : IDbContextFactory<MarshalDbContext>

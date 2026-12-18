@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Marshal.Abstractions.Guard;
 using Marshal.Abstractions.Identity;
 using Marshal.Abstractions.Satellites;
@@ -42,7 +41,7 @@ public sealed class HomeAssistantHostTests
     {
         using var factory = new MarshalApiFactory(new Dictionary<string, string?>(_ha));
         await File.WriteAllTextAsync(Path.Combine(factory.SecretsDirectory, "ha_token"), "token\n", Ct);
-        HttpClient client = factory.CreateClient();
+        _ = factory.Server;
         IServiceProvider services = factory.Services;
 
         Assert.Contains(services.GetServices<IRiskTargetResolver>(), resolver => resolver is HaTargetResolver);
@@ -54,24 +53,25 @@ public sealed class HomeAssistantHostTests
         Assert.NotNull(tools.FindById(new ToolId("places", "find")));
         Assert.NotNull(tools.FindById(new ToolId("places", "create_here")));
 
-        using var health = JsonDocument.Parse(await client.GetStringAsync("/health", Ct));
-        Assert.Equal("degraded", health.RootElement.GetProperty("checks").GetProperty("homeassistant").GetProperty("status").GetString());
+        Assert.Contains("homeassistant.disconnected", await HealthCodesAsync(factory), StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task NotConfigured_InertWithoutTimersOrConnection()
     {
         using var factory = new MarshalApiFactory();
-        HttpClient client = factory.CreateClient();
+        _ = factory.Server;
 
         ToolSnapshot tools = await factory.Services.GetRequiredService<IToolRegistry>().RefreshAsync(Ct);
         Assert.Null(tools.FindById(new ToolId("timers", "start")));
         Assert.Null(tools.FindById(new ToolId("places", "find")));
         Assert.Null(tools.FindById(new ToolId("places", "create_here")));
         Assert.Null(factory.Services.GetRequiredService<IHomeAssistantCache>().Current);
-        using var health = JsonDocument.Parse(await client.GetStringAsync("/health", Ct));
-        Assert.Equal("healthy", health.RootElement.GetProperty("checks").GetProperty("homeassistant").GetProperty("status").GetString());
+        Assert.DoesNotContain("homeassistant.disconnected", await HealthCodesAsync(factory), StringComparison.Ordinal);
     }
+
+    private static async Task<string> HealthCodesAsync(MarshalApiFactory factory) =>
+        await (await factory.ClientWithTokenAsync(Marshal.Abstractions.Tokens.ApiScopes.Admin)).GetStringAsync("/api/v1/system/health", Ct);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 }

@@ -71,7 +71,7 @@ marshal: startup failed (2 errors)
 | Symptom | Cause | Fix |
 |---|---|---|
 | Memory misses a fact in another language | The embedding model is not multilingual. | Use a multilingual model; Marshal re-embeds at the next start. |
-| `/health` memory check unhealthy | The `sqlite-vec` extension did not load. | Check the image platform and `/health` text; use the official image. |
+| `/health` is `unhealthy` with the `memory.vector_search_unavailable` warning | The `sqlite-vec` extension did not load. | Check the image platform and the `memory.vector_search_unavailable` warning on the **System** page; use the official image. |
 | Wrong project active | Inferred activation. | Say "not that project" ( `memory.correct_project`) or fix aliases in **Memory**, Projects. |
 | A remembered fact is gone | Soft-deleted or superseded. | Open the chunk history in **Memory**. |
 

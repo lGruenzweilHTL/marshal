@@ -128,7 +128,7 @@ Beispiele: ein Anstieg von `marshal.runs{outcome="error"}`, viele `marshal.tool.
 
 ## Logs und Zustand
 
-Setz die Log-Stufe mit `logging.logLevel.default` (eine Stufe Debug oder Trace gibt beim Start auch Stacktraces für Konfigurationsfehler aus). `GET /health` braucht keine Authentifizierung, liefert keine Werte und meldet die Prüfungen `database`, `config`, `secrets`, `mcp`, `memory` (sqlite-vec) und `homeassistant`. `unhealthy` liefert HTTP 503, `degraded` (zum Beispiel ein optionales Secret, das sich nicht auflöst) liefert 200 mit Warnungen.
+Setz die Log-Stufe mit `logging.logLevel.default` (eine Stufe Debug oder Trace gibt beim Start auch Stacktraces für Konfigurationsfehler aus). `GET /health` braucht keine Authentifizierung und liefert nur den Gesamtstatus (`healthy`, `degraded` oder `unhealthy`). `unhealthy` liefert HTTP 503, `degraded` (zum Beispiel ein optionales Secret, das sich nicht auflöst) liefert 200. Die Details, eine Warnung pro Problem, stehen in `GET /api/v1/system/health` für angemeldete Benutzer und auf der Seite **System**.
 
 ```sh
 curl -s http://<marshal>:8080/health

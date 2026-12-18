@@ -113,15 +113,8 @@ export function createPreviewServer(scenario: ScenarioName, language: Language, 
   })
   server.handle('GET', '/health', () => {
     if (scenario === 'offline') throw new TypeError('Failed to fetch')
-    if (scenario === 'failing') return json(503, { status: 'unhealthy', checks: { database: { status: 'unhealthy', description: 'Database is locked.', warnings: null } } })
-    return json(200, {
-      status: 'degraded',
-      checks: {
-        database: { status: 'healthy', description: null, warnings: null },
-        homeassistant: { status: 'healthy', description: null, warnings: null },
-        mcp: { status: 'degraded', description: 'notes-search is down.', warnings: ['notes-search: process exited with code 1'] },
-      },
-    })
+    if (scenario === 'failing') return json(503, { status: 'unhealthy' })
+    return json(200, { status: 'degraded' })
   })
   server.handle('GET', '/api/v1/artifacts/{id}/content', () => {
     if (scenario === 'failing') return problem()

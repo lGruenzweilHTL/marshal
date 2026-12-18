@@ -233,7 +233,7 @@ public sealed class PluginApiTests : IAsyncLifetime
         JsonElement error = Assert.Single(summary.GetProperty("errors").EnumerateArray(), entry => entry.GetProperty("file").GetString() == "plugins.yaml");
         Assert.True(error.GetProperty("previousVersionActive").GetBoolean());
         Assert.Equal("http://shades.lan/", Catalog.Find("sunshade")!.Configuration!.Connections["api"].Url.ToString());
-        Assert.Contains("plugins.yaml", await admin.GetStringAsync("/health", Ct), StringComparison.Ordinal);
+        Assert.Contains("plugins.yaml", await admin.GetStringAsync("/api/v1/system/health", Ct), StringComparison.Ordinal);
     }
 
     private async Task<HttpResponseMessage> DecideAsync(HttpClient client, bool approve) =>
