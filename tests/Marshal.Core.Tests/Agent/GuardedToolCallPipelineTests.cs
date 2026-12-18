@@ -102,6 +102,61 @@ public sealed class GuardedToolCallPipelineTests
     }
 
     [Fact]
+    public async Task Invoke_ToolThrowsTaskCanceledWithoutCallerCancel_ReturnsToolTimeout()
+    {
+        FakeTool tool = FakeTool.Safe().Returns(_ => throw new TaskCanceledException("timed out"));
+        (IToolCallPipeline pipeline, MarshalExecutionContext context) = await CreateAsync(TestExecutionContext.Text(), tool);
+
+        ToolCallOutcome outcome = await pipeline.CallAsync(Request("test_safe", context), Ct);
+
+        Assert.Equal("tool.timeout", outcome.Result?.Error.Code);
+        Assert.Equal(Marshal.Abstractions.ErrorType.Unavailable, outcome.Result?.Error.Type);
+    }
+
+    [Fact]
+    public async Task Invoke_ToolThrowsTimeout_ReturnsToolTimeout()
+    {
+        FakeTool tool = FakeTool.Safe().Returns(_ => throw new TimeoutException());
+        (IToolCallPipeline pipeline, MarshalExecutionContext context) = await CreateAsync(TestExecutionContext.Text(), tool);
+
+        ToolCallOutcome outcome = await pipeline.CallAsync(Request("test_safe", context), Ct);
+
+        Assert.Equal("tool.timeout", outcome.Result?.Error.Code);
+    }
+
+    [Fact]
+    public async Task Invoke_ToolThrowsIo_ReturnsToolUnavailable()
+    {
+        FakeTool tool = FakeTool.Safe().Returns(_ => throw new IOException("pipe"));
+        (IToolCallPipeline pipeline, MarshalExecutionContext context) = await CreateAsync(TestExecutionContext.Text(), tool);
+
+        ToolCallOutcome outcome = await pipeline.CallAsync(Request("test_safe", context), Ct);
+
+        Assert.Equal("tool.unavailable", outcome.Result?.Error.Code);
+    }
+
+    [Fact]
+    public async Task Invoke_CallerCancels_Propagates()
+    {
+        using var cts = new CancellationTokenSource();
+        FakeTool tool = FakeTool.Safe().Returns(_ => { cts.Cancel(); throw new OperationCanceledException(cts.Token); });
+        (IToolCallPipeline pipeline, MarshalExecutionContext context) = await CreateAsync(TestExecutionContext.Text(), tool);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pipeline.CallAsync(Request("test_safe", context), cts.Token));
+    }
+
+    [Fact]
+    public async Task Invoke_ToolThrows_MessageNamesTool()
+    {
+        FakeTool tool = FakeTool.Safe().Returns(_ => throw new InvalidOperationException("boom"));
+        (IToolCallPipeline pipeline, MarshalExecutionContext context) = await CreateAsync(TestExecutionContext.Text(), tool);
+
+        ToolCallOutcome outcome = await pipeline.CallAsync(Request("test_safe", context), Ct);
+
+        Assert.Contains("test.safe", outcome.Result?.Error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Confirm_Interactive_FrozenIntoSession()
     {
         var tool = FakeTool.Confirm();

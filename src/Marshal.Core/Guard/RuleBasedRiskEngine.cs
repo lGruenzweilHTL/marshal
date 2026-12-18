@@ -3,6 +3,8 @@ using System.Text.Json;
 using Marshal.Abstractions;
 using Marshal.Abstractions.Guard;
 using Marshal.Abstractions.Tools;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace Marshal.Core.Guard;
@@ -12,8 +14,10 @@ namespace Marshal.Core.Guard;
 /// Target rules are evaluated per resolved target and the highest tier wins; unresolvable targets fail closed
 /// to confirm.
 /// </summary>
-public sealed class RuleBasedRiskEngine(IOptionsMonitor<RiskRulesFile> rules, IEnumerable<IRiskTargetResolver> resolvers) : IRiskEngine
+public sealed partial class RuleBasedRiskEngine(IOptionsMonitor<RiskRulesFile> rules, IEnumerable<IRiskTargetResolver> resolvers, ILogger<RuleBasedRiskEngine>? logger = null) : IRiskEngine
 {
+    private readonly ILogger<RuleBasedRiskEngine> _logger = logger ?? NullLogger<RuleBasedRiskEngine>.Instance;
+
     private static readonly ConditionalWeakTable<RiskRulesFile, IReadOnlyList<RiskRule>> _compiled = [];
 
     private readonly Dictionary<string, IRiskTargetResolver> _resolvers = resolvers.ToDictionary(resolver => resolver.Namespace, StringComparer.Ordinal);
@@ -164,7 +168,11 @@ public sealed class RuleBasedRiskEngine(IOptionsMonitor<RiskRulesFile> rules, IE
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             // A broken resolver must not make a call safe.
+            LogResolverFailed(_logger, exception, id.ToString());
             return null;
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Risk target resolver for {Tool} threw an exception; the call needs confirmation")]
+    private static partial void LogResolverFailed(ILogger logger, Exception exception, string tool);
 }

@@ -615,6 +615,37 @@ public sealed class McpToolSourceTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Call_ArgumentSerializationFails_KeepsConnection()
+    {
+        _server.WithTool("run");
+        McpToolSource source = await StartAsync(FakeMcpServerCatalog.Server("custom"));
+        ITool tool = Assert.Single(await source.GetToolsAsync(Ct));
+
+        // Duplicate property names cannot become a dictionary.
+        Result<ToolOutput> result = await tool.InvokeAsync(Invocation("""{"a":1,"a":2}"""), Ct);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("mcp.call_failed", result.Error.Code);
+        Assert.Equal(McpServerState.Connected, source.Status.State);
+        Assert.Equal(1, _server.Connections);
+        Assert.True((await tool.InvokeAsync(Invocation("{}"), Ct)).IsSuccess);
+    }
+
+    [Fact]
+    public async Task Call_ErrorWithoutContent_HasFallbackMessage()
+    {
+        _server.WithTool("run");
+        _server.Handler = (_, _) => new CallToolResult { IsError = true, Content = [] };
+        ITool tool = Assert.Single(await (await StartAsync(FakeMcpServerCatalog.Server("custom"))).GetToolsAsync(Ct));
+
+        Result<ToolOutput> result = await tool.InvokeAsync(Invocation("{}"), Ct);
+
+        Assert.Equal("mcp.tool_error", result.Error.Code);
+        Assert.False(string.IsNullOrWhiteSpace(result.Error.Message));
+        Assert.Contains("custom", result.Error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Invoke_NonTextContent_IsSummarized()
     {
         _server.WithTool("snapshot");

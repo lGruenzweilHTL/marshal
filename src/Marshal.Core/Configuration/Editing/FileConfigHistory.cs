@@ -47,7 +47,7 @@ public sealed partial class FileConfigHistory(IConfigFileStore store, string dir
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            return Task.FromResult<Result<ConfigHistoryEntry?>>(new Error(ConfigFileErrors.Io, $"The history copy of '{relativePath}' failed: {exception.GetType().Name}.", ErrorType.Failure));
+            return Task.FromResult<Result<ConfigHistoryEntry?>>(new Error(ConfigFileErrors.Io, $"The history copy of '{relativePath}' failed: {ConfigFileErrors.Cause(exception)}.", ErrorType.Failure));
         }
     }
 
@@ -88,7 +88,7 @@ public sealed partial class FileConfigHistory(IConfigFileStore store, string dir
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            return new Error(ConfigFileErrors.Io, $"The history copy {id} could not be read: {exception.GetType().Name}.", ErrorType.Failure);
+            return new Error(ConfigFileErrors.Io, $"The history copy {id} could not be read: {ConfigFileErrors.Cause(exception)}.", ErrorType.Failure);
         }
 
         return new ConfigHistorySnapshot(new ConfigHistoryEntry(id, createdAt, isFolder), files);

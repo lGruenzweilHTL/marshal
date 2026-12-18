@@ -154,6 +154,26 @@ public sealed class FileConfigFileStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task Write_IoFailure_ReportsCauseWithoutPathAndLeavesNoTemp()
+    {
+        File.WriteAllText(Path.Combine(_root, "a.yaml"), "x: 1\n");
+        string version = (await Store.ReadAsync("a.yaml", Cancel)).Value.Version;
+
+        // The file turns into a directory between the version check and the replace.
+        Result<string> result = await Store.WriteAsync("a.yaml", "x: 2\n", version, (_, _) =>
+        {
+            File.Delete(Path.Combine(_root, "a.yaml"));
+            Directory.CreateDirectory(Path.Combine(_root, "a.yaml"));
+            return Task.FromResult(Result.Success());
+        }, Cancel);
+
+        Assert.Equal(ConfigFileErrors.Io, result.Error.Code);
+        Assert.Contains("directory", result.Error.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(_root, result.Error.Message, StringComparison.Ordinal);
+        Assert.Empty(Directory.GetFiles(_root, ".*.tmp"));
+    }
+
+    [Fact]
     public async Task Write_LeavesNoTempFileBehind()
     {
         string path = Path.Combine(_root, "risk.yaml");

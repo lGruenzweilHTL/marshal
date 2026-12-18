@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Marshal.Abstractions;
 using Marshal.Abstractions.Audit;
+using Microsoft.Extensions.Logging;
 
 namespace Marshal.Core.Configuration.Editing;
 
@@ -15,7 +16,8 @@ public sealed partial class ConfigEditor(
     IYamlPatcher patcher,
     IAuditLog audit,
     IConfigDemoMode demo,
-    IConfigSecretScanner scanner) : IConfigEditor
+    IConfigSecretScanner scanner,
+    ILogger<ConfigEditor>? logger = null) : IConfigEditor
 {
     private const int MaxAuditDiffLines = 200;
     private const string SkillFile = "SKILL.md";
@@ -76,8 +78,8 @@ public sealed partial class ConfigEditor(
             return ConfigEditOutcome.Failed(deleted.Error);
 
         string? reloadError = Reload(kind, path);
-        await RecordAsync(actor, "config.delete", path, kind, null, current.Text, null, null, cancellationToken);
-        return new ConfigEditOutcome(null, [], null, reloadError, kind.RequiresRestart);
+        string? auditWarning = await RecordAsync(actor, "config.delete", path, kind, null, current.Text, null, null, cancellationToken);
+        return new ConfigEditOutcome(null, [], null, Warnings(reloadError, auditWarning), kind.RequiresRestart);
     }
 
     /// <inheritdoc />
@@ -154,8 +156,8 @@ public sealed partial class ConfigEditor(
 
         string? reloadError = Reload(kind, path);
         string recorded = action == "config.save" && !current.Exists ? "config.create" : action;
-        await RecordAsync(actor, recorded, path, kind, written.Value, current.Text, built.Value, historyId, cancellationToken);
-        return new ConfigEditOutcome(null, [], written.Value, reloadError, kind.RequiresRestart);
+        string? auditWarning = await RecordAsync(actor, recorded, path, kind, written.Value, current.Text, built.Value, historyId, cancellationToken);
+        return new ConfigEditOutcome(null, [], written.Value, Warnings(reloadError, auditWarning), kind.RequiresRestart);
     }
 
     // Demo mode first, then a read-only directory; the version check comes later.
@@ -224,21 +226,36 @@ public sealed partial class ConfigEditor(
         if (path.EndsWith(".yaml", StringComparison.Ordinal) || path.EndsWith(".yml", StringComparison.Ordinal))
             return patcher.Apply(text, operations);
 
-        if (kind.Name is "skill" or "template" && path.EndsWith(".md", StringComparison.Ordinal) && !text.Contains('\r', StringComparison.Ordinal))
+        string reason = "This file has no YAML the form can edit";
+        if (kind.Name is "skill" or "template" && path.EndsWith(".md", StringComparison.Ordinal))
         {
-            Match match = Frontmatter().Match(text);
-            if (match.Success)
+            if (text.Contains('\r', StringComparison.Ordinal))
             {
-                Group yaml = match.Groups[1];
-                Result<string> patched = patcher.Apply(yaml.Value, operations);
-                return patched.IsFailure ? patched.Error : string.Concat(text.AsSpan(0, yaml.Index), patched.Value, text.AsSpan(yaml.Index + yaml.Length));
+                reason = "This file uses CRLF line endings, which the form cannot edit";
+            }
+            else
+            {
+                Match match = Frontmatter().Match(text);
+                if (match.Success)
+                {
+                    Group yaml = match.Groups[1];
+                    Result<string> patched = patcher.Apply(yaml.Value, operations);
+                    return patched.IsFailure ? patched.Error : string.Concat(text.AsSpan(0, yaml.Index), patched.Value, text.AsSpan(yaml.Index + yaml.Length));
+                }
+
+                reason = "This file has no frontmatter (a YAML block between two --- lines) the form can edit";
             }
         }
 
-        return new Error(YamlPatchErrorCodes.RawOnly, "This file has no YAML the form can edit; use the raw editor.", ErrorType.Validation);
+        return new Error(YamlPatchErrorCodes.RawOnly, $"{reason}; use the raw editor.", ErrorType.Validation);
     }
 
-    private async Task RecordAsync(ConfigActor actor, string action, string path, IConfigFileKind kind, string? version, string? before, string? after, string? historyId, CancellationToken cancellationToken)
+    // The file is written either way; what went wrong afterwards travels with the success.
+    private static string? Warnings(string? reloadError, string? auditWarning) =>
+        reloadError is null ? auditWarning : auditWarning is null ? reloadError : $"{reloadError} {auditWarning}";
+
+    // Returns a warning when the audit entry could not be written: the change is already on disk and must not look failed.
+    private async Task<string?> RecordAsync(ConfigActor actor, string action, string path, IConfigFileKind kind, string? version, string? before, string? after, string? historyId, CancellationToken cancellationToken)
     {
         IReadOnlyList<LineDiffLine> diff = LineDiff.Compute(before, after);
         var details = new Dictionary<string, object?>
@@ -259,8 +276,21 @@ public sealed partial class ConfigEditor(
 
         if (historyId is not null)
             details["historyId"] = historyId;
-        await audit.RecordAsync(new AuditEntry(actor.Kind, actor.Id, action, path, details), cancellationToken);
+        try
+        {
+            await audit.RecordAsync(new AuditEntry(actor.Kind, actor.Id, action, path, details), cancellationToken);
+            return null;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            if (logger is not null)
+                LogAuditFailed(logger, exception, path);
+            return "The change was saved, but the audit log entry could not be written.";
+        }
     }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Writing the audit entry for config file {Path} failed")]
+    private static partial void LogAuditFailed(ILogger logger, Exception exception, string path);
 
     // YAML that does not parse cannot be checked by key, so it counts as holding one.
     private bool MayHoldSecret(string path, string text)

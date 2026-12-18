@@ -18,5 +18,5 @@ sequenceDiagram
     API->>History: alte Datei kopieren
     API->>Store: Datei ersetzen
     API->>Kind: neu laden
-    API-->>Admin: Version + Ladefehler
+    API-->>Admin: Version + Lade- oder Audit-Warnung
 ```

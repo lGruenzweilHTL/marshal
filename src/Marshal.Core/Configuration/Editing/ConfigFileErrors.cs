@@ -1,9 +1,10 @@
+using System.Text.RegularExpressions;
 using Marshal.Abstractions;
 
 namespace Marshal.Core.Configuration.Editing;
 
 /// <summary>Stable error codes of the file store and the history (<c>config.*</c>, see the config editing API).</summary>
-public static class ConfigFileErrors
+public static partial class ConfigFileErrors
 {
     /// <summary>The path is unsafe (absolute, <c>..</c>, hidden segment) or resolves outside the config directory.</summary>
     public const string InvalidPath = "config.invalid_path";
@@ -33,7 +34,17 @@ public static class ConfigFileErrors
         new(NotFound, $"'{Display(path)}' does not exist.", ErrorType.NotFound);
 
     internal static Error Failed(string path, Exception exception) =>
-        new(Io, $"'{Display(path)}' could not be written: {exception.GetType().Name}.", ErrorType.Failure);
+        new(Io, $"'{Display(path)}' could not be written: {Cause(exception)}.", ErrorType.Failure);
+
+    /// <summary>The system's reason (full disk, permission denied, ...) with every file path in it removed.</summary>
+    internal static string Cause(Exception exception)
+    {
+        string message = AbsolutePath().Replace(exception.Message, "<path>").Trim().TrimEnd('.');
+        return message.Length == 0 ? exception.GetType().Name : $"{exception.GetType().Name}: {message[..Math.Min(message.Length, 200)]}";
+    }
+
+    [GeneratedRegex(@"'?(?:[A-Za-z]:)?(?<![\w])[\\/][^\s'""]+'?", RegexOptions.CultureInvariant)]
+    private static partial Regex AbsolutePath();
 
     // A path may be user input; keep the message to a single printable line.
     private static string Display(string path) => new([.. path.Take(200).Select(character => char.IsControl(character) ? '?' : character)]);
