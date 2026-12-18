@@ -44,7 +44,7 @@ public sealed partial class JintScriptHost(PluginLimits limits, TimeProvider tim
         {
             Release();
             LogUnexpected(logger, exception, call.PluginId, call.Tool.Name);
-            return PluginErrors.Failed;
+            return PluginErrors.Failed(call.PluginId, call.Tool.Name);
         }
 
         try
@@ -65,7 +65,7 @@ public sealed partial class JintScriptHost(PluginLimits limits, TimeProvider tim
 
     private void RunThread(PluginScript script, PluginScriptCall call, TaskCompletionSource<Result<string>> done, CancellationToken cancellationToken)
     {
-        Result<string> result = PluginErrors.Failed;
+        Result<string> result = PluginErrors.Failed(call.PluginId, call.Tool.Name);
         try
         {
             using var turn = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

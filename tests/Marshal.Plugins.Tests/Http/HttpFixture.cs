@@ -25,6 +25,8 @@ internal sealed class HttpFixture(Uri url) : IDisposable
 
     public Dictionary<string, JsonElement> Settings { get; init; } = [];
 
+    public ISecretStore? SecretStore { get; init; }
+
     public FakeSecretStore Secrets { get; } = new() { Values = { ["shade_token"] = "geheim-123" } };
 
     public ListLogger<PluginHttpConnector> Log { get; } = new();
@@ -33,7 +35,7 @@ internal sealed class HttpFixture(Uri url) : IDisposable
 
     public IPluginHttp Open()
     {
-        _connector ??= new PluginHttpConnector(Limits, Secrets, TimeProvider.System, Log);
+        _connector ??= new PluginHttpConnector(Limits, SecretStore ?? Secrets, TimeProvider.System, Log);
         var connection = new PluginConnectionConfiguration("api", url, Auth, Auth.Type == PluginAuthType.None ? null : SecretName.Create("shade_token").Value, Username, Fingerprint);
         var tool = new PluginToolManifest("run", "Runs.", JsonSerializer.SerializeToElement(new { type = "object" }), RiskTier.Safe, true, Methods, false, new Dictionary<string, string>());
         var configuration = new PluginConfiguration(true, new Dictionary<string, PluginConnectionConfiguration> { ["api"] = connection }, Settings, [], []);

@@ -48,6 +48,23 @@ public sealed class MaintenanceTrackerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task NoIntegrationForTheCounter_ErrorNamesTheItemAndTheSource()
+    {
+        var options = new MaintenanceOptions
+        {
+            Items = { ["voron_nozzle"] = new() { Name = "Voron nozzle", Source = new() { Printer = "voron", Metric = MaintenanceMetric.PrintHours }, Every = 300 } },
+        };
+        using var tracker = new MaintenanceTracker(
+            Options.Create(options), [], new Owner(), _preferences, _sender, _database.Factory, _database.Accessor, _events, _time, NullLogger<MaintenanceTracker>.Instance);
+
+        MaintenanceItemStatus status = (await tracker.CheckAsync("voron_nozzle", Ct))!;
+
+        Assert.Contains("Voron nozzle", status.Error, StringComparison.Ordinal);
+        Assert.Contains("printer", status.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("voron", status.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task FirstSight_BaselineIsTheCurrentValue()
     {
         _counters.Values["voron"] = 1200;

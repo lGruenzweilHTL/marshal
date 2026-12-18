@@ -296,7 +296,7 @@ public sealed partial class InputRequestQueue(
         JsonElement arguments = document.RootElement.Clone();
         RiskAssessment assessment = await riskEngine.AssessAsync(tool, arguments, cancellationToken);
         if (assessment.Tier == RiskTier.Forbidden)
-            return (tool, new Error("tool.forbidden", "This action is no longer allowed.", ErrorType.Forbidden));
+            return (tool, new Error("tool.forbidden", $"This action is no longer allowed: the risk rules now forbid '{request.Tool}'.", ErrorType.Forbidden));
 
         using (executionContext.Use(context))
         using (replay.Use())

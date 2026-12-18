@@ -241,8 +241,11 @@ public sealed partial class MaintenanceTracker(
         MaintenanceSource source = item.Source.ToSource();
         return _sources.FirstOrDefault(candidate => candidate.Handles(source)) is { } reader
             ? await reader.ReadAsync(source, cancellationToken)
-            : new Error("maintenance.source_unavailable", "The integration behind this counter is not configured.", ErrorType.Unavailable);
+            : new Error("maintenance.source_unavailable", $"The integration behind the counter of '{item.Name}' ({Describe(source)}) is not configured.", ErrorType.Unavailable);
     }
+
+    private static string Describe(MaintenanceSource source) =>
+        source.Ha is { } entity ? $"Home Assistant entity {entity}" : $"printer {source.Printer}";
 
     private static string Level(MaintenanceItemOptions item, decimal usage) =>
         usage >= item.Every ? "due"

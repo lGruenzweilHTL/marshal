@@ -66,7 +66,7 @@ public sealed class ScriptErrorTests
             }
             """);
 
-        Assert.Equal(new Error("plugin.failed", "The plugin's script failed. The log has the details."), result.Error);
+        Assert.Equal(new Error("plugin.failed", "The script of the plugin 'sunshade' failed in its tool 'run'. The log has the details."), result.Error);
         Assert.StartsWith("Warning: Plugin sunshade, tool run failed in plugin.js line 3: ", Assert.Single(runner.Log.Entries), StringComparison.Ordinal);
     }
 

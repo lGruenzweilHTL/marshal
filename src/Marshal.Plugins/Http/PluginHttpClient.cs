@@ -118,7 +118,12 @@ internal sealed partial class PluginHttpClient(
         catch (Exception exception) when (exception is HttpRequestException or IOException)
         {
             string reason = (exception as HttpRequestException)?.HttpRequestError.ToString() ?? nameof(IOException);
-            return (Unreachable(connection, "cannot be reached", reason), true);
+            return (Unreachable(connection, $"cannot be reached ({reason})", reason), true);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or UriFormatException or NotSupportedException)
+        {
+            // An address the handler cannot use (a scheme it does not know, a malformed URI): retrying changes nothing.
+            return (Unreachable(connection, "cannot be called with this address", exception.GetType().Name), false);
         }
     }
 
@@ -160,15 +165,30 @@ internal sealed partial class PluginHttpClient(
 
         // Read for every request, so a replaced secret needs no restart. These errors are not for the script, so their type
         // is not Unavailable, which it could catch.
-        Result<string> secret = connection.Secret is { } name ? await secrets.GetAsync(name, cancellationToken) : new Error("secret.not_found", "");
+        Result<string> secret = connection.Secret is { } name ? await secrets.GetAsync(name, cancellationToken) : new Error("secret.not_found", "", ErrorType.NotFound);
         if (secret.IsFailure)
         {
-            return new Error($"{@namespace}.unavailable", $"The secret '{connection.Secret}' of the connection '{connection.Name}' is not set.");
+            if (secret.Error.Type == ErrorType.NotFound)
+            {
+                return new Error($"{@namespace}.unavailable", $"The secret '{connection.Secret}' of the connection '{connection.Name}' is not set.");
+            }
+
+            LogSecretUnreadable(logger, pluginId, tool.Name, secret.Error.Code, secret.Error.Message);
+            return new Error($"{@namespace}.unavailable", $"The secret '{connection.Secret}' of the connection '{connection.Name}' could not be read. The log has the details.");
         }
 
         string value = secret.Value.Trim();
         if (connection.Auth.Type != PluginAuthType.Basic)
         {
+            // A setting the format uses must exist; without it the header would be filled with an empty value.
+            foreach (Match match in Placeholder().Matches(connection.Auth.Format))
+            {
+                if (match.Groups[1].Success && !configuration.Settings.ContainsKey(match.Groups[1].Value))
+                {
+                    return new Error($"{@namespace}.unavailable", $"The setting '{match.Groups[1].Value}' that the connection '{connection.Name}' authenticates with is not set.");
+                }
+            }
+
             // One pass, so a placeholder inside a value is not filled.
             value = Placeholder().Replace(connection.Auth.Format, match => match.Groups[1].Success ? Setting(match.Groups[1].Value) : value);
         }
@@ -247,6 +267,9 @@ internal sealed partial class PluginHttpClient(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Plugin {Plugin}, tool {Tool}: request refused: {Reason}")]
     private static partial void LogRefused(ILogger logger, string plugin, string tool, string reason);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Plugin {Plugin}, tool {Tool}: the secret store could not read the connection's secret: {Code}: {Reason}")]
+    private static partial void LogSecretUnreadable(ILogger logger, string plugin, string tool, string code, string reason);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Plugin {Plugin}, tool {Tool}: no answer from {Server} ({Reason})")]
     private static partial void LogUnreachable(ILogger logger, string plugin, string tool, string server, string reason);

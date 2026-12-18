@@ -386,12 +386,27 @@ public sealed class InputRequestQueueTests : IAsyncLifetime, IDisposable
 
     private EfTaskStore Tasks() => new(_database.Factory, _database.Accessor, new ViennaProfiles(), Options.Create(new TaskOptions()), _time);
 
-    private InputRequestQueue Queue() => new(
+    [Fact]
+    public async Task Answer_ToolNowForbidden_ErrorNamesTheToolAndWhy()
+    {
+        TaskRecord task = await RunningTaskAsync();
+        InputRequestRecord request = await AskAsync(task);
+
+        await QueueWith(new FixedTierRiskEngine(RiskTier.Forbidden)).AnswerAsync(request.Id, Json("""{"correspondent":"ACME"}"""), Ct);
+
+        string error = Payload(await GetAsync(task.Id)).GetProperty("input").GetProperty("error").GetString()!;
+        Assert.Contains("paperless", error, StringComparison.Ordinal);
+        Assert.Contains("risk rule", error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private InputRequestQueue Queue() => QueueWith(null);
+
+    private InputRequestQueue QueueWith(IRiskEngine? risk) => new(
         new EfInputRequestStore(_database.Factory, _time),
         Tasks(),
         _sender,
         _registry,
-        new DefaultTierRiskEngine(),
+        risk ?? new DefaultTierRiskEngine(),
         _database.Accessor,
         _database.Factory,
         _signals,
@@ -414,6 +429,14 @@ public sealed class InputRequestQueueTests : IAsyncLifetime, IDisposable
         }
 
         public Task<Abstractions.Result> CancelTaskAsync(string serverId, string taskId, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
+    private sealed class FixedTierRiskEngine(RiskTier tier) : IRiskEngine
+    {
+        public Task<RiskAssessment> AssessAsync(RegisteredTool tool, JsonElement arguments, CancellationToken cancellationToken) =>
+            Task.FromResult(new RiskAssessment(tier, []));
+
+        public RiskProfile GetProfile(RegisteredTool tool) => throw new NotSupportedException();
     }
 
     private sealed class DefaultTierRiskEngine : IRiskEngine

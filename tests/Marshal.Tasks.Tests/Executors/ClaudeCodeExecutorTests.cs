@@ -68,7 +68,7 @@ public sealed class ClaudeCodeExecutorTests
         _handler.Throw = true;
         Result<ExecutorStarted> down = await Executor().StartAsync(new ExecutorStart(Guid.NewGuid(), spec, _callback, "t"), Ct);
 
-        Assert.Equal(("executor.start_failed", "executor.start_failed"), (refused.Error.Code, down.Error.Code));
+        Assert.Equal(("executor.start_failed", "executor.unavailable"), (refused.Error.Code, down.Error.Code));
         Assert.Equal(ErrorType.Unavailable, down.Error.Type);
     }
 
@@ -82,6 +82,64 @@ public sealed class ClaudeCodeExecutorTests
 
         Assert.Equal(ErrorType.Unavailable, started.Error.Type);
         Assert.Empty(_handler.Requests);
+    }
+
+    [Fact]
+    public async Task Start_HostRefuses_BodyCappedAndControlCharactersStripped()
+    {
+        _handler.Respond(HttpStatusCode.BadRequest, "oops\u001b[31m\r\n" + new string('x', 500));
+
+        Result<ExecutorStarted> refused = await Executor().StartAsync(Start(), Ct);
+
+        Assert.Equal("executor.start_failed", refused.Error.Code);
+        Assert.DoesNotContain(refused.Error.Message, char.IsControl);
+        Assert.True(refused.Error.Message.Length < 330, refused.Error.Message);
+        Assert.Contains("oops", refused.Error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Start_HostAnswersWithoutJson_StartFailedNotJson()
+    {
+        _handler.Respond(HttpStatusCode.OK, "<html>bad gateway</html>");
+
+        Result<ExecutorStarted> started = await Executor().StartAsync(Start(), Ct);
+
+        Assert.Equal("executor.start_failed", started.Error.Code);
+        Assert.Contains("not JSON", started.Error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    public async Task Start_HostRejectsTheToken_SaysSo(HttpStatusCode status)
+    {
+        _handler.Respond(status, "");
+
+        Result<ExecutorStarted> started = await Executor().StartAsync(Start(), Ct);
+
+        Assert.Equal("executor.start_failed", started.Error.Code);
+        Assert.Contains("token rejected", started.Error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Start_HostTimesOut_Unavailable()
+    {
+        _handler.Failure = new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout.");
+
+        Result<ExecutorStarted> started = await Executor().StartAsync(Start(), Ct);
+
+        Assert.Equal(("executor.unavailable", ErrorType.Unavailable), (started.Error.Code, started.Error.Type));
+        Assert.Contains("in time", started.Error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Cancel_HostDown_UnavailableNotStartFailed()
+    {
+        _handler.Throw = true;
+
+        Result cancelled = await Executor().CancelAsync("s-1", Ct);
+
+        Assert.Equal("executor.unavailable", cancelled.Error.Code);
     }
 
     [Fact]
@@ -134,6 +192,9 @@ public sealed class ClaudeCodeExecutorTests
         Assert.Equal((HttpMethod.Post, new Uri("http://executor.test:8080/sessions/s-1/discard")), (_handler.Requests[0].Method, _handler.Requests[0].Url));
     }
 
+    private static ExecutorStart Start() =>
+        new(Guid.NewGuid(), JsonDocument.Parse("""{"repository":"demo","prompt":"x"}""").RootElement, _callback, "t");
+
     private ClaudeCodeExecutor Executor() => new(new SingleClientFactory(_handler), _secrets, Options.Create(new ExecutorOptions
     {
         ClaudeCode = new ClaudeCodeOptions
@@ -158,10 +219,14 @@ public sealed class ClaudeCodeExecutorTests
 
         public bool Throw { get; set; }
 
+        public Exception? Failure { get; set; }
+
         public void Respond(HttpStatusCode status, string body) => (_status, _body) = (status, body);
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            if (Failure is not null)
+                throw Failure;
             if (Throw)
                 throw new HttpRequestException("Connection refused.");
             string? body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);

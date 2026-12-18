@@ -407,6 +407,22 @@ public sealed class BackgroundTaskSchedulerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Prepare_Paused_SkipLogNamesThePause()
+    {
+        _time.SetUtcNow(new DateTimeOffset(2026, 10, 20, 12, 0, 0, TimeSpan.Zero));
+        TaskRecord task = await CreateAsync(New(TaskTrigger.Cron("0 6 * * *")) with { Preparation = new TaskPreparation(TimeSpan.FromHours(3), "Collect.") });
+        await PauseAsync();
+        await StartAsync();
+
+        await AdvanceToAsync(new DateTimeOffset(2026, 10, 21, 1, 0, 0, TimeSpan.Zero));
+        await WaitForAsync(() => Task.FromResult(_log.Entries.Any(line => line.Contains("skipped", StringComparison.Ordinal))));
+
+        Assert.Contains(_log.Entries, line => line.Contains("skipped", StringComparison.Ordinal) && line.Contains("paused", StringComparison.OrdinalIgnoreCase));
+        Assert.Empty(_runner.Preparations);
+        Assert.NotNull(task);
+    }
+
+    [Fact]
     public async Task Prepare_SpendDrawnFromTheTasksBudget()
     {
         _time.SetUtcNow(new DateTimeOffset(2026, 10, 20, 12, 0, 0, TimeSpan.Zero));

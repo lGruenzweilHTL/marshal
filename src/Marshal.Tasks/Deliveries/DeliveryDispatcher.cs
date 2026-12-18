@@ -85,8 +85,13 @@ internal sealed partial class DeliveryDispatcher(
         for (int attempt = 0; attempt < SaveAttempts; attempt++)
         {
             Result<TaskRecord> saved = await store.UpdateAsync(task with { Deliveries = deliveries }, cancellationToken);
-            if (saved.IsSuccess || saved.Error != TaskErrors.Conflict())
+            if (saved.IsSuccess)
                 return;
+            if (saved.Error != TaskErrors.Conflict())
+            {
+                LogSaveFailed(id, saved.Error.Message);
+                return;
+            }
 
             Result<TaskRecord> fresh = await store.GetAsync(id, cancellationToken);
             if (fresh.IsFailure)
@@ -141,6 +146,9 @@ internal sealed partial class DeliveryDispatcher(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Delivery of task {TaskId} failed: {Reason}")]
     private partial void LogSendFailed(TaskId taskId, string reason);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Delivery state of task {TaskId} could not be saved: {Reason}")]
+    private partial void LogSaveFailed(TaskId taskId, string reason);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Delivery state of task {TaskId} could not be saved after repeated conflicts")]
     private partial void LogSaveGaveUp(TaskId taskId);
