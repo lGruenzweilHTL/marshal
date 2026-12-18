@@ -67,6 +67,18 @@ public sealed class SearxngSearchProviderTests
     }
 
     [Fact]
+    public async Task Search_403_HintsJsonFormat()
+    {
+        SearxngSearchProvider provider = Provider(new RecordingHandler(HttpStatusCode.Forbidden, "forbidden"), new SearxngOptions { Url = new Uri("http://searxng.lan") });
+
+        Result<IReadOnlyList<WebResult>> results = await provider.SearchAsync("x", "en", 8, Ct);
+
+        Assert.Equal("web.unavailable", results.Error.Code);
+        Assert.Contains("search.formats", results.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("403", results.Error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Search_TimeoutIsUnavailable()
     {
         var handler = new RecordingHandler(HttpStatusCode.OK, Results) { Throw = new TaskCanceledException("timeout") };
@@ -76,7 +88,7 @@ public sealed class SearxngSearchProviderTests
     }
 
     private static SearxngSearchProvider Provider(HttpMessageHandler handler, SearxngOptions options) =>
-        new(new HandlerClientFactory(handler), Options.Create(options));
+        new(new HandlerClientFactory(handler), Options.Create(options), Microsoft.Extensions.Logging.Abstractions.NullLogger<SearxngSearchProvider>.Instance);
 
     private sealed class HandlerClientFactory(HttpMessageHandler handler) : IHttpClientFactory
     {

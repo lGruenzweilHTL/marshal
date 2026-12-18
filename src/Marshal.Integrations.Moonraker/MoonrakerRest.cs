@@ -4,6 +4,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Marshal.Abstractions;
 using Marshal.Abstractions.Printers;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace Marshal.Integrations.Moonraker;
@@ -12,8 +14,10 @@ namespace Marshal.Integrations.Moonraker;
 /// Moonraker REST calls with the printer's <c>X-Api-Key</c>, unwrapping <c>{"result": ...}</c> and mapping failures
 /// to printer errors.
 /// </summary>
-internal sealed class MoonrakerRest(IOptions<PrinterOptions> options, IHttpClientFactory httpClients)
+internal sealed partial class MoonrakerRest(IOptions<PrinterOptions> options, IHttpClientFactory httpClients, ILogger? logger = null)
 {
+    private readonly ILogger _logger = logger ?? NullLogger.Instance;
+
     /// <summary>Name of the <see cref="HttpClient"/> (resilience pipeline configured by the host).</summary>
     public const string HttpClientName = "moonraker";
 
@@ -42,7 +46,15 @@ internal sealed class MoonrakerRest(IOptions<PrinterOptions> options, IHttpClien
             if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
                 return PrinterErrors.Unauthorized(config.Name);
 
-            using JsonDocument document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
+            string payload = await response.Content.ReadAsStringAsync(cancellationToken);
+            // A proxy's HTML error page, an empty body or a non-object answer: the status says more than the parse error.
+            using JsonDocument? document = Parse(payload);
+            if (document is null || document.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                LogUnreadable(config.Name, (int)response.StatusCode);
+                return PrinterErrors.CommandFailed(config.Name, response.IsSuccessStatusCode ? "Moonraker sent an unreadable answer." : $"HTTP {(int)response.StatusCode}");
+            }
+
             JsonElement root = document.RootElement;
             if (!response.IsSuccessStatusCode || !root.TryGetProperty("result", out JsonElement result))
             {
@@ -52,17 +64,41 @@ internal sealed class MoonrakerRest(IOptions<PrinterOptions> options, IHttpClien
 
             return result.Clone();
         }
-        catch (HttpRequestException)
+        catch (HttpRequestException exception) when (exception.HttpRequestError is HttpRequestError.InvalidResponse or HttpRequestError.ResponseEnded or HttpRequestError.HttpProtocolError)
         {
-            return PrinterErrors.Offline(config.Name);
+            LogRequestFailed(exception, config.Name, exception.HttpRequestError);
+            return PrinterErrors.CommandFailed(config.Name, $"Moonraker sent an invalid response ({exception.HttpRequestError}).");
         }
-        catch (JsonException)
+        catch (HttpRequestException exception)
         {
-            return PrinterErrors.CommandFailed(config.Name, "Moonraker sent an unreadable answer.");
+            LogRequestFailed(exception, config.Name, exception.HttpRequestError);
+            return PrinterErrors.Offline(config.Name);
         }
         catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return PrinterErrors.Offline(config.Name);
+            LogTimeout(config.Name);
+            return PrinterErrors.CommandFailed(config.Name, "Moonraker did not answer in time.");
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Moonraker request to printer {Printer} failed: {Error}")]
+    private partial void LogRequestFailed(Exception exception, string printer, HttpRequestError error);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Moonraker request to printer {Printer} timed out")]
+    private partial void LogTimeout(string printer);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Moonraker of printer {Printer} answered HTTP {Status} without a JSON object")]
+    private partial void LogUnreadable(string printer, int status);
+
+    private static JsonDocument? Parse(string payload)
+    {
+        try
+        {
+            return JsonDocument.Parse(payload);
+        }
+        catch (JsonException)
+        {
+            return null;
         }
     }
 

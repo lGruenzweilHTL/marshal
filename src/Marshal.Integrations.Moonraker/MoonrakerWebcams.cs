@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Marshal.Abstractions;
 using Marshal.Abstractions.Printers;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Marshal.Integrations.Moonraker;
@@ -9,9 +10,9 @@ namespace Marshal.Integrations.Moonraker;
 /// Webcams from Moonraker's <c>/server/webcams/list</c>; relative URLs (the usual <c>/webcam/?action=…</c>) are
 /// resolved against the printer URL.
 /// </summary>
-public sealed class MoonrakerWebcams(IOptions<PrinterOptions> options, IHttpClientFactory httpClients) : IPrinterWebcams
+public sealed partial class MoonrakerWebcams(IOptions<PrinterOptions> options, IHttpClientFactory httpClients, ILogger<MoonrakerWebcams>? logger = null) : IPrinterWebcams
 {
-    private readonly MoonrakerRest _rest = new(options, httpClients);
+    private readonly MoonrakerRest _rest = new(options, httpClients, logger);
 
     public async Task<Result<PrinterWebcam>> FindAsync(string printer, CancellationToken cancellationToken)
     {
@@ -47,8 +48,9 @@ public sealed class MoonrakerWebcams(IOptions<PrinterOptions> options, IHttpClie
             response = await httpClients.CreateClient(MoonrakerRest.WebcamClientName).GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
+                int status = (int)response.StatusCode;
                 response.Dispose();
-                return PrinterErrors.SnapshotFailed(printer, $"the webcam stream answered HTTP {(int)response.StatusCode}.");
+                return PrinterErrors.SnapshotFailed(printer, WebcamStatus.Describe(status, "stream"));
             }
 
             string contentType = response.Content.Headers.ContentType?.ToString() ?? "application/octet-stream";
@@ -57,9 +59,22 @@ public sealed class MoonrakerWebcams(IOptions<PrinterOptions> options, IHttpClie
         catch (HttpRequestException exception)
         {
             response?.Dispose();
+            LogStreamFailed(exception, printer);
             return PrinterErrors.SnapshotFailed(printer, exception.Message);
         }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            response?.Dispose();
+            LogStreamTimeout(printer);
+            return PrinterErrors.SnapshotFailed(printer, "the webcam did not answer in time.");
+        }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Webcam stream of printer {Printer} failed")]
+    private partial void LogStreamFailed(Exception exception, string printer);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Webcam stream of printer {Printer} did not answer in time")]
+    private partial void LogStreamTimeout(string printer);
 
     private static Uri? Resolve(PrinterConfig config, string? url)
     {
@@ -68,4 +83,14 @@ public sealed class MoonrakerWebcams(IOptions<PrinterOptions> options, IHttpClie
 
         return resolved.Scheme == Uri.UriSchemeHttp || resolved.Scheme == Uri.UriSchemeHttps ? resolved : null;
     }
+}
+
+/// <summary>Wording for a webcam answering a non-success status.</summary>
+internal static class WebcamStatus
+{
+    public static string Describe(int status, string what) => status switch
+    {
+        401 or 403 => $"the webcam {what} answered HTTP {status}; it needs authentication Marshal does not send.",
+        _ => $"the webcam {what} answered HTTP {status}.",
+    };
 }

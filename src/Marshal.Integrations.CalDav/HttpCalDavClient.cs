@@ -189,6 +189,8 @@ internal sealed class HttpCalDavClient(IHttpClientFactory clients, ISecretStore 
         // RFC 6578 3.2: an unknown token is answered with the valid-sync-token precondition (403, some servers 409).
         if (syncReport && response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Conflict && text.Contains("valid-sync-token", StringComparison.Ordinal))
             return CalDavErrors.InvalidSyncToken;
+        if (response.StatusCode == HttpStatusCode.Forbidden)
+            return CalDavErrors.AuthFailed(account.Id);
         if ((int)response.StatusCode != 207 && !response.IsSuccessStatusCode)
             return CalDavErrors.Failed($"{method.Method} {url.AbsolutePath} returned {(int)response.StatusCode}.");
 
@@ -205,8 +207,17 @@ internal sealed class HttpCalDavClient(IHttpClientFactory clients, ISecretStore 
     private async Task<Result<HttpResponseMessage>> SendAsync(
         CalDavAccount account, HttpMethod method, Uri url, HttpContent? content, string? depth, Action<HttpRequestMessage>? configure, CancellationToken cancellationToken)
     {
-        if (!SecretName.Create(account.PasswordSecret).IsSuccess || await secrets.GetAsync(SecretName.Create(account.PasswordSecret).Value, cancellationToken) is not { IsSuccess: true } password)
+        Result<SecretName> name = SecretName.Create(account.PasswordSecret);
+        if (name.IsFailure)
             return CalDavErrors.NoPassword(account.Id);
+
+        Result<string> password = await secrets.GetAsync(name.Value, cancellationToken);
+        if (password.IsFailure)
+        {
+            return password.Error.Type == ErrorType.NotFound
+                ? CalDavErrors.NoPassword(account.Id)
+                : CalDavErrors.Failed($"The secret store could not read the password of CalDAV account '{account.Id}': {password.Error.Message}");
+        }
 
         using var request = new HttpRequestMessage(method, url) { Content = content };
         request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{account.Username}:{password.Value}")));

@@ -229,6 +229,37 @@ public sealed class HttpCalDavClientTests
         Assert.Equal(("caldav.failed", ErrorType.Unavailable), (sync.Error.Code, sync.Error.Type));
     }
 
+    [Fact]
+    public async Task Report_403_ReturnsAuthFailed()
+    {
+        _server.On("REPORT", Radicale + "lukas/personal/", HttpStatusCode.Forbidden, "<html>forbidden</html>");
+
+        Result<IReadOnlyList<CalDavResource>> result = await Client().QueryAsync(Account(Radicale), new Uri(Radicale + "lukas/personal/"), DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddDays(1), Ct);
+
+        Assert.Equal(("caldav.auth_failed", ErrorType.Forbidden), (result.Error.Code, result.Error.Type));
+    }
+
+    [Fact]
+    public async Task SecretStoreFailure_IsNotNoPassword()
+    {
+        var client = new HttpCalDavClient(new HandlerClientFactory(_server), new BrokenSecretStore());
+
+        Result<IReadOnlyList<CalDavResource>> result = await client.QueryAsync(Account(Radicale), new Uri(Radicale + "lukas/personal/"), DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddDays(1), Ct);
+
+        Assert.Equal("caldav.failed", result.Error.Code);
+        Assert.Contains("secret store", result.Error.Message, StringComparison.Ordinal);
+        Assert.Empty(_server.Requests);
+    }
+
+    private sealed class BrokenSecretStore : Marshal.Abstractions.Secrets.ISecretStore
+    {
+        public Task<Result<string>> GetAsync(Marshal.Abstractions.Secrets.SecretName name, CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Failure<string>(new Error("secret.unavailable", "database locked", ErrorType.Unavailable)));
+
+        public Task<Result<string>> GetForOwnerAsync(Marshal.Abstractions.Secrets.SecretName name, Marshal.Abstractions.Identity.OwnerId owner, CancellationToken cancellationToken) =>
+            GetAsync(name, cancellationToken);
+    }
+
     private HttpCalDavClient Client() => new(new HandlerClientFactory(_server), _secrets);
 
     private static CalDavAccount Account(string url) => new("test", new Uri(url), "lukas", "caldav_password");
