@@ -9,6 +9,9 @@ public sealed class AuthOptions
 {
     /// <summary>Active login providers; several may be active at once.</summary>
     public List<LoginProviderOptions> Providers { get; set; } = [];
+
+    /// <summary>Requests per minute and client address that <c>/auth/local/*</c> accepts before it answers 429.</summary>
+    public int LoginAttemptsPerMinute { get; set; } = 10;
 }
 
 /// <summary>

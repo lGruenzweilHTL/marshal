@@ -61,6 +61,22 @@ describe('LocalLoginPage', () => {
     expect(router.currentRoute.value.path).toBe('/login/local')
   })
 
+  it.each([
+    ['auth.rate_limited', 'Too many sign-in attempts'],
+    ['auth.locked_out', 'locked after too many wrong passwords'],
+  ])('explains a 429 %s instead of a wrong password', async (code, text) => {
+    const server = new FakeServer().antiforgery('t').on('POST', '/api/v1/auth/local/login', 429, { code })
+    const { wrapper } = await mountPage(server, '/login/local')
+
+    await wrapper.get('input[name="userName"]').setValue('lukas')
+    await wrapper.get('input[name="password"]').setValue('nope')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toContain(text)
+    expect(wrapper.get('[role="alert"]').text()).not.toContain('is wrong')
+  })
+
   it('never returns to another origin', async () => {
     const server = new FakeServer().antiforgery('t').on('POST', '/api/v1/auth/local/login', 204).on('GET', '/api/v1/me', 200, me)
     const { wrapper, router } = await mountPage(server, '/login/local?returnUrl=%2F%2Fevil.example%2Fx')

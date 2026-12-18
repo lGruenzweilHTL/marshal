@@ -94,7 +94,22 @@ The web interface logs in through a backend-for-frontend (BFF) flow. For the `oi
 
 Login starts at `/api/v1/auth/login/{provider}` and ends at `/api/v1/auth/logout`. `GET /api/v1/auth/providers` lists the active providers without authentication. Set up providers in [OIDC](../guides/authentication/oidc.md) or [local accounts](../guides/authentication/local-accounts.md).
 
-Browser sessions require HTTPS. A session request over plain HTTP fails with the problem code `auth.https_required`. Behind a TLS proxy, the proxy must send `X-Forwarded-Proto`, and `http.trustForwardedHeaders` must stay on.
+Browser sessions require HTTPS. A session request over plain HTTP fails with the problem code `auth.https_required`. Behind a TLS proxy, the proxy must send `X-Forwarded-Proto`, `http.trustForwardedHeaders` must stay on, and a proxy on another host or container must be listed in `http.trustedProxies` ([reverse proxy](../installation/reverse-proxy.md#trust-the-proxy)). Headers from any other sender are ignored.
+
+### Sign-in limits and lockout
+
+The `local` provider's endpoints (`/api/v1/auth/local/*`) answer `429` with a problem body in two cases. Both carry a `Retry-After` header (seconds):
+
+| Code | Cause |
+|---|---|
+| `auth.rate_limited` | The client address sent more than `auth.loginAttemptsPerMinute` requests (default 10) in one minute to these endpoints. |
+| `auth.locked_out` | The account is locked after five wrong passwords. The right password is refused too until the lock ends. Unlike a wrong password (`401`, `auth.invalid_credentials`), this names the lockout. |
+
+An unknown user name and a wrong password both answer `401` `auth.invalid_credentials` and cost the same time.
+
+### Session revalidation
+
+Marshal checks a session cookie's user against the user store at most every 30 seconds: the user must exist, must not be locked out and must have the same roles as the session. Otherwise the request fails with `401` and the session cookie is deleted. A demoted, locked-out or deleted user therefore loses access within 30 seconds and signs in again. Bearer tokens are not affected.
 
 ### Antiforgery
 
