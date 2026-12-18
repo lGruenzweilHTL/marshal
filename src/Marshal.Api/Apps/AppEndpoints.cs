@@ -16,7 +16,7 @@ namespace Marshal.Api.Apps;
 /// MCP apps in web chat: the app's HTML for the sandboxed iframe (<c>/mcp-apps/{appId}</c>), the app's call data, and
 /// tool calls the app asks for, which run through the guard as their own run and never reach the model.
 /// </summary>
-internal static class AppEndpoints
+internal static partial class AppEndpoints
 {
     /// <summary>
     /// CSP of an app's HTML: inline scripts and styles, images from <c>data:</c>, nothing else (no connections, no
@@ -57,7 +57,7 @@ internal static class AppEndpoints
         return TypedResults.Content(instance.Html, "text/html; charset=utf-8");
     }
 
-    private static async Task<Results<Ok<AppResponse>, ProblemHttpResult>> GetAsync(Guid appId, IAppInstanceStore store, IMcpAppResources resources, CancellationToken ct)
+    private static async Task<Results<Ok<AppResponse>, ProblemHttpResult>> GetAsync(Guid appId, IAppInstanceStore store, IMcpAppResources resources, ILoggerFactory loggers, CancellationToken ct)
     {
         if (await store.GetAsync(AppInstanceId.From(appId), ct) is not { } instance)
             return NotFound().ToProblem();
@@ -66,14 +66,26 @@ internal static class AppEndpoints
         bool available = instance.Result is not null
             && resources.AppNamespace(instance.Server) is not null
             && (await resources.ReadAsync(instance.Server, instance.ResourceUri, ct)).IsSuccess;
-        return TypedResults.Ok(new AppResponse(
-            instance.Id.ToString(),
-            instance.Server,
-            instance.Tool,
-            instance.ToolCallId,
-            JsonDocument.Parse(instance.Arguments).RootElement.Clone(),
-            instance.Result is null ? null : JsonDocument.Parse(instance.Result).RootElement.Clone(),
-            available));
+        try
+        {
+            return TypedResults.Ok(new AppResponse(
+                instance.Id.ToString(),
+                instance.Server,
+                instance.Tool,
+                instance.ToolCallId,
+                Parse(instance.Arguments),
+                instance.Result is null ? null : Parse(instance.Result),
+                available));
+        }
+        catch (JsonException exception)
+        {
+            LogCorrupt(loggers.CreateLogger("Marshal.Apps"), exception, instance.Id.ToString());
+            return TypedResults.Problem(
+                detail: "The stored data of this app is damaged.",
+                statusCode: StatusCodes.Status500InternalServerError,
+                title: "app.data_corrupt",
+                extensions: new Dictionary<string, object?> { ["code"] = "app.data_corrupt" });
+        }
     }
 
     private static async Task<Results<Ok<JsonElement>, ProblemHttpResult>> CallToolAsync(
@@ -116,9 +128,19 @@ internal static class AppEndpoints
 
         // A failed call reaches the app as an error result, like the server would answer it.
         return called.IsSuccess
-            ? called.Value.CallResult is { } raw ? JsonDocument.Parse(raw).RootElement.Clone() : TextResult(called.Value.Content, isError: false)
+            ? called.Value.CallResult is { } raw ? Parse(raw) : TextResult(called.Value.Content, isError: false)
             : TextResult(called.Error.Message, isError: true);
     }
+
+    // Disposes the document: the clone does not depend on it.
+    private static JsonElement Parse(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        return document.RootElement.Clone();
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The stored JSON of app {AppId} is damaged")]
+    private static partial void LogCorrupt(ILogger logger, Exception exception, string appId);
 
     private static JsonElement TextResult(string text, bool isError) =>
         JsonSerializer.SerializeToElement(new { content = new[] { new { type = "text", text } }, isError }, JsonSerializerOptions.Web);

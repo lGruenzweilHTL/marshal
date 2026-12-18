@@ -12,6 +12,7 @@ using Marshal.Integrations.Mail.Credentials;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Primitives;
 
 namespace Marshal.Api.Tests.Http;
@@ -41,6 +42,28 @@ public sealed class MailAccountsApiTests : IAsyncLifetime
     }
 
     public async ValueTask DisposeAsync() => await _factory.DisposeAsync();
+
+    [Fact]
+    public async Task CreateMailAccount_SecretWriteFails_LeavesNoAccount()
+    {
+        await using var factory = new MarshalApiFactory(AuthFactory.Local().ToSettings(0))
+        {
+            TestServices = services =>
+            {
+                services.RemoveAll<ISecretWriter>();
+                services.AddSingleton<ISecretWriter, ThrowingSecretWriter>();
+            },
+        };
+        (HttpClient browser, _) = await Browser.SignInAsync(factory, "user");
+
+        HttpResponseMessage created = await browser.PostAsJsonAsync(Accounts, new
+        {
+            alias = "private", host = "imap.example.com", port = 993, security = "tls", userName = "lukas@example.com", password = "app-password",
+        }, Ct);
+
+        Assert.False(created.IsSuccessStatusCode);
+        Assert.Empty((await browser.GetFromJsonAsync<List<JsonElement>>(Accounts, Ct))!);
+    }
 
     [Fact]
     public async Task CreateImapAccount_PasswordBecomesAWriteOnlyOwnerSecret()
@@ -225,4 +248,12 @@ public sealed class MailAccountsApiTests : IAsyncLifetime
             };
         }
     }
+}
+
+internal sealed class ThrowingSecretWriter : ISecretWriter
+{
+    public Task SetAsync(SecretName name, string value, OwnerId? owner, CancellationToken cancellationToken) =>
+        throw new IOException("The secret store is not writable.");
+
+    public Task<Result> DeleteAsync(SecretName name, OwnerId? owner, CancellationToken cancellationToken) => Task.FromResult(Result.Success());
 }

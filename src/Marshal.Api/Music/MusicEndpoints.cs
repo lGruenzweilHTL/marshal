@@ -58,7 +58,12 @@ internal static class MusicEndpoints
         if (outcome.Verdict?.Denial is { } denial)
             return denial;
 
-        return outcome.Result is { IsSuccess: true } ? new MusicControlResult("done") : outcome.Result!.Error;
+        return outcome.Result switch
+        {
+            { IsSuccess: true } => new MusicControlResult("done"),
+            { } failed => failed.Error,
+            _ => new Error("music.control_failed", "The control did not run.", ErrorType.Failure),
+        };
     }
 
     private static MusicSpeaker? Find(IServiceProvider services, string speaker) =>

@@ -16,18 +16,18 @@ namespace Marshal.Api.Suggestions;
 /// Suggestions (list, accept, dismiss; detector counts, mutes and resets) and skill proposals (list, detail, download,
 /// dismiss). Accepting, dismissing and downloading are audited user actions.
 /// </summary>
-internal static class SuggestionEndpoints
+internal static partial class SuggestionEndpoints
 {
     public static RouteGroupBuilder MapSuggestionEndpoints(this RouteGroupBuilder group)
     {
         RouteGroupBuilder suggestions = group.MapGroup("/suggestions").WithTags("Suggestions").RequireAuthorization(Policies.Human);
         suggestions.MapGet("/", ListAsync).WithName("ListSuggestions").WithDescription("The user's open suggestions, newest first.");
-        suggestions.MapPost("/{id:guid}/accept", (Guid id, ClaimsPrincipal user, SuggestionResponder responder, IAuditLog audit, CancellationToken ct) =>
-                AnswerAsync(id, accept: true, user, responder, audit, ct))
+        suggestions.MapPost("/{id:guid}/accept", (Guid id, ClaimsPrincipal user, SuggestionResponder responder, IAuditLog audit, ILoggerFactory loggers, CancellationToken ct) =>
+                AnswerAsync(id, accept: true, user, responder, audit, loggers, ct))
             .WithName("AcceptSuggestion")
             .WithDescription("Accepts a suggestion; its proposed action, if any, runs once through the guard.");
-        suggestions.MapPost("/{id:guid}/dismiss", (Guid id, ClaimsPrincipal user, SuggestionResponder responder, IAuditLog audit, CancellationToken ct) =>
-                AnswerAsync(id, accept: false, user, responder, audit, ct))
+        suggestions.MapPost("/{id:guid}/dismiss", (Guid id, ClaimsPrincipal user, SuggestionResponder responder, IAuditLog audit, ILoggerFactory loggers, CancellationToken ct) =>
+                AnswerAsync(id, accept: false, user, responder, audit, loggers, ct))
             .WithName("DismissSuggestion")
             .WithDescription("Dismisses a suggestion; nothing runs.");
         suggestions.MapGet("/detectors", ListDetectorsAsync).WithName("ListSuggestionDetectors")
@@ -67,18 +67,18 @@ internal static class SuggestionEndpoints
     }
 
     private static async Task<Results<Ok<SuggestionAnswerItem>, ProblemHttpResult>> AnswerAsync(
-        Guid id, bool accept, ClaimsPrincipal user, SuggestionResponder responder, IAuditLog audit, CancellationToken ct)
+        Guid id, bool accept, ClaimsPrincipal user, SuggestionResponder responder, IAuditLog audit, ILoggerFactory loggers, CancellationToken ct)
     {
         Result<SuggestionAnswer> answered = await responder.AnswerAsync(id, accept, DecidedBy.Ui, ct);
         if (answered.IsFailure && answered.Error.Type == ErrorType.NotFound)
             return answered.Error.ToProblem();
 
         (AuditActorKind kind, string actor) = user.Actor();
-        await audit.RecordAsync(new AuditEntry(kind, actor, accept ? "suggestion.accept" : "suggestion.dismiss", id.ToString(), new
+        await RecordAsync(audit, new AuditEntry(kind, actor, accept ? "suggestion.accept" : "suggestion.dismiss", id.ToString(), new
         {
             detector = answered.IsSuccess ? answered.Value.Suggestion.Detector : null,
             outcome = answered.IsSuccess ? "ok" : answered.Error.Code,
-        }), ct);
+        }), loggers, ct);
         return answered.IsSuccess
             ? TypedResults.Ok(new SuggestionAnswerItem(SuggestionItem.From(answered.Value.Suggestion, []), answered.Value.ActionResult))
             : answered.Error.ToProblem();
@@ -121,28 +121,44 @@ internal static class SuggestionEndpoints
         await store.GetAsync(id, ct) is { } found ? TypedResults.Ok(found) : SkillProposalErrors.NotFound().ToProblem();
 
     private static async Task<Results<FileContentHttpResult, ProblemHttpResult>> DownloadAsync(
-        Guid id, ClaimsPrincipal user, ISkillProposalStore store, IAuditLog audit, CancellationToken ct)
+        Guid id, ClaimsPrincipal user, ISkillProposalStore store, IAuditLog audit, ILoggerFactory loggers, CancellationToken ct)
     {
         Result<SkillProposalRecord> marked = await store.MarkDownloadedAsync(id, ct);
         if (marked.IsFailure)
             return marked.Error.ToProblem();
 
         (AuditActorKind kind, string actor) = user.Actor();
-        await audit.RecordAsync(new AuditEntry(kind, actor, "skill_proposal.download", id.ToString(), new { name = marked.Value.Name }), ct);
+        await RecordAsync(audit, new AuditEntry(kind, actor, "skill_proposal.download", id.ToString(), new { name = marked.Value.Name }), loggers, ct);
         return TypedResults.File(Encoding.UTF8.GetBytes(marked.Value.Content), "text/markdown; charset=utf-8", "SKILL.md");
     }
 
     private static async Task<Results<Ok<SkillProposalSummary>, ProblemHttpResult>> DismissSkillProposalAsync(
-        Guid id, ClaimsPrincipal user, ISkillProposalStore store, IAuditLog audit, CancellationToken ct)
+        Guid id, ClaimsPrincipal user, ISkillProposalStore store, IAuditLog audit, ILoggerFactory loggers, CancellationToken ct)
     {
         Result<SkillProposalRecord> dismissed = await store.DismissAsync(id, ct);
         if (dismissed.IsFailure)
             return dismissed.Error.ToProblem();
 
         (AuditActorKind kind, string actor) = user.Actor();
-        await audit.RecordAsync(new AuditEntry(kind, actor, "skill_proposal.dismiss", id.ToString(), new { name = dismissed.Value.Name }), ct);
+        await RecordAsync(audit, new AuditEntry(kind, actor, "skill_proposal.dismiss", id.ToString(), new { name = dismissed.Value.Name }), loggers, ct);
         return TypedResults.Ok(SkillProposalSummary.From(dismissed.Value));
     }
+
+    // The action already happened: a failing audit write must not turn the success into an error, so it is logged instead.
+    private static async Task RecordAsync(IAuditLog audit, AuditEntry entry, ILoggerFactory loggers, CancellationToken ct)
+    {
+        try
+        {
+            await audit.RecordAsync(entry, ct);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            LogAuditFailed(loggers.CreateLogger("Marshal.Audit"), exception, entry.Action);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The audit entry for {Action} could not be written; the action itself succeeded")]
+    private static partial void LogAuditFailed(ILogger logger, Exception exception, string action);
 }
 
 /// <summary>An open suggestion in the Inbox.</summary>

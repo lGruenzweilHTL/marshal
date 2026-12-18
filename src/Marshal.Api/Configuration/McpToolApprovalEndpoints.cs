@@ -15,7 +15,7 @@ namespace Marshal.Api.Configuration;
 /// <c>/config/mcp-tools</c>: MCP tools waiting for pin approval, and the decision. Deciding is the config view's only
 /// write action; only a signed-in admin decides, never a token.
 /// </summary>
-internal static class McpToolApprovalEndpoints
+internal static partial class McpToolApprovalEndpoints
 {
     public static RouteGroupBuilder MapMcpToolApprovalEndpoints(this RouteGroupBuilder group)
     {
@@ -27,11 +27,20 @@ internal static class McpToolApprovalEndpoints
         return group;
     }
 
-    private static async Task<Ok<IReadOnlyList<McpToolApproval>>> ListPendingAsync(IMcpToolPins pins, CancellationToken ct) =>
-        TypedResults.Ok<IReadOnlyList<McpToolApproval>>([.. (await pins.ListPendingAsync(ct)).Select(McpToolApproval.From)]);
+    private static async Task<Results<Ok<IReadOnlyList<McpToolApproval>>, ProblemHttpResult>> ListPendingAsync(IMcpToolPins pins, ILoggerFactory loggers, CancellationToken ct)
+    {
+        try
+        {
+            return TypedResults.Ok<IReadOnlyList<McpToolApproval>>([.. (await pins.ListPendingAsync(ct)).Select(McpToolApproval.From)]);
+        }
+        catch (JsonException exception)
+        {
+            return Corrupt(loggers, exception);
+        }
+    }
 
     private static async Task<Results<Ok<McpToolApproval>, ProblemHttpResult>> DecideAsync(
-        McpToolDecisionRequest request, McpToolPinner pinner, ClaimsPrincipal user, IAuditLog audit, CancellationToken ct)
+        McpToolDecisionRequest request, McpToolPinner pinner, ClaimsPrincipal user, IAuditLog audit, ILoggerFactory loggers, CancellationToken ct)
     {
         Result<McpToolPin> decided = await pinner.DecideAsync(request.ServerId, request.ToolName, request.Approve, user.Owner(), ct);
         if (decided.IsFailure)
@@ -40,8 +49,29 @@ internal static class McpToolApprovalEndpoints
         (AuditActorKind kind, string actor) = user.Actor();
         await audit.RecordAsync(new AuditEntry(kind, actor, request.Approve ? "mcp.tool_approve" : "mcp.tool_reject", $"{request.ServerId}/{request.ToolName}",
             new { fingerprint = decided.Value.Fingerprint }), ct);
-        return TypedResults.Ok(McpToolApproval.From(decided.Value));
+        try
+        {
+            return TypedResults.Ok(McpToolApproval.From(decided.Value));
+        }
+        catch (JsonException exception)
+        {
+            return Corrupt(loggers, exception);
+        }
     }
+
+    // The pin was stored by Marshal itself: JSON that no longer parses is damaged data, not a bad request.
+    private static ProblemHttpResult Corrupt(ILoggerFactory loggers, JsonException exception)
+    {
+        LogCorrupt(loggers.CreateLogger("Marshal.Mcp"), exception);
+        return TypedResults.Problem(
+            detail: "A stored MCP tool definition is damaged.",
+            statusCode: StatusCodes.Status500InternalServerError,
+            title: "mcp.tool_definition_corrupt",
+            extensions: new Dictionary<string, object?> { ["code"] = "mcp.tool_definition_corrupt" });
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "A stored MCP tool definition is damaged")]
+    private static partial void LogCorrupt(ILogger logger, Exception exception);
 }
 
 /// <summary>A decision on a waiting MCP tool.</summary>
@@ -65,7 +95,14 @@ public sealed record McpToolApproval(string ServerId, string ToolName, McpToolCh
         pin.ToolName,
         pin.Change,
         pin.State,
-        pin.PreviousDefinitionJson is { } previous ? JsonDocument.Parse(previous).RootElement.Clone() : null,
-        JsonDocument.Parse(pin.CurrentDefinitionJson).RootElement.Clone(),
+        pin.PreviousDefinitionJson is { } previous ? Parse(previous) : null,
+        Parse(pin.CurrentDefinitionJson),
         pin.FirstSeen);
+
+    // Disposes the document: the clone does not depend on it.
+    private static JsonElement Parse(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        return document.RootElement.Clone();
+    }
 }

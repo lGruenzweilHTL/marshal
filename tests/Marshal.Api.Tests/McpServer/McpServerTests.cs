@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Marshal.Abstractions.Execution;
+using Marshal.Core.Agent;
 using Marshal.Abstractions.Guard;
 using Marshal.Abstractions.Identity;
 using Marshal.Abstractions.Tokens;
@@ -12,6 +13,7 @@ using Marshal.Api.Tests.Http;
 using Marshal.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using ModelContextProtocol;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
@@ -126,6 +128,40 @@ public sealed class McpServerTests
         Marshal.Data.Conversations.Run run = await factory.WithDatabaseAsync(owner, db => db.Runs.SingleAsync(Ct));
         Assert.Equal((SessionSource.Api, "mcp:tasks_list", owner), (run.Source, run.Trigger, run.OwnerId));
         Assert.Equal(0, await factory.WithDatabaseAsync(TestExecutionContext.OwnerB, db => db.Runs.CountAsync(Ct)));
+    }
+
+    [Fact]
+    public async Task McpServerTool_PipelineThrows_RunCompletedAsFailed()
+    {
+        using var factory = new MarshalApiFactory
+        {
+            TestServices = services =>
+            {
+                services.RemoveAll<IToolCallPipeline>();
+                services.AddSingleton<IToolCallPipeline, ThrowingPipeline>();
+            },
+        };
+        await using McpClient client = await ConnectAsync(factory, null, ApiScopes.McpRead);
+
+        try
+        {
+            await client.CallToolAsync("tasks_list", cancellationToken: Ct);
+        }
+        catch (McpException)
+        {
+        }
+
+        OwnerId owner = await OwnerAsync(factory);
+        Marshal.Data.Conversations.Run run = await factory.WithDatabaseAsync(owner, db => db.Runs.SingleAsync(Ct));
+        Assert.Equal(Marshal.Abstractions.Runs.RunOutcome.Error, run.Outcome);
+        Assert.NotNull(run.EndedAt);
+    }
+
+    private sealed class ThrowingPipeline : IToolCallPipeline
+    {
+        public Task<ToolCallOutcome> CallAsync(ToolCallRequest request, CancellationToken cancellationToken) => throw new InvalidOperationException("boom");
+
+        public Task<ToolCallOutcome> CompleteConfirmedAsync(ConfirmedToolCall call, CancellationToken cancellationToken) => throw new InvalidOperationException("boom");
     }
 
     [Fact]

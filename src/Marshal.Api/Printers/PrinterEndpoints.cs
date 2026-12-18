@@ -19,7 +19,7 @@ namespace Marshal.Api.Printers;
 /// Marshal's origin. Controls use the tools' tiers: pause and emergency stop act at once, everything else returns a
 /// single-use token the confirmation dialog sends back. Every executed control is audited with the user as actor.
 /// </summary>
-internal static class PrinterEndpoints
+internal static partial class PrinterEndpoints
 {
     public static RouteGroupBuilder MapPrinterEndpoints(this RouteGroupBuilder group)
     {
@@ -100,7 +100,7 @@ internal static class PrinterEndpoints
 
     private static async Task<Results<Ok<PrinterControlResult>, ProblemHttpResult>> ControlAsync(
         string printer, PrinterControlRequest request, ClaimsPrincipal user, IPrinterDirectory directory, IPrinterClient client,
-        PrinterControlConfirmations confirmations, IAuditLog audit, WidgetRuns widgets, CancellationToken ct)
+        PrinterControlConfirmations confirmations, IAuditLog audit, WidgetRuns widgets, ILoggerFactory loggers, CancellationToken ct)
     {
         Result<PrinterInfo> found = Find(directory, printer);
         if (found.IsFailure)
@@ -120,12 +120,12 @@ internal static class PrinterEndpoints
             return TypedResults.Ok(new PrinterControlResult("confirmation_required", command.Value.Describe(), token, expiresAt));
         }
 
-        return await RunAsync(found.Value.Name, command.Value, confirmed: false, request.Widget == true, user, client, audit, widgets, ct);
+        return await RunAsync(found.Value.Name, command.Value, confirmed: false, request.Widget == true, user, client, audit, widgets, loggers, ct);
     }
 
     private static async Task<Results<Ok<PrinterControlResult>, ProblemHttpResult>> ConfirmAsync(
         string printer, PrinterControlConfirmation confirmation, ClaimsPrincipal user, IPrinterDirectory directory, IPrinterClient client,
-        PrinterControlConfirmations confirmations, IAuditLog audit, WidgetRuns widgets, CancellationToken ct)
+        PrinterControlConfirmations confirmations, IAuditLog audit, WidgetRuns widgets, ILoggerFactory loggers, CancellationToken ct)
     {
         Result<PrinterInfo> found = Find(directory, printer);
         if (found.IsFailure)
@@ -134,11 +134,11 @@ internal static class PrinterEndpoints
         if (confirmations.Take(user.Owner(), found.Value.Name, confirmation.Token) is not { } command)
             return new Error("printer.confirmation_not_found", "The confirmation expired or was already used.", ErrorType.NotFound).ToProblem();
 
-        return await RunAsync(found.Value.Name, command, confirmed: true, confirmation.Widget == true, user, client, audit, widgets, ct);
+        return await RunAsync(found.Value.Name, command, confirmed: true, confirmation.Widget == true, user, client, audit, widgets, loggers, ct);
     }
 
     private static async Task<Results<Ok<PrinterControlResult>, ProblemHttpResult>> RunAsync(
-        string printer, PrinterCommand command, bool confirmed, bool widget, ClaimsPrincipal user, IPrinterClient client, IAuditLog audit, WidgetRuns widgets, CancellationToken ct)
+        string printer, PrinterCommand command, bool confirmed, bool widget, ClaimsPrincipal user, IPrinterClient client, IAuditLog audit, WidgetRuns widgets, ILoggerFactory loggers, CancellationToken ct)
     {
         Result sent;
         if (widget)
@@ -151,12 +151,12 @@ internal static class PrinterEndpoints
             sent = await client.SendAsync(printer, command, ct);
         }
         (AuditActorKind kind, string actor) = user.Actor();
-        await audit.RecordAsync(new AuditEntry(kind, actor, "printer.control", printer, new
+        await RecordAsync(audit, new AuditEntry(kind, actor, "printer.control", printer, new
         {
             command = command.Describe(),
             confirmed,
             outcome = sent.IsSuccess ? "ok" : sent.Error.Code,
-        }), ct);
+        }), loggers, ct);
         return sent.IsSuccess ? TypedResults.Ok(new PrinterControlResult("done", command.Describe())) : sent.Error.ToProblem();
     }
 
@@ -249,4 +249,20 @@ internal static class PrinterEndpoints
         directory.Printers.FirstOrDefault(info => string.Equals(info.Name, printer, StringComparison.OrdinalIgnoreCase)) is { } found
             ? found
             : PrinterErrors.NotFound(printer);
+
+    // The action already happened: a failing audit write must not turn the success into an error, so it is logged instead.
+    private static async Task RecordAsync(IAuditLog audit, AuditEntry entry, ILoggerFactory loggers, CancellationToken ct)
+    {
+        try
+        {
+            await audit.RecordAsync(entry, ct);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            LogAuditFailed(loggers.CreateLogger("Marshal.Audit"), exception, entry.Action);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The audit entry for {Action} could not be written; the action itself succeeded")]
+    private static partial void LogAuditFailed(ILogger logger, Exception exception, string action);
 }

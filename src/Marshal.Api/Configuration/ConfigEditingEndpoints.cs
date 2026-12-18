@@ -114,6 +114,9 @@ internal static class ConfigEditingEndpoints
     private static async Task<Results<Ok<ConfigWriteResult>, ProblemHttpResult>> SaveAsync(
         string path, ConfigTextRequest request, HttpRequest http, HttpResponse response, System.Security.Claims.ClaimsPrincipal user, IConfigEditor editor, CancellationToken ct)
     {
+        if (request.Text is null)
+            return new Error(InvalidRequest, "The request needs: text.", ErrorType.Validation).ToProblem();
+
         ConfigActor actor = Actor(user);
         if (CreateRequested(http))
             return Finish(await editor.CreateAsync(actor, path, request.Text, ct), path, response);

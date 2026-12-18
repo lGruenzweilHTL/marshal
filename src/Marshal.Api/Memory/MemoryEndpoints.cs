@@ -86,7 +86,7 @@ internal static class MemoryEndpoints
         return TypedResults.Ok(await browser.ListAsync(filter, ct));
     }
 
-    private static async Task<Results<Created<ChunkWriteResult>, ProblemHttpResult>> CreateAsync(
+    private static async Task<Results<CreatedAtRoute<ChunkWriteResult>, ProblemHttpResult>> CreateAsync(
         ChunkWriteRequest request, ClaimsPrincipal user, IMemoryStore store, IAuditLog audit, CancellationToken ct)
     {
         Result<ChunkWriteResult> written = await store.WriteAsync(request.ToDraft(), ChunkAuthor.User, ct);
@@ -94,7 +94,7 @@ internal static class MemoryEndpoints
             return written.Error.ToProblem();
 
         await AuditAsync(audit, user, "memory.chunk.create", written.Value.Id, new { request.Title, Outcome = written.Value.Outcome.ToString() }, ct);
-        return TypedResults.Created($"/memory/chunks/{written.Value.Id}", written.Value);
+        return TypedResults.CreatedAtRoute(written.Value, "GetMemoryChunk", new { id = written.Value.Id.ToString() });
     }
 
     private static async Task<Results<Ok<MemoryChunkDetail>, ProblemHttpResult>> GetAsync(ChunkId id, IMemoryStore store, CancellationToken ct)
@@ -110,6 +110,13 @@ internal static class MemoryEndpoints
     {
         if (await store.GetAsync(id, ct) is not { DeletedAt: null } chunk)
             return ChunkNotFound();
+
+        if (request.Content is null)
+            return new Error("memory.invalid_request", "The request needs: content.", ErrorType.Validation).ToProblem();
+
+        // SetValidTime runs after the write and cannot be rolled back through the store: refuse what it would refuse before anything is written.
+        if (request.ValidFrom is { } from && request.ValidTo is { } to && to <= from)
+            return new Error("memory.invalid_valid_time", "validTo must be after validFrom.", ErrorType.Validation).ToProblem();
 
         var draft = new ChunkDraft(chunk.Scope, chunk.ProjectId, chunk.Type, chunk.Title, request.Content, request.Importance, request.SourceRef)
         {
@@ -155,7 +162,7 @@ internal static class MemoryEndpoints
         return TypedResults.NoContent();
     }
 
-    private static async Task<Results<Created<ChunkWriteResult>, ProblemHttpResult>> SupersedeAsync(
+    private static async Task<Results<CreatedAtRoute<ChunkWriteResult>, ProblemHttpResult>> SupersedeAsync(
         ChunkId id, ChunkWriteRequest request, ClaimsPrincipal user, IMemoryStore store, IAuditLog audit, CancellationToken ct)
     {
         if (await store.GetAsync(id, ct) is not { DeletedAt: null })
@@ -166,7 +173,7 @@ internal static class MemoryEndpoints
             return written.Error.ToProblem();
 
         await AuditAsync(audit, user, "memory.chunk.supersede", id, new { Successor = written.Value.Id.ToString() }, ct);
-        return TypedResults.Created($"/memory/chunks/{written.Value.Id}", written.Value);
+        return TypedResults.CreatedAtRoute(written.Value, "GetMemoryChunk", new { id = written.Value.Id.ToString() });
     }
 
     private static async Task<Results<Ok<IReadOnlyList<MemoryHistoryEntry>>, ProblemHttpResult>> HistoryAsync(ChunkId id, IMemoryBrowser browser, CancellationToken ct) =>

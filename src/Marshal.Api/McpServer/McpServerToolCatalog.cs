@@ -100,19 +100,29 @@ internal sealed class McpServerToolCatalog(
         using IDisposable scope = executionContext.Use(context);
         using Activity? run = RunTracing.StartRun(context, "mcp", trigger);
         run?.SetTag("marshal.run_id", runId.ToString());
-        ToolCallOutcome outcome;
-        using (RunTracing.StartTool(name, $"mcp_{runId.Value:N}"))
-        {
-            JsonElement json = JsonSerializer.SerializeToElement(arguments ?? new Dictionary<string, JsonElement>());
-            outcome = await pipeline.CallAsync(new ToolCallRequest(name, $"mcp_{runId.Value:N}", json, context, new HashSet<string>(StringComparer.Ordinal) { name }), cancellationToken);
-        }
 
-        bool failed = outcome.Result is not { IsSuccess: true } && outcome.Frozen is null;
-        RunOutcome result = failed ? RunOutcome.Error : RunOutcome.Ok;
-        string? reason = failed ? outcome.Result?.Error.Code ?? outcome.Verdict?.Denial?.Code : null;
-        await recorder.CompleteRunAsync(runId, new RunCompletion(result, reason, context.Taint.Sources), cancellationToken);
-        RunTracing.CompleteRun(run, result, reason, context.Taint.Sources.Count > 0);
-        return new CallToolResult { Content = [new TextContentBlock { Text = outcome.Text }], IsError = failed };
+        // Whatever happens in the pipeline, the run is completed: it is failed until the outcome says otherwise.
+        RunOutcome result = RunOutcome.Error;
+        string? reason = "mcp.tool_crashed";
+        try
+        {
+            ToolCallOutcome outcome;
+            using (RunTracing.StartTool(name, $"mcp_{runId.Value:N}"))
+            {
+                JsonElement json = JsonSerializer.SerializeToElement(arguments ?? new Dictionary<string, JsonElement>());
+                outcome = await pipeline.CallAsync(new ToolCallRequest(name, $"mcp_{runId.Value:N}", json, context, new HashSet<string>(StringComparer.Ordinal) { name }), cancellationToken);
+            }
+
+            bool failed = outcome.Result is not { IsSuccess: true } && outcome.Frozen is null;
+            result = failed ? RunOutcome.Error : RunOutcome.Ok;
+            reason = failed ? outcome.Result?.Error.Code ?? outcome.Verdict?.Denial?.Code : null;
+            return new CallToolResult { Content = [new TextContentBlock { Text = outcome.Text }], IsError = failed };
+        }
+        finally
+        {
+            await recorder.CompleteRunAsync(runId, new RunCompletion(result, reason, context.Taint.Sources), CancellationToken.None);
+            RunTracing.CompleteRun(run, result, reason, context.Taint.Sources.Count > 0);
+        }
     }
 
     private async Task<CallToolResult> AskAsync(ClaimsPrincipal user, MarshalExecutionContext context, IDictionary<string, JsonElement>? arguments, CancellationToken cancellationToken)

@@ -55,6 +55,12 @@ public sealed record TurnWidget(string Kind, string ToolCallId, System.Text.Json
 /// <param name="ToolCallId">The tool call that produced it.</param>
 public sealed record TurnApp(string AppId, string Server, string Tool, string ToolCallId);
 
+/// <summary>The turn failed unexpectedly (<c>error</c> event, cookie clients only); no <c>final</c> event follows.</summary>
+/// <param name="Code">Stable error code.</param>
+/// <param name="Message">What went wrong, without internals.</param>
+/// <param name="TraceId">Trace id to find the failure in the logs, when there is one.</param>
+public sealed record TurnError(string Code, string Message, string? TraceId);
+
 /// <summary>The last event of a turn (<c>final</c> event).</summary>
 /// <param name="Speech">Full reply text.</param>
 /// <param name="ContinueConversation">True when Marshal asked something and the client should keep listening.</param>
