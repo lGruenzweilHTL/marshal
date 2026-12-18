@@ -117,11 +117,22 @@ public sealed partial class GuardedToolCallPipeline(
         {
             return await tool.Tool.InvokeAsync(new ToolInvocation(arguments, context), cancellationToken);
         }
+        catch (Exception exception) when (exception is TimeoutException || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            // A tool's own timeout (an HttpClient timeout is a TaskCanceledException) is not the caller cancelling.
+            LogToolCrashed(logger, exception, tool.Id.ToString());
+            return new Error("tool.timeout", $"{tool.Id} did not answer in time.", ErrorType.Unavailable);
+        }
+        catch (IOException exception)
+        {
+            LogToolCrashed(logger, exception, tool.Id.ToString());
+            return new Error("tool.unavailable", $"{tool.Id} could not be reached.", ErrorType.Unavailable);
+        }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             // A crashing tool must not end the turn; the model gets an error like for any expected failure.
             LogToolCrashed(logger, exception, tool.Id.ToString());
-            return new Error("tool.failed", "The tool failed unexpectedly.", ErrorType.Failure);
+            return new Error("tool.failed", $"{tool.Id} failed unexpectedly.", ErrorType.Failure);
         }
     }
 

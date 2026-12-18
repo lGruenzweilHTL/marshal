@@ -136,19 +136,19 @@ public sealed partial class McpToolSource : IToolSource, IAsyncDisposable
         if (connection is null || connection.IsLost)
             return Unavailable();
 
-        var parameters = new CallToolRequestParams
-        {
-            Name = name,
-            Arguments = arguments.ValueKind == JsonValueKind.Object
-                ? arguments.EnumerateObject().ToDictionary(property => property.Name, property => property.Value.Clone(), StringComparer.Ordinal)
-                : new Dictionary<string, JsonElement>(StringComparer.Ordinal),
-        };
-
         // A request sent just as the connection drops may never be answered; losing the connection ends it.
         using var call = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, connection.LostToken);
         using CallScope scope = connection.Begin(McpInputReplay.Current);
         try
         {
+            var parameters = new CallToolRequestParams
+            {
+                Name = name,
+                Arguments = arguments.ValueKind == JsonValueKind.Object
+                    ? arguments.EnumerateObject().ToDictionary(property => property.Name, property => property.Value.Clone(), StringComparer.Ordinal)
+                    : new Dictionary<string, JsonElement>(StringComparer.Ordinal),
+            };
+
             McpTaskProtocol.CallResult result = await connection.Client.SendRequestAsync<CallToolRequestParams, McpTaskProtocol.CallResult>(
                 RequestMethods.ToolsCall, parameters, McpTaskProtocol.Options, cancellationToken: call.Token);
             if (scope.Requested is not null)
@@ -159,7 +159,7 @@ public sealed partial class McpToolSource : IToolSource, IAsyncDisposable
             CallToolResult toolResult = result.ToToolResult();
             string content = McpContent.ToText(toolResult);
             if (result.IsError == true)
-                return new Error("mcp.tool_error", content);
+                return new Error("mcp.tool_error", string.IsNullOrWhiteSpace(content) ? $"The tool {name} on MCP server '{_server.Id}' reported an error without a message." : content);
 
             string callResult = JsonSerializer.Serialize(toolResult, McpJsonUtilities.DefaultOptions);
             var output = new ToolOutput(content) { CallResult = System.Text.Encoding.UTF8.GetByteCount(callResult) <= McpAppOutput.MaxResultBytes ? callResult : null };
@@ -167,8 +167,9 @@ public sealed partial class McpToolSource : IToolSource, IAsyncDisposable
                 ? await WithAppAsync(output, name, appResourceUri, connection, call.Token)
                 : output;
         }
-        catch (Exception) when (scope.Requested is not null)
+        catch (Exception exception) when (scope.Requested is not null)
         {
+            LogInputRequested(_server.Id, name, exception);
             // The handler ended the call to ask the user (2026-07-28: its exception; older revisions: the server
             // reports the failed elicitation as a failed call).
             return await RequestInputAsync(name, arguments, scope, context, cancellationToken);
@@ -181,13 +182,23 @@ public sealed partial class McpToolSource : IToolSource, IAsyncDisposable
         {
             return new Error("mcp.tool_error", exception.Message);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when (IsTransportFailure(exception) && (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested))
         {
             LogCallFailed(_server.Id, name, exception);
             connection.Lost(exception.Message);
             return Unavailable();
         }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            // Not a transport problem (bad arguments, a bug on our side): the connection is fine, only this call failed.
+            LogCallFailed(_server.Id, name, exception);
+            return new Error("mcp.call_failed", $"The call of {name} on MCP server '{_server.Id}' failed: {exception.Message}");
+        }
     }
+
+    private static bool IsTransportFailure(Exception exception) =>
+        exception is IOException or HttpRequestException or ObjectDisposedException or ClientTransportClosedException or TimeoutException
+            || exception is OperationCanceledException;
 
     /// <summary>The <c>ui://</c> resource a tool's MCP Apps metadata (<c>_meta.ui.resourceUri</c>) names, or null.</summary>
     public static string? AppResourceUriOf(Tool tool) =>
@@ -639,6 +650,9 @@ public sealed partial class McpToolSource : IToolSource, IAsyncDisposable
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Cancelling task {ServerTask} on MCP server {Server} failed")]
     private partial void LogCancelFailed(string server, string serverTask, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Call of tool {Tool} on MCP server {Server} ended to ask the user for input")]
+    private partial void LogInputRequested(string server, string tool, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Call of tool {Tool} on MCP server {Server} failed")]
     private partial void LogCallFailed(string server, string tool, Exception exception);

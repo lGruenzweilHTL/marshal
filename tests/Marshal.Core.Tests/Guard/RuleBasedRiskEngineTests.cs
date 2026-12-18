@@ -236,6 +236,18 @@ public sealed class RuleBasedRiskEngineTests
     }
 
     [Fact]
+    public async Task Resolve_ResolverThrows_LogsAndFailsClosed()
+    {
+        var logger = new Marshal.Testing.ListLogger<RuleBasedRiskEngine>();
+        var engine = new RuleBasedRiskEngine(new MutableMonitor(Parse(HaRules)), [new ThrowingResolver()], logger);
+
+        RiskAssessment result = await engine.AssessAsync(_haTurnOff, Args(), Ct);
+
+        Assert.Equal([ConfirmationReasonCode.UnresolvedTarget], result.Reasons);
+        Assert.Contains(logger.Entries, entry => entry.StartsWith("Error:", StringComparison.Ordinal) && entry.Contains("ha.", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Assess_ResolverOfOtherNamespace_NotUsed()
     {
         RuleBasedRiskEngine engine = Engine(HaRules, new FakeResolver("printer", Result.Success<IReadOnlyList<RiskTarget>>([Target("light.a", "light")])));

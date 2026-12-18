@@ -18,5 +18,5 @@ sequenceDiagram
     API->>History: copy old file
     API->>Store: replace file
     API->>Kind: reload
-    API-->>Admin: version + reload error
+    API-->>Admin: version + reload or audit warning
 ```

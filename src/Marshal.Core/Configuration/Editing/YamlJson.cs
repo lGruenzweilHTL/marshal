@@ -24,9 +24,9 @@ internal static class YamlJson
         {
             stream = YamlText.Load(yaml);
         }
-        catch (YamlException)
+        catch (YamlException exception)
         {
-            return new Error("config.invalid_yaml", "The text is not valid YAML.", ErrorType.Validation);
+            return new Error("config.invalid_yaml", $"The text is not valid YAML (line {exception.Start.Line}, column {exception.Start.Column}).", ErrorType.Validation);
         }
 
         if (stream.Documents.Count == 0)

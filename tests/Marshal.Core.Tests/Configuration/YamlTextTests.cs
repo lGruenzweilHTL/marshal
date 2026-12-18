@@ -28,6 +28,15 @@ public sealed class YamlTextTests
         Assert.Equal(ErrorType.Validation, new YamlTextPatcher().Apply(Unclosed, [new YamlSetOperation("a", 2)]).Error.Type);
     }
 
+    [Fact]
+    public void Parse_InvalidYaml_ReportsLineAndColumn()
+    {
+        Result<System.Text.Json.Nodes.JsonNode?> result = YamlJson.Parse("a: 1\nb: [1, 2\nc: 3\n");
+
+        Assert.Equal("config.invalid_yaml", result.Error.Code);
+        Assert.Matches(@"line \d+, column \d+", result.Error.Message);
+    }
+
     [Theory]
     [InlineData(101)]
     [InlineData(200_000)]

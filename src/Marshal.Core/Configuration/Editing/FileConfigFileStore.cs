@@ -110,9 +110,14 @@ public sealed class FileConfigFileStore : IConfigFileStore
             ReplaceAtomically(path, bytes);
             return ConfigFileVersion.Of(bytes);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (UnauthorizedAccessException exception)
         {
             return IsWritable() ? ConfigFileErrors.Failed(relativePath, exception) : ConfigFileErrors.NotWritable();
+        }
+        catch (IOException exception)
+        {
+            // A full disk fails the probe as well; report the real cause, not "not writable".
+            return ConfigFileErrors.Failed(relativePath, exception);
         }
         finally
         {
@@ -156,9 +161,14 @@ public sealed class FileConfigFileStore : IConfigFileStore
 
             return Result.Success();
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (UnauthorizedAccessException exception)
         {
             return IsWritable() ? ConfigFileErrors.Failed(relativePath, exception) : ConfigFileErrors.NotWritable();
+        }
+        catch (IOException exception)
+        {
+            // A full disk fails the probe as well; report the real cause, not "not writable".
+            return ConfigFileErrors.Failed(relativePath, exception);
         }
         finally
         {
@@ -201,7 +211,7 @@ public sealed class FileConfigFileStore : IConfigFileStore
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            return new Error(ConfigFileErrors.Io, $"'{relativePath}' could not be read: {exception.GetType().Name}.", ErrorType.Failure);
+            return new Error(ConfigFileErrors.Io, $"'{relativePath}' could not be read: {ConfigFileErrors.Cause(exception)}.", ErrorType.Failure);
         }
     }
 
@@ -225,7 +235,15 @@ public sealed class FileConfigFileStore : IConfigFileStore
         }
         catch
         {
-            File.Delete(temp);
+            try
+            {
+                File.Delete(temp);
+            }
+            catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
+            {
+                // The original failure is the one to report; a stray hidden temp file is harmless.
+            }
+
             throw;
         }
     }

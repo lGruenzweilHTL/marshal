@@ -215,6 +215,48 @@ public sealed class ConfigEditorTests
     }
 
     [Fact]
+    public async Task Patch_CrlfSkill_SaysCrlf()
+    {
+        ConfigEditor editor = EditorWithSkillKind();
+        _store.Files["skills/house/SKILL.md"] = "---\r\nname: house\r\n---\r\nBody\r\n";
+
+        ConfigEditOutcome outcome = await editor.PatchAsync(Admin, "skills/house/SKILL.md", [new YamlSetOperation("description", "new")], _store.VersionOf("skills/house/SKILL.md"), Cancel);
+
+        Assert.Equal("config.raw_only", outcome.Error?.Code);
+        Assert.Contains("CRLF", outcome.Error?.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Patch_SkillWithoutFrontmatter_SaysNoFrontmatter()
+    {
+        ConfigEditor editor = EditorWithSkillKind();
+        _store.Files["skills/house/SKILL.md"] = "Body only\n";
+
+        ConfigEditOutcome outcome = await editor.PatchAsync(Admin, "skills/house/SKILL.md", [new YamlSetOperation("description", "new")], _store.VersionOf("skills/house/SKILL.md"), Cancel);
+
+        Assert.Equal("config.raw_only", outcome.Error?.Code);
+        Assert.Contains("frontmatter", outcome.Error?.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Save_AuditFails_ReturnsSavedWithWarning()
+    {
+        var editor = new ConfigEditor(_store, _history, [_kind], new YamlTextPatcher(), new ThrowingAuditLog(), _demo, new ConfigSecretScanner());
+        _store.Files["a.yaml"] = "x: 1\n";
+
+        ConfigEditOutcome outcome = await editor.SaveAsync(Admin, "a.yaml", "x: 2\n", _store.VersionOf("a.yaml"), Cancel);
+
+        Assert.True(outcome.IsSuccess);
+        Assert.Equal("x: 2\n", _store.Files["a.yaml"]);
+        Assert.Contains("audit", outcome.ReloadError, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private sealed class ThrowingAuditLog : IAuditLog
+    {
+        public Task RecordAsync(AuditEntry entry, CancellationToken cancellationToken) => throw new InvalidOperationException("db locked");
+    }
+
+    [Fact]
     public async Task Patch_NonMarkdownSkillFile_RawOnly()
     {
         ConfigEditor editor = EditorWithSkillKind();
