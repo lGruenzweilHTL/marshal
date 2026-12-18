@@ -67,6 +67,7 @@ public sealed partial class SkillProposalJob(
     public async Task<Result<string>> RunAsync(CancellationToken cancellationToken)
     {
         int drafted = 0;
+        int failed = 0;
         foreach (OwnerId owner in await users.ListAsync(cancellationToken))
         {
             UserPreferencesRecord prefs = await preferences.GetAsync(owner, cancellationToken);
@@ -81,10 +82,11 @@ public sealed partial class SkillProposalJob(
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
                 LogOwnerFailed(exception, owner);
+                failed++;
             }
         }
 
-        return string.Create(CultureInfo.InvariantCulture, $"{drafted} skill proposal(s) drafted.");
+        return string.Create(CultureInfo.InvariantCulture, $"{drafted} skill proposal(s) drafted.{(failed > 0 ? $" {failed} owner(s) failed; see the log." : "")}");
     }
 
     private async Task<int> RunForOwnerAsync(OwnerId owner, string language, CancellationToken cancellationToken)

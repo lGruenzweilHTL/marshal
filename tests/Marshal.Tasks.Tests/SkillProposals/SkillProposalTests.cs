@@ -206,6 +206,17 @@ public sealed class SkillProposalTests : IAsyncLifetime
         Assert.Equal(0, _embeddings.CallCount);
     }
 
+    [Fact]
+    public async Task OwnerFails_ResultSaysSoInsteadOfCountingItAsZeroDrafted()
+    {
+        await SeedWarmupRunsAsync();
+        _model.ThenThrow(new InvalidOperationException("model exploded"));
+
+        Result<string> result = await Job().RunAsync(Ct);
+
+        Assert.Contains("failed", result.IsSuccess ? result.Value : result.Error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
     // 3.3: store actions behind the API
 
     [Fact]

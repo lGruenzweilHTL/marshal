@@ -227,13 +227,20 @@ internal sealed partial class BackgroundTaskScheduler(
             return;
 
         // Without a preparer, while paused or over budget, the preparation is skipped; the main run goes ahead as usual.
-        Result<RunLimits> allowance = _runners.TryGetValue(task.Kind, out ITaskRunner? runner) && runner is ITaskPreparer && task.Preparation is not null
-            && !await pauses.IsPausedAsync(task.OwnerId, stoppingToken)
-            ? await budgets.AllowanceAsync(task, stoppingToken)
-            : new Error("tasks.no_preparation", "The task cannot be prepared now.", ErrorType.Unavailable);
+        Result<RunLimits> allowance;
+        if (!_runners.TryGetValue(task.Kind, out ITaskRunner? runner) || runner is not ITaskPreparer || task.Preparation is null)
+            allowance = new Error("tasks.no_preparer", "No preparer is registered for this kind of task.", ErrorType.Unavailable);
+        else if (await pauses.IsPausedAsync(task.OwnerId, stoppingToken))
+            allowance = new Error("tasks.paused", "The owner's tasks are paused.", ErrorType.Unavailable);
+        else
+            allowance = await budgets.AllowanceAsync(task, stoppingToken);
         Result<TaskRecord> claimed = await store.UpdateAsync(task with { NextPrepareAt = null }, stoppingToken);
         if (claimed.IsFailure)
+        {
+            LogPreparationNotClaimed(id, claimed.Error.Code);
             return;
+        }
+
         if (allowance.IsFailure)
         {
             LogPreparationSkipped(id, allowance.Error.Code);
@@ -415,6 +422,9 @@ internal sealed partial class BackgroundTaskScheduler(
     /// <summary>The context background work runs in for <paramref name="owner"/>.</summary>
     internal static MarshalExecutionContext SystemContext(OwnerId owner) =>
         new() { OwnerId = owner, Source = SessionSource.Task, IsInteractive = false };
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Preparation of task {TaskId} not started, the task could not be updated: {Code}")]
+    private partial void LogPreparationNotClaimed(TaskId taskId, string code);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Preparation of task {TaskId} skipped: {Code}")]
     private partial void LogPreparationSkipped(TaskId taskId, string code);

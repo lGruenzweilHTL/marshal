@@ -1,9 +1,11 @@
+using Marshal.Abstractions;
 using Marshal.Abstractions.Identity;
 using Marshal.Abstractions.Notifications;
 using Marshal.Abstractions.Tasks;
 using Marshal.Tasks.Deliveries;
 using Marshal.Tasks.Store;
 using Marshal.Testing;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -138,7 +140,20 @@ public sealed class DeliveryDispatcherTests : IAsyncLifetime
         Assert.Equal("Second.", Assert.Single(_sender.Sent).Text);
     }
 
-    private DeliveryDispatcher Dispatcher() => new(Store(), _conditions, _sender, _database.Accessor, new ViennaProfiles(), _time, NullLogger<DeliveryDispatcher>.Instance);
+    [Fact]
+    public async Task Dispatch_SaveFailsForOtherReasonThanConflict_Logged()
+    {
+        var log = new ListLogger<DeliveryDispatcher>();
+        _conditions.States["binary_sensor.kitchen_occupancy"] = "off";
+        TaskRecord task = await CreateWithResultAsync(new TaskDelivery(DeliveryChannel.Voice, When: [Kitchen]));
+        var dispatcher = new DeliveryDispatcher(new FailingUpdateStore(Store()), _conditions, _sender, _database.Accessor, new ViennaProfiles(), _time, log);
+
+        await dispatcher.DispatchAsync(task.Id, Ct);
+
+        Assert.Contains(log.Entries, line => line.Contains("could not be saved", StringComparison.Ordinal) && line.Contains("disk is full", StringComparison.Ordinal));
+    }
+
+    private DeliveryDispatcher Dispatcher(ILogger<DeliveryDispatcher>? log = null) => new(Store(), _conditions, _sender, _database.Accessor, new ViennaProfiles(), _time, log ?? NullLogger<DeliveryDispatcher>.Instance);
 
     private EfTaskStore Store() => new(_database.Factory, _database.Accessor, new ViennaProfiles(), Options.Create(new TaskOptions()), _time);
 
@@ -149,6 +164,34 @@ public sealed class DeliveryDispatcherTests : IAsyncLifetime
     }
 
     private async Task<TaskRecord> GetAsync(TaskId id) => (await Store().GetAsync(id, Ct)).Value;
+
+    private sealed class FailingUpdateStore(ITaskStore inner) : ITaskStore
+    {
+        public Task<Result<TaskRecord>> CreateAsync(NewTask task, CancellationToken cancellationToken) => inner.CreateAsync(task, cancellationToken);
+
+        public Task<Result<TaskRecord>> GetAsync(TaskId id, CancellationToken cancellationToken) => inner.GetAsync(id, cancellationToken);
+
+        public Task<Result<TaskRecord>> FindAsync(string reference, CancellationToken cancellationToken) => inner.FindAsync(reference, cancellationToken);
+
+        public Task<IReadOnlyList<TaskRecord>> ListAsync(TaskFilter filter, CancellationToken cancellationToken) => inner.ListAsync(filter, cancellationToken);
+
+        public Task<Result<TaskRecord>> UpdateAsync(TaskRecord task, CancellationToken cancellationToken) =>
+            Task.FromResult<Result<TaskRecord>>(new Error("store.failed", "The disk is full.", ErrorType.Failure));
+
+        public Task<Result<TaskRecord>> SetToolPolicyAsync(TaskId id, IReadOnlyList<string> policy, CancellationToken cancellationToken) => inner.SetToolPolicyAsync(id, policy, cancellationToken);
+
+        public Task<IReadOnlyList<OwnedTask>> GetDueAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken) => inner.GetDueAsync(now, limit, cancellationToken);
+
+        public Task<IReadOnlyList<OwnedTask>> GetDuePreparationsAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken) => inner.GetDuePreparationsAsync(now, limit, cancellationToken);
+
+        public Task<DateTimeOffset?> GetNextRunAtAsync(CancellationToken cancellationToken) => inner.GetNextRunAtAsync(cancellationToken);
+
+        public Task<IReadOnlyList<TaskWatch>> GetWatchesAsync(CancellationToken cancellationToken) => inner.GetWatchesAsync(cancellationToken);
+
+        public Task<IReadOnlyList<OwnedTask>> GetPendingDeliveriesAsync(CancellationToken cancellationToken) => inner.GetPendingDeliveriesAsync(cancellationToken);
+
+        public Task<IReadOnlyList<OwnedTask>> GetRunningAsync(CancellationToken cancellationToken) => inner.GetRunningAsync(cancellationToken);
+    }
 
     private sealed class FakeConditions : IConditionEvaluator
     {

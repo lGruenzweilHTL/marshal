@@ -96,7 +96,7 @@ public sealed partial class PluginCatalog : IPluginCatalog, IDisposable
             if (entry.Bundle.Fingerprint != fingerprint)
                 return new Error("plugin.changed", $"The files of plugin {pluginId} changed after they were reviewed.", ErrorType.Conflict);
             if (entry.State == PluginState.Invalid)
-                return new Error("plugin.invalid", $"Plugin {pluginId} has problems and cannot be approved.", ErrorType.Conflict);
+                return new Error("plugin.invalid", $"Plugin {pluginId} has {entry.Problems.Count} problem(s) and cannot be approved; first: {entry.Problems[0]}", ErrorType.Conflict);
 
             Result<PluginApproval> decided = await _approvals.DecideAsync(pluginId, fingerprint, entry.Bundle.Files, approve, actor, _time.GetUtcNow(), cancellationToken);
             if (decided.IsFailure)

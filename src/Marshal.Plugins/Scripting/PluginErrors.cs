@@ -5,7 +5,9 @@ namespace Marshal.Plugins.Scripting;
 /// <summary>Errors Marshal itself reports for a plugin call. Their messages never contain text of a script.</summary>
 internal static class PluginErrors
 {
-    public static Error Failed { get; } = new("plugin.failed", "The plugin's script failed. The log has the details.");
+    /// <summary>A script or host failure; the plugin id and tool name come from the manifest, not from the script.</summary>
+    public static Error Failed(string pluginId, string tool) =>
+        new("plugin.failed", $"The script of the plugin '{pluginId}' failed in its tool '{tool}'. The log has the details.");
 
     public static Error Time { get; } = Limit("took too long");
 

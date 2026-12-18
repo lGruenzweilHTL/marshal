@@ -202,7 +202,7 @@ internal sealed partial class ScriptCall
         if (!Code().IsMatch(code))
         {
             LogFailed(_logger, _call.PluginId, _call.Tool.Name, "?", "marshal.fail needs a code of lower case letters, digits and _");
-            return End(PluginErrors.Failed);
+            return End(PluginErrors.Failed(_call.PluginId, _call.Tool.Name));
         }
 
         string text = OneLine(message);
@@ -238,7 +238,7 @@ internal sealed partial class ScriptCall
                 string line = Line(script);
                 string text = OneLine(script.Message);
                 LogFailed(_logger, _call.PluginId, _call.Tool.Name, line, text);
-                return PluginErrors.Failed;
+                return PluginErrors.Failed(_call.PluginId, _call.Tool.Name);
             case MemoryLimitExceededException or OutOfMemoryException:
                 return PluginErrors.Limit("used too much memory");
             case RecursionDepthOverflowException or InsufficientExecutionStackException:
@@ -247,7 +247,7 @@ internal sealed partial class ScriptCall
                 return PluginErrors.Limit("ran a regular expression for too long");
             default:
                 LogHostFailure(_logger, exception, _call.PluginId, _call.Tool.Name);
-                return PluginErrors.Failed;
+                return PluginErrors.Failed(_call.PluginId, _call.Tool.Name);
         }
     }
 

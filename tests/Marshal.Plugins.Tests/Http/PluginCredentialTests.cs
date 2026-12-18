@@ -97,6 +97,67 @@ public sealed class PluginCredentialTests
     }
 
     [Fact]
+    public async Task SecretStoreBroken_NotReportedAsNotSet()
+    {
+        await using PluginServer server = await PluginServer.StartAsync();
+        using var http = new HttpFixture(server.Url) { Auth = Header(), SecretStore = new BrokenSecretStore() };
+
+        Result<PluginHttpResponse> result = await http.GetAsync("x");
+
+        Assert.Equal("shades.unavailable", result.Error.Code);
+        Assert.DoesNotContain("is not set", result.Error.Message, StringComparison.Ordinal);
+        Assert.Contains("could not be read", result.Error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("decryption key", result.Error.Message, StringComparison.Ordinal);
+        Assert.Contains(http.Log.Entries, line => line.Contains("decryption key", StringComparison.Ordinal));
+        Assert.Empty(server.Requests);
+    }
+
+    [Fact]
+    public async Task MissingSetting_FailsAtTheUseNamingIt()
+    {
+        await using PluginServer server = await PluginServer.StartAsync();
+        using var http = new HttpFixture(server.Url) { Auth = Header(format: "PVEAPIToken={settings.tokenId}={secret}") };
+
+        Result<PluginHttpResponse> result = await http.GetAsync("x");
+
+        Assert.Equal("shades.unavailable", result.Error.Code);
+        Assert.Contains("'tokenId'", result.Error.Message, StringComparison.Ordinal);
+        Assert.Empty(server.Requests);
+    }
+
+    [Fact]
+    public async Task UnsupportedAddress_UnavailableNotAnUnhandledException()
+    {
+        using var http = new HttpFixture(new Uri("ftp://localhost/")) { Auth = Header() };
+
+        Result<PluginHttpResponse> result = await http.GetAsync("x");
+
+        Assert.Equal(ErrorType.Unavailable, result.Error.Type);
+    }
+
+    [Fact]
+    public async Task ConnectionRefused_MessageNamesTheKindOfFailure()
+    {
+        Uri url;
+        await using (PluginServer server = await PluginServer.StartAsync())
+            url = server.Url;
+        using var http = new HttpFixture(url) { Auth = _query };
+
+        Result<PluginHttpResponse> result = await http.GetAsync("x");
+
+        Assert.Contains("ConnectionError", result.Error.Message, StringComparison.Ordinal);
+    }
+
+    private sealed class BrokenSecretStore : Marshal.Abstractions.Secrets.ISecretStore
+    {
+        public Task<Result<string>> GetAsync(Marshal.Abstractions.Secrets.SecretName name, CancellationToken cancellationToken) =>
+            Task.FromResult(Result.Failure<string>(new Error("secret.unreadable", "The decryption key is missing.", ErrorType.Failure)));
+
+        public Task<Result<string>> GetForOwnerAsync(Marshal.Abstractions.Secrets.SecretName name, Marshal.Abstractions.Identity.OwnerId owner, CancellationToken cancellationToken) =>
+            GetAsync(name, cancellationToken);
+    }
+
+    [Fact]
     public async Task SecretThatIsNoHeaderValue_FailsWithoutShowingIt()
     {
         await using PluginServer server = await PluginServer.StartAsync();

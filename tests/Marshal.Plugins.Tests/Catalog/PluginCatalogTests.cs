@@ -239,6 +239,19 @@ public sealed class PluginCatalogTests
     }
 
     [Fact]
+    public async Task Decide_Invalid_NamesTheFirstProblemAndTheCount()
+    {
+        using CatalogFixture fixture = new CatalogFixture().WithSunshade(script: "nonsense(");
+        await fixture.StartAsync();
+
+        Error error = (await fixture.DecideAsync()).Error;
+
+        PluginEntry entry = fixture.Sunshade;
+        Assert.Contains(entry.Problems[0].ToString(), error.Message, StringComparison.Ordinal);
+        Assert.Contains(entry.Problems.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Bundled_ActiveWithoutApproval_AndItsIdIsTaken()
     {
         string manifest = CatalogFixture.Manifest.Replace("sunshade", "proxmox", StringComparison.Ordinal);

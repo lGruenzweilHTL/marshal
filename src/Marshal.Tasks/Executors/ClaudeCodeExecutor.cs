@@ -19,6 +19,7 @@ public sealed class ClaudeCodeExecutor(IHttpClientFactory clients, ISecretStore 
     public const string ClientName = "executor-host";
 
     private const int MaxPromptLength = 20_000;
+    private const int MaxSnippetLength = 200;
 
     private static readonly HashSet<string> _fields = new(StringComparer.Ordinal) { "repository", "prompt", "baseBranch" };
 
@@ -70,10 +71,21 @@ public sealed class ClaudeCodeExecutor(IHttpClientFactory clients, ISecretStore 
             return sent.Error;
 
         using HttpResponseMessage response = sent.Value;
+        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            return StartFailed($"The executor host answered {(int)response.StatusCode}: token rejected; check the secret '{Settings.TokenSecret}'.", ErrorType.Forbidden);
         if (!response.IsSuccessStatusCode)
-            return StartFailed($"The executor host refused the session ({(int)response.StatusCode}): {await response.Content.ReadAsStringAsync(cancellationToken)}", ErrorType.Failure);
+            return StartFailed($"The executor host refused the session ({(int)response.StatusCode}): {Snippet(await response.Content.ReadAsStringAsync(cancellationToken))}", ErrorType.Failure);
 
-        JsonElement started = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
+        JsonElement started;
+        try
+        {
+            started = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
+        }
+        catch (JsonException)
+        {
+            return StartFailed("The executor host answered with something that is not JSON.", ErrorType.Failure);
+        }
+
         return Text(started, "id") is { } id
             ? new ExecutorStarted(id, repository)
             : StartFailed("The executor host returned no session id.", ErrorType.Failure);
@@ -123,10 +135,10 @@ public sealed class ClaudeCodeExecutor(IHttpClientFactory clients, ISecretStore 
     private async Task<Result<HttpResponseMessage>> SendAsync(HttpMethod method, string path, HttpContent? content, CancellationToken cancellationToken)
     {
         if (Settings.Url is not { } url || !SecretName.IsValid(Settings.TokenSecret))
-            return StartFailed("executors.claudeCode is not configured.", ErrorType.Unavailable);
+            return Unavailable("executors.claudeCode is not configured.");
         Result<string> token = await secrets.GetAsync(SecretName.Create(Settings.TokenSecret).Value, cancellationToken);
         if (token.IsFailure)
-            return StartFailed($"The executor host token '{Settings.TokenSecret}' is not set.", ErrorType.Unavailable);
+            return Unavailable($"The executor host token '{Settings.TokenSecret}' is not set.");
 
         using var request = new HttpRequestMessage(method, new Uri(url, path)) { Content = content };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Value);
@@ -134,9 +146,13 @@ public sealed class ClaudeCodeExecutor(IHttpClientFactory clients, ISecretStore 
         {
             return await clients.CreateClient(ClientName).SendAsync(request, cancellationToken);
         }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Unavailable("The executor host did not answer in time.");
+        }
         catch (HttpRequestException exception)
         {
-            return StartFailed($"The executor host is unreachable: {exception.Message}", ErrorType.Unavailable);
+            return Unavailable($"The executor host is unreachable: {exception.Message}");
         }
     }
 
@@ -144,6 +160,15 @@ public sealed class ClaudeCodeExecutor(IHttpClientFactory clients, ISecretStore 
         element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
     private static Error Invalid(string message) => new("executor.invalid_spec", message, ErrorType.Validation);
+
+    // The host's body goes to the model and the user: short and without control characters.
+    private static string Snippet(string text)
+    {
+        string clean = string.Concat(text.Select(character => char.IsControl(character) ? ' ' : character)).Trim();
+        return clean.Length > MaxSnippetLength ? clean[..MaxSnippetLength] + "…" : clean;
+    }
+
+    private static Error Unavailable(string message) => new("executor.unavailable", message, ErrorType.Unavailable);
 
     private static Error StartFailed(string message, ErrorType type) => new("executor.start_failed", message, type);
 }
