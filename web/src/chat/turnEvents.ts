@@ -1,6 +1,6 @@
 /**
  * Payloads of the turn endpoint's server-sent events (`delta`, `status`, `artifact`, `reasoning`, `tool`,
- * `input_request`, `widget`, `app`, `final`); not described by OpenAPI. `reasoning`, `tool`, `input_request`, `widget` and `app` come only to the web UI
+ * `input_request`, `widget`, `app`, `error`, `final`); not described by OpenAPI. `reasoning`, `tool`, `input_request`, `widget` and `app` come only to the web UI
  * (cookie sessions).
  */
 export interface TurnDelta {
@@ -39,6 +39,13 @@ export interface TurnApp {
   server: string
   tool: string
   toolCallId: string
+}
+
+/** The turn failed on the server after the stream started (`error`, web sessions only); no `final` follows. */
+export interface TurnError {
+  code: string
+  message: string
+  traceId?: string | null
 }
 
 /** A chunk of the model's reasoning. */

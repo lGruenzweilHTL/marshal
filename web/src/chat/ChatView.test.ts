@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import ChatView from './ChatView.vue'
 import { eventStream, FakeServer, json, type RecordedRequest } from '../testing/fakeServer'
 import { conversationSummary, printerState } from '../testing/fixtures'
@@ -288,6 +288,35 @@ describe('ChatView', () => {
     expect(wrapper.text()).toContain('Marshal could not be reached')
     expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('hello?')
     expect(wrapper.findAll('[data-role="user"]')).toHaveLength(0)
+  })
+
+  it('shows the server error event with its message and trace id, not as interrupted', async () => {
+    const server = new FakeServer().handle('POST', turns, () =>
+      eventStream([sse('delta', { text: 'Part' }), sse('error', { code: 'conversation.turn_failed', message: 'The turn failed unexpectedly.', traceId: 'abc123' })]),
+    )
+    const wrapper = await mountChat(server)
+
+    await send(wrapper, 'hi')
+    await flushPromises()
+
+    const alert = wrapper.get('[role="alert"]')
+    expect(alert.text()).toContain('The reply could not be completed. Try again.')
+    expect(alert.text()).toContain('abc123')
+    expect(wrapper.text()).not.toContain('The connection was interrupted')
+    expect(wrapper.text()).toContain('Part')
+  })
+
+  it('shows interrupted and logs when a malformed event breaks the stream', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const server = new FakeServer().handle('POST', turns, () => eventStream([sse('delta', { text: 'Part' }), 'event: delta\ndata: {oops\n\n']))
+    const wrapper = await mountChat(server)
+
+    await send(wrapper, 'hi')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('The connection was interrupted')
+    expect(log).toHaveBeenCalled()
+    log.mockRestore()
   })
 
   it('renders an external image in a reply as a link, never as an image', async () => {
