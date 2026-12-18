@@ -3,6 +3,7 @@ import { onMounted, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import type { ApiError } from '../api/errors'
+import { returnUrl } from '../auth/returnUrl'
 import { useUserSession } from '../session'
 import { LoadState, Logo } from '../ui'
 
@@ -22,7 +23,7 @@ async function retry() {
     state.value = 'error'
     return
   }
-  const target = typeof route.query.returnUrl === 'string' ? route.query.returnUrl : '/'
+  const target = returnUrl(route.query)
   await router.replace(result.data ? target : { path: '/login', query: { returnUrl: target } })
 }
 

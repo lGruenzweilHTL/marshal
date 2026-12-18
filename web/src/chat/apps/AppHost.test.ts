@@ -88,6 +88,27 @@ describe('AppHost', () => {
     wrapper.unmount()
   })
 
+  it('puts the status of a failed tool call into the error detail, in the interface language', async () => {
+    const fake = server().on('POST', '/api/v1/apps/app-1/tool-calls', 502, undefined)
+    const { wrapper, sent, fromApp } = await mountHost(fake, 'de')
+
+    await fromApp({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'sales_report' } })
+    await fromApp({ jsonrpc: '2.0', id: 10, method: 'tools/call', params: {} })
+
+    expect(sent[0]).toMatchObject({ id: 9, error: { code: -32000, message: 'Der Aufruf ist fehlgeschlagen (HTTP 502).' } })
+    expect(sent[1]).toMatchObject({ id: 10, error: { message: 'Der Werkzeugname fehlt.' } })
+    wrapper.unmount()
+  })
+
+  it('says the app could not be loaded, not that it is gone, when the request failed', async () => {
+    const fake = new FakeServer().on('GET', '/api/v1/me', 200, me).antiforgery('xsrf').on('GET', '/api/v1/apps/app-1', 503, undefined)
+    const { wrapper } = await mountHost(fake)
+
+    expect(wrapper.find('[data-test="app-unavailable"]').exists()).toBe(false)
+    expect(wrapper.get('[data-test="app-failed"]').text()).toContain('could not be loaded')
+    wrapper.unmount()
+  })
+
   it('answers message and context requests with an error', async () => {
     const { wrapper, sent, fromApp } = await mountHost(server())
 

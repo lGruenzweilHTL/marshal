@@ -2,9 +2,10 @@
 import { Box } from 'lucide-vue-next'
 import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { fromResponse, fromThrown, problemBody, type ApiError } from '../../api/errors'
 import { useApi } from '../../api/inject'
 import { useFormat } from '../../i18n/locale'
-import { AppButton, Banner, Spinner } from '../../ui'
+import { AppButton, ErrorBanner, Spinner } from '../../ui'
 import { parseModel, stage, type ModelStage } from './modelScene'
 
 /** STL and 3MF in a WebGL canvas with orbit controls; models over 50 MB load only after the user asks. */
@@ -15,22 +16,30 @@ const format = useFormat()
 const { t } = useI18n()
 const canvas = ref<HTMLCanvasElement | null>(null)
 const state = shallowRef<'ask' | 'loading' | 'ready' | 'failed'>(props.size > largeBytes ? 'ask' : 'loading')
+const error = shallowRef<ApiError | null>(null)
 let current: ModelStage | null = null
 
 async function load() {
   state.value = 'loading'
+  error.value = null
+  current?.dispose()
+  current = null
   const result = await api.fetch(`/api/v1/artifacts/${encodeURIComponent(props.id)}/content`)
-  if (result.error || !result.data.ok) {
-    state.value = 'failed'
-    return
-  }
+  if (result.error) return fail(result.error)
+  if (!result.data.ok) return fail(fromResponse(result.data.status, await problemBody(result.data), result.data.headers))
   try {
     const model = parseModel(props.name, await result.data.arrayBuffer())
     state.value = 'ready'
     current = stage(canvas.value!, model)
-  } catch {
-    state.value = 'failed'
+  } catch (cause) {
+    // A file that does not parse, or no WebGL: the cause is logged by fromThrown.
+    fail(fromThrown(cause))
   }
+}
+
+function fail(cause: ApiError) {
+  error.value = cause
+  state.value = 'failed'
 }
 
 onMounted(() => {
@@ -48,7 +57,9 @@ onBeforeUnmount(() => current?.dispose())
       <AppButton :icon="Box" data-test="load-model" @click="load()">{{ t('artifacts.model.load') }}</AppButton>
     </div>
     <Spinner v-else-if="state === 'loading'" />
-    <Banner v-else tone="danger" :title="t('artifacts.model.failed')" />
+    <ErrorBanner v-else-if="error" :error="error" :title="t('artifacts.model.failed')" data-test="model-failed">
+      <template #action><AppButton size="sm" data-test="model-retry" @click="load()">{{ t('actions.retry') }}</AppButton></template>
+    </ErrorBanner>
   </div>
 </template>
 

@@ -30,8 +30,15 @@ export const en = {
     loading: 'Loading the app…',
     unavailable: 'This interactive view is no longer available.',
     link: 'The app suggests a link:',
+    failed: 'The app could not be loaded. Reload the page to try again.',
+    linkRefused: 'Only http and https links can be shown.',
+    unsupported: 'Marshal does not support {method} for apps.',
+    nameMissing: 'The tool name is missing.',
+    callFailed: 'The call failed.',
+    callFailedDetail: 'The call failed ({detail}).',
   },
   widgets: {
+    printer: { refreshFailed: 'The printer state could not be refreshed. This is the state from the reply.' },
     music: {
       label: 'Music on {speaker}',
       nothing: 'Nothing is playing.',
@@ -220,8 +227,15 @@ export const de: Catalog<typeof en> = {
     loading: 'App wird geladen…',
     unavailable: 'Diese interaktive Ansicht ist nicht mehr verfügbar.',
     link: 'Die App schlägt einen Link vor:',
+    failed: 'Die App konnte nicht geladen werden. Lade die Seite neu, um es erneut zu versuchen.',
+    linkRefused: 'Nur http- und https-Links können angezeigt werden.',
+    unsupported: 'Marshal unterstützt {method} für Apps nicht.',
+    nameMissing: 'Der Werkzeugname fehlt.',
+    callFailed: 'Der Aufruf ist fehlgeschlagen.',
+    callFailedDetail: 'Der Aufruf ist fehlgeschlagen ({detail}).',
   },
   widgets: {
+    printer: { refreshFailed: 'Der Druckerstatus konnte nicht aktualisiert werden. Das ist der Stand aus der Antwort.' },
     music: {
       label: 'Musik auf {speaker}',
       nothing: 'Es läuft nichts.',

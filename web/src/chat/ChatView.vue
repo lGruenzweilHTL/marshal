@@ -19,7 +19,7 @@ import ReasoningBlock from './ReasoningBlock.vue'
 import ToolTimeline from './ToolTimeline.vue'
 import AppHost from './apps/AppHost.vue'
 import ChatWidget from './widgets/ChatWidget.vue'
-import { applyTool, type ToolStep, type TurnArtifact, type TurnDelta, type TurnFinal, type TurnInputRequest, type TurnReasoning, type TurnStatus, type TurnApp, type TurnTool, type TurnWidget } from './turnEvents'
+import { applyTool, type ToolStep, type TurnArtifact, type TurnDelta, type TurnError, type TurnFinal, type TurnInputRequest, type TurnReasoning, type TurnStatus, type TurnApp, type TurnTool, type TurnWidget } from './turnEvents'
 
 interface Message {
   id: number
@@ -255,7 +255,11 @@ async function send(text = draft.value.trim()) {
       else if (event === 'widget') reply.widgets.push(JSON.parse(payload) as TurnWidget)
       else if (event === 'app') reply.apps.push(JSON.parse(payload) as TurnApp)
       else if (event === 'input_request') reply.inputs.push((JSON.parse(payload) as TurnInputRequest).id)
-      else if (event === 'final') {
+      else if (event === 'error') {
+        const failed = JSON.parse(payload) as TurnError
+        error.value = { kind: 'problem', status: 500, code: failed.code, detail: failed.message, ...(failed.traceId ? { traceId: failed.traceId } : {}) }
+        break
+      } else if (event === 'final') {
         const final = JSON.parse(payload) as TurnFinal
         reply.text = final.speech
         conversationId = final.conversationId
@@ -267,8 +271,11 @@ async function send(text = draft.value.trim()) {
       }
       void scrollToEnd()
     }
-  } catch {
-    if (!abort.signal.aborted) interrupted.value = true
+  } catch (cause) {
+    if (!abort.signal.aborted) {
+      console.error(cause)
+      interrupted.value = true
+    }
   } finally {
     if (running === abort) {
       running = null

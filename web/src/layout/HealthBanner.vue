@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, shallowRef } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import type { Schemas } from '../api/client'
@@ -7,6 +7,7 @@ import { useApi } from '../api/inject'
 import { useLiveEvent, useLiveReconnect } from '../live/liveEvents'
 import { useUserSession } from '../session'
 import Banner from '../ui/Banner.vue'
+import { useOnline } from './online'
 
 /**
  * Health warnings at the top of every page: the highest severity's color, the count and the first message. Dismissing
@@ -56,6 +57,9 @@ useLiveEvent('health', 'health.changed', (payload) => (warnings.value = payload.
 // Changes while the stream was down are missed; read the current state again.
 useLiveReconnect(() => void load())
 void load()
+// Back online: the health state may have changed while the page could not ask.
+const online = useOnline()
+watch(online, (now) => now && void load())
 </script>
 
 <template>

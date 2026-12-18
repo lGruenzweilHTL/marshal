@@ -51,6 +51,7 @@ export const en = {
     wrap: 'Wrap',
     copy: 'Copy',
     copied: 'Copied',
+    copyFailed: 'Copy failed',
   },
   externalImage: 'External image: {url}',
 }
@@ -106,6 +107,7 @@ export const de: Catalog<typeof en> = {
     wrap: 'Umbrechen',
     copy: 'Kopieren',
     copied: 'Kopiert',
+    copyFailed: 'Kopieren fehlgeschlagen',
   },
   externalImage: 'Externes Bild: {url}',
 }

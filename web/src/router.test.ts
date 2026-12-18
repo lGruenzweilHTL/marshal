@@ -72,6 +72,27 @@ describe('router', () => {
   })
 })
 
+describe('router: the unavailable page', () => {
+  it('never continues to an external returnUrl after a retry', async () => {
+    const server = new FakeServer().on('GET', '/api/v1/me', 503, { detail: 'Starting.' })
+    const { api, user, router } = setup(server)
+    await router.push('/unavailable?returnUrl=//evil.example/x')
+    const App = defineComponent({ render: () => h(RouterView) })
+    const wrapper = mount(App, {
+      global: { plugins: [router, createAppI18n()], provide: { [apiKey as symbol]: api, [sessionKey as symbol]: user, [liveKey as symbol]: new FakeLiveEvents() }, stubs: { AppShell: true } },
+      attachTo: document.body,
+    })
+    await flushPromises()
+
+    server.on('GET', '/api/v1/me', 200, me)
+    await wrapper.get('[data-test="retry"]').trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.fullPath).toBe('/')
+    wrapper.unmount()
+  })
+})
+
 describe('router: paths of the previous layout', () => {
   it.each([
     ['/review/a-1', '/inbox/approvals/a-1'],

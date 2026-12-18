@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, Copy, WrapText } from 'lucide-vue-next'
+import { AlertCircle, Check, Copy, WrapText } from 'lucide-vue-next'
 import { computed, nextTick, onMounted, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -30,7 +30,7 @@ const html = computed(() => {
 const guides = computed(() => (language.value?.guides ? indentGuides(lines.value) : null))
 const selection = computed(() => parseLineHash(route.hash, lines.value.length))
 const wrap = shallowRef(readWrap())
-const copied = shallowRef(false)
+const copied = shallowRef<'idle' | 'done' | 'failed'>('idle')
 let anchor: number | null = null
 
 function readWrap(): boolean {
@@ -51,9 +51,15 @@ function toggleWrap() {
 }
 
 async function copy() {
-  await navigator.clipboard?.writeText(props.text)
-  copied.value = true
-  setTimeout(() => (copied.value = false), 2000)
+  try {
+    if (!navigator.clipboard) throw new Error('The clipboard is not available (the page needs https).')
+    await navigator.clipboard.writeText(props.text)
+    copied.value = 'done'
+  } catch (cause) {
+    console.error(cause)
+    copied.value = 'failed'
+  }
+  setTimeout(() => (copied.value = 'idle'), 2000)
 }
 
 function select(line: number, event: MouseEvent) {
@@ -92,8 +98,8 @@ onMounted(async () => {
           @click="toggleWrap"
           >{{ t('artifacts.code.wrap') }}</AppButton
         >
-        <AppButton variant="ghost" size="sm" :icon="copied ? Check : Copy" data-test="copy" @click="copy">{{
-          copied ? t('artifacts.code.copied') : t('artifacts.code.copy')
+        <AppButton variant="ghost" size="sm" :icon="copied === 'done' ? Check : copied === 'failed' ? AlertCircle : Copy" data-test="copy" @click="copy">{{
+          copied === 'done' ? t('artifacts.code.copied') : copied === 'failed' ? t('artifacts.code.copyFailed') : t('artifacts.code.copy')
         }}</AppButton>
       </span>
     </div>

@@ -3,7 +3,7 @@ import { computed, provide, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useApi } from '../api/inject'
 import { useLoad } from '../api/useLoad'
-import { Badge } from '../ui'
+import { AppButton, Badge, ErrorBanner } from '../ui'
 import { diffValues, sourceFor, type ConfigValueSource, type FormSchema, type PatchOperation } from './configPatch'
 import { formKey } from './formContext'
 import SchemaField from './SchemaField.vue'
@@ -73,6 +73,9 @@ function setSection(key: string, value: unknown) {
 </script>
 
 <template>
+  <ErrorBanner v-if="secrets?.error.value" :error="secrets.error.value" :title="t('configEditor.form.secretsFailed')" data-test="secrets-failed">
+    <template #action><AppButton size="sm" data-test="secrets-retry" @click="secrets.retry()">{{ t('actions.retry') }}</AppButton></template>
+  </ErrorBanner>
   <div v-if="sections" class="sections">
     <template v-for="key in sectionKeys" :key="key">
       <details v-if="isGroup(key)" class="section" :data-section="key" :open="isOpen(key) || undefined">

@@ -4,6 +4,7 @@ import ArtifactView from './ArtifactView.vue'
 import { FakeServer } from '../testing/fakeServer'
 import { artifact } from '../testing/fixtures'
 import { me, mountOptions } from '../testing/mountApp'
+import { parseModel } from './viewers/modelScene'
 
 vi.mock('./viewers/modelScene', () => ({
   parseModel: vi.fn(() => ({})),
@@ -201,5 +202,42 @@ describe('ArtifactView', () => {
     await large.get('[data-test="load-model"]').trigger('click')
     await settle()
     expect(large.find('[data-test="controls"]').exists()).toBe(true)
+  })
+
+  it('keeps the error of a failed model download and retries', async () => {
+    let attempts = 0
+    const fake = server(artifact({ id: 'm1' })).handle('GET', '/api/v1/artifacts/m1/content', () => (++attempts === 1 ? new Response(null, { status: 503 }) : new Response('solid x', { status: 200 })))
+    const wrapper = await mountViewer(fake, 'm1')
+
+    const failed = wrapper.get('[data-test="model-failed"]')
+    expect(failed.text()).toContain('The model could not be loaded.')
+    expect(failed.text()).toContain('Marshal is not available right now.')
+
+    await wrapper.get('[data-test="model-retry"]').trigger('click')
+    await settle()
+    expect(wrapper.find('[data-test="model-failed"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="controls"]').exists()).toBe(true)
+  })
+
+  it('logs and shows a model that cannot be read', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(parseModel).mockImplementationOnce(() => {
+      throw new Error('bad stl')
+    })
+    const wrapper = await mountViewer(server(artifact({ id: 'm2' }), 'junk'), 'm2')
+
+    expect(wrapper.get('[data-test="model-failed"]').text()).toContain('The model could not be loaded.')
+    expect(log).toHaveBeenCalled()
+    log.mockRestore()
+  })
+
+  it('says when the text could not be copied', async () => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn(() => Promise.reject(new DOMException('denied', 'NotAllowedError'))) }, configurable: true })
+    const wrapper = await mountViewer(server(artifact({ id: 'c2', kind: 'code', name: 'Program.cs' }), 'var x = 1;\n'), 'c2')
+
+    await wrapper.get('[data-test="copy"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-test="copy"]').text()).toBe('Copy failed')
   })
 })

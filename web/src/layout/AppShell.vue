@@ -3,16 +3,20 @@ import { LogOut } from 'lucide-vue-next'
 import { computed, provide, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
+import { ApiFailure } from '../api/errors'
 import { useApi } from '../api/inject'
 import { useLiveEvents } from '../live/liveEvents'
 import { useUserSession } from '../session'
 import { AppButton, Avatar, Badge, ListCard, ListRow, Logo, Sheet, SideNav, TabBar, useDesktop, type NavGroup, type TabItem } from '../ui'
 import AppIcon from '../ui/AppIcon.vue'
+import ConnectionBanner from './ConnectionBanner.vue'
 import HealthBanner from './HealthBanner.vue'
+import { useErrorBanner } from './banner'
 import { createInboxCount, inboxCountKey } from './inboxCount'
 import { groups, moreIcon, visibleDestinations } from './navigation'
 
 const api = useApi()
+const banner = useErrorBanner()
 const user = useUserSession()
 const route = useRoute()
 const { t } = useI18n()
@@ -72,7 +76,7 @@ watch(
 /** A real form post, so the browser follows the redirect to the IdP's end-session endpoint or the login page. */
 async function logout() {
   const result = await api.antiforgeryToken()
-  if (result.error) return
+  if (result.error) return banner.report(new ApiFailure(result.error))
   const form = document.createElement('form')
   form.method = 'post'
   form.action = `${api.baseUrl}/api/v1/auth/logout`
@@ -104,6 +108,7 @@ async function logout() {
     </SideNav>
     <main class="main">
       <div v-if="demoBadge && !desktop" class="demo-phone"><span class="demo" :title="t('shell.demoHint')" data-test="demo-badge"><Badge tone="warning" :label="t('shell.demo')" /></span></div>
+      <ConnectionBanner />
       <HealthBanner />
       <RouterView />
     </main>

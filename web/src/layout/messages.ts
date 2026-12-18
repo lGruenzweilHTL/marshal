@@ -39,6 +39,9 @@ export const en = {
     details: 'Details',
     open: 'Open',
   },
+  offline: { title: 'You are offline', body: 'Changes are not saved and what you see may be out of date until the connection is back.' },
+  newVersion: { title: 'A new version of Marshal is available', body: 'This page is out of date and part of it could not be loaded.', reload: 'Reload' },
+  paused: { title: 'Live updates are paused', body: 'Marshal could not be reached. Marshal keeps trying; what you see may be out of date.' },
 }
 
 export const de: Catalog<typeof en> = {
@@ -80,4 +83,7 @@ export const de: Catalog<typeof en> = {
     details: 'Details',
     open: 'Öffnen',
   },
+  offline: { title: 'Du bist offline', body: 'Änderungen werden nicht gespeichert, und was du siehst, kann veraltet sein, bis die Verbindung wieder da ist.' },
+  newVersion: { title: 'Eine neue Version von Marshal ist verfügbar', body: 'Diese Seite ist veraltet, und ein Teil davon konnte nicht geladen werden.', reload: 'Neu laden' },
+  paused: { title: 'Live-Updates pausieren', body: 'Marshal war nicht erreichbar. Marshal versucht es weiter; was du siehst, kann veraltet sein.' },
 }

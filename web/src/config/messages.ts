@@ -58,6 +58,7 @@ export const en = {
   formLabel: 'Settings of {path}',
   noChanges: 'No changes to save.',
   form: {
+    secretsFailed: 'The secret names could not be loaded. The secret fields may be incomplete.',
     rawOnly: 'This part uses YAML features the form cannot edit safely. Change it in the raw editor.',
     free: 'Free-form values are edited in the raw editor.',
     openRaw: 'Open raw editor',
@@ -181,6 +182,7 @@ export const de: Catalog<typeof en> = {
   formLabel: 'Einstellungen von {path}',
   noChanges: 'Keine Änderungen zum Speichern.',
   form: {
+    secretsFailed: 'Die Namen der Secrets konnten nicht geladen werden. Die Secret-Felder sind möglicherweise unvollständig.',
     rawOnly: 'Dieser Teil nutzt YAML-Funktionen, die das Formular nicht sicher bearbeiten kann. Ändere ihn im Rohtext-Editor.',
     free: 'Freie Werte bearbeitest du im Rohtext-Editor.',
     openRaw: 'Rohtext-Editor öffnen',

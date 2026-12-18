@@ -19,7 +19,7 @@ const { t, locale } = useI18n()
 const api = useApi()
 const frame = useTemplateRef<HTMLIFrameElement>('frame')
 const data = shallowRef<Schemas['AppResponse'] | null>(null)
-const state = shallowRef<'loading' | 'ready' | 'unavailable'>('loading')
+const state = shallowRef<'loading' | 'ready' | 'unavailable' | 'failed'>('loading')
 const links = shallowRef<string[]>([])
 const height = shallowRef(320)
 const src = computed(() => `${api.baseUrl}/mcp-apps/${encodeURIComponent(props.app.appId)}`)
@@ -28,7 +28,8 @@ onMounted(async () => {
   window.addEventListener('message', onMessage)
   const result = await api.call((client) => client.GET('/api/v1/apps/{appId}', { params: { path: { appId: props.app.appId } } }))
   data.value = result.data ?? null
-  state.value = result.data?.available ? 'ready' : 'unavailable'
+  // A 404 or an app that is gone is "unavailable"; a failed request is a load error the user can retry by reloading.
+  state.value = result.error ? (result.error.kind === 'problem' && result.error.status === 404 ? 'unavailable' : 'failed') : result.data?.available ? 'ready' : 'unavailable'
 })
 onBeforeUnmount(() => window.removeEventListener('message', onMessage))
 
@@ -77,7 +78,7 @@ async function onRequest(request: RpcRequest) {
       return callTool(request.id, params)
     case 'ui/open-link': {
       const url = safeLink(params.url)
-      if (!url) return fail(request.id, callFailed, 'Only http and https links can be shown.')
+      if (!url) return fail(request.id, callFailed, t('chat.apps.linkRefused'))
       if (!links.value.includes(url)) links.value = [...links.value, url]
       return reply(request.id, {})
     }
@@ -85,20 +86,20 @@ async function onRequest(request: RpcRequest) {
       return reply(request.id, { mode: 'inline' })
     default:
       // ui/message, ui/update-model-context, resources/read and anything unknown: apps never reach the conversation.
-      return fail(request.id, methodNotFound, `Marshal does not support ${request.method} for apps.`)
+      return fail(request.id, methodNotFound, t('chat.apps.unsupported', { method: request.method }))
   }
 }
 
 async function callTool(id: RpcRequest['id'], params: Record<string, unknown>) {
-  if (typeof params.name !== 'string') return fail(id, callFailed, 'The tool name is missing.')
+  if (typeof params.name !== 'string') return fail(id, callFailed, t('chat.apps.nameMissing'))
   const args = typeof params.arguments === 'object' && params.arguments !== null ? params.arguments : {}
   const result = await api.call((client) =>
     client.POST('/api/v1/apps/{appId}/tool-calls', { params: { path: { appId: props.app.appId } }, body: { name: params.name as string, arguments: args } }),
   )
   const error = result.error
   if (!error) return reply(id, result.data)
-  const detail = error.kind === 'problem' ? [error.code, error.detail].filter(Boolean).join(': ') : ''
-  fail(id, callFailed, detail || 'The call failed.')
+  const detail = error.kind === 'problem' ? [`HTTP ${error.status}`, error.code, error.detail].filter(Boolean).join(': ') : ''
+  fail(id, callFailed, detail ? t('chat.apps.callFailedDetail', { detail }) : t('chat.apps.callFailed'))
 }
 </script>
 
@@ -110,6 +111,7 @@ async function callTool(id: RpcRequest['id'], params: Record<string, unknown>) {
     </figcaption>
     <p v-if="state === 'loading'" class="note">{{ t('chat.apps.loading') }}</p>
     <p v-else-if="state === 'unavailable'" class="note" data-test="app-unavailable">{{ t('chat.apps.unavailable') }}</p>
+    <p v-else-if="state === 'failed'" class="note" role="alert" data-test="app-failed">{{ t('chat.apps.failed') }}</p>
     <iframe
       v-else
       ref="frame"
