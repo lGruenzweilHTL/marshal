@@ -81,7 +81,7 @@ Jede Warnung hat eine Komponente `component` (zum Beispiel `database`, `mcp:pape
 | `plugin.invalid` | warning | Ein Plugin hat Fehler und ist inaktiv. |
 | `plugin.tools_rejected` | warning | Die Werkzeuge eines aktiven Plugins fehlen, weil eine andere Quelle den Namen schon verwendet, zum Beispiel ein MCP-Server mit derselben Id. |
 | `tools.unknown_core_namespace` | warning | `tools.core` nennt einen Namensraum, den keine Werkzeugquelle hat. |
-| `http.forwarded_headers_unconfigured` | warning | `http.trustForwardedHeaders` ist eingeschaltet, aber weder `http.trustedProxies` noch der `serverDomain` des `local`-Anbieters ist gesetzt. Ein Proxy auf einer anderen Adresse gilt nicht als vertrauenswürdig ([Reverse Proxy](../installation/reverse-proxy.md#dem-proxy-vertrauen)). |
+| `http.forwarded_headers_unconfigured` | warning | `http.trustForwardedHeaders` ist eingeschaltet, weder `http.trustedProxies` noch der `serverDomain` des `local`-Anbieters ist gesetzt, und eine Anfrage trug `X-Forwarded-*`-Header von einer nicht vertrauenswürdigen Adresse (in der Meldung genannt), sodass sie ignoriert wurden. Ein Proxy auf einer anderen Adresse gilt nicht als vertrauenswürdig ([Reverse Proxy](../installation/reverse-proxy.md#dem-proxy-vertrauen)). |
 
 Die Weboberfläche zeigt die Warnungen in einem Banner auf jeder Seite, und das Modell kann sie mit `system.health` lesen (siehe [Werkzeuge](tools.md)).
 

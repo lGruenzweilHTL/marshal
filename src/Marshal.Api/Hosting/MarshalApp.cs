@@ -87,6 +87,7 @@ public static class MarshalApp
                     forwarded.KnownIPNetworks.Add(network);
             }
 
+            app.UseMiddleware<ForwardedHeadersObserverMiddleware>(forwarded);
             app.UseForwardedHeaders(forwarded);
         }
 

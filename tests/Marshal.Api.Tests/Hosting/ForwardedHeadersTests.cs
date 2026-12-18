@@ -79,25 +79,71 @@ public sealed class ForwardedHeadersTests
     }
 
     [Fact]
-    public async Task Health_TrustOnWithoutProxiesOrDomain_Warns()
+    public async Task Health_NoForwardedHeadersSeen_DoesNotWarn()
+    {
+        using MarshalApiFactory factory = LocalFactory(IPAddress.Parse("10.0.0.9"), new() { ["http:trustedProxies:0"] = null });
+        await PingAsync(factory, withForwardedHeaders: false);
+
+        Assert.DoesNotContain(await WarningsAsync(factory), warning => warning.Code == "http.forwarded_headers_unconfigured");
+    }
+
+    [Theory]
+    [InlineData("X-Forwarded-For", "203.0.113.5")]
+    [InlineData("X-Forwarded-Proto", "https")]
+    [InlineData("X-Forwarded-Host", "marshal.example.com")]
+    public async Task Health_ForwardedHeaderFromUntrustedPeer_WarnsNamingPeerAndKey(string header, string value)
+    {
+        using MarshalApiFactory factory = LocalFactory(IPAddress.Parse("10.0.0.9"), new() { ["http:trustedProxies:0"] = null });
+        await PingAsync(factory, header, value);
+
+        HealthWarning warning = Assert.Single(await WarningsAsync(factory), warning => warning.Code == "http.forwarded_headers_unconfigured");
+        Assert.Contains("10.0.0.9", warning.Message.En, StringComparison.Ordinal);
+        Assert.Contains("http.trustedProxies", warning.Message.En, StringComparison.Ordinal);
+        Assert.Contains("10.0.0.9", warning.Message.De, StringComparison.Ordinal);
+        Assert.DoesNotContain(value, warning.Message.En, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Health_ForwardedHeaderFromLoopback_DoesNotWarn()
     {
         using MarshalApiFactory factory = LocalFactory(IPAddress.Loopback, new() { ["http:trustedProxies:0"] = null });
+        await PingAsync(factory);
 
-        Assert.Contains(await WarningsAsync(factory), warning => warning.Code == "http.forwarded_headers_unconfigured");
+        Assert.DoesNotContain(await WarningsAsync(factory), warning => warning.Code == "http.forwarded_headers_unconfigured");
+    }
+
+    [Theory]
+    [InlineData("http:trustedProxies:0", "10.0.0.0/24")]
+    [InlineData("http:trustedProxies:0", "10.0.0.9")]
+    public async Task Health_ForwardedHeaderFromTrustedProxy_DoesNotWarn(string key, string value)
+    {
+        using MarshalApiFactory factory = LocalFactory(IPAddress.Parse("10.0.0.9"), new() { [key] = value });
+        await PingAsync(factory);
+
+        Assert.DoesNotContain(await WarningsAsync(factory), warning => warning.Code == "http.forwarded_headers_unconfigured");
     }
 
     [Theory]
     [InlineData("http:trustedProxies:0", "10.0.0.0/8", null)]
     [InlineData("http:trustForwardedHeaders", "false", "http:trustedProxies:0")]
     [InlineData("auth:providers:0:serverDomain", "marshal.example.com", "http:trustedProxies:0")]
-    public async Task Health_ProxiesDomainOrTrustOff_DoesNotWarn(string key, string value, string? clear)
+    public async Task Health_ProxiesDomainOrTrustOff_DoesNotWarnDespiteSighting(string key, string value, string? clear)
     {
         var extra = new Dictionary<string, string?> { [key] = value };
         if (clear is not null)
             extra[clear] = null;
-        using MarshalApiFactory factory = LocalFactory(IPAddress.Loopback, extra);
+        using MarshalApiFactory factory = LocalFactory(IPAddress.Parse("192.168.5.5"), extra);
+        await PingAsync(factory);
 
         Assert.DoesNotContain(await WarningsAsync(factory), warning => warning.Code == "http.forwarded_headers_unconfigured");
+    }
+
+    private static async Task PingAsync(MarshalApiFactory factory, string header = "X-Forwarded-For", string value = "203.0.113.5", bool withForwardedHeaders = true)
+    {
+        HttpClient client = factory.CreateClient();
+        if (withForwardedHeaders)
+            client.DefaultRequestHeaders.Add(header, value);
+        await client.GetAsync("/health", Ct);
     }
 
     /// <summary>A host with a local provider; a null value removes a setting the test factory sets by default.</summary>

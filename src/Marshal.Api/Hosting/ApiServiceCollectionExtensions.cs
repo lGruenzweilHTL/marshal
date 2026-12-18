@@ -41,6 +41,7 @@ public static class ApiServiceCollectionExtensions
     {
         services.AddOptions<HttpOptions>().Bind(configuration.GetSection("http")).ValidateOnStart();
         services.AddSingleton<IValidateOptions<HttpOptions>, HttpOptionsValidator>();
+        services.AddSingleton<IForwardedHeadersObserver, ForwardedHeadersObserver>();
         services.AddSingleton<IValidateOptions<Marshal.Core.Recording.TelemetryOptions>, TelemetryOptionsValidator>();
         services.AddSingleton<IHealthWarningProvider, LoginProviderWarnings>();
         services.AddSingleton<IHealthWarningProvider, ModelWarnings>();

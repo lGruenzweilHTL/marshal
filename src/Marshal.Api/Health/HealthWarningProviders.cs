@@ -148,20 +148,21 @@ internal sealed class ModelWarnings(IOptions<Marshal.Core.Models.ModelRoutingOpt
 }
 
 /// <summary>
-/// <c>http.forwarded_headers_unconfigured</c>: forwarded headers are on, but no proxy is trusted besides loopback and no
-/// passkey domain is pinned, so behind a proxy on another address the origin is misdetected.
+/// <c>http.forwarded_headers_unconfigured</c>: forwarded headers are on, no proxy is trusted besides loopback and no passkey
+/// domain is pinned, and a request actually carried <c>X-Forwarded-*</c> headers from an untrusted peer (so they were ignored).
 /// </summary>
-internal sealed class HttpWarnings(IOptions<HttpOptions> http, IOptions<AuthOptions> auth) : IHealthWarningProvider
+internal sealed class HttpWarnings(IOptions<HttpOptions> http, IOptions<AuthOptions> auth, IForwardedHeadersObserver observer) : IHealthWarningProvider
 {
     public ValueTask<IReadOnlyList<HealthCondition>> GetConditionsAsync(CancellationToken cancellationToken)
     {
         bool domainSet = auth.Value.Providers.Any(provider => provider.Type == LoginProviderOptions.LocalType && !string.IsNullOrWhiteSpace(provider.ServerDomain));
-        return ValueTask.FromResult<IReadOnlyList<HealthCondition>>(http.Value.TrustForwardedHeaders && http.Value.TrustedProxies.Count == 0 && !domainSet
+        ForwardedHeadersSighting? sighting = observer.FirstSighting;
+        return ValueTask.FromResult<IReadOnlyList<HealthCondition>>(sighting is not null && http.Value.TrustForwardedHeaders && http.Value.TrustedProxies.Count == 0 && !domainSet
             ?
             [new HealthCondition("http", "http.forwarded_headers_unconfigured", HealthSeverity.Warning,
                 new HealthText(
-                    "Weitergeleitete Header werden nur von Loopback akzeptiert. Hinter einem Reverse Proxy auf einer anderen Adresse http.trustedProxies setzen.",
-                    "Forwarded headers are only accepted from loopback. Behind a reverse proxy on another address, set http.trustedProxies."), "/system/config")]
+                    $"Weitergeleitete Header von {sighting.Peer} wurden ignoriert, weil die Adresse nicht vertraut wird. Hinter einem Reverse Proxy auf dieser Adresse http.trustedProxies setzen.",
+                    $"Forwarded headers from {sighting.Peer} were ignored because the address is not trusted. If that is your reverse proxy, set http.trustedProxies."), "/system/config")]
             : []);
     }
 }
