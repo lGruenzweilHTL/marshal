@@ -55,10 +55,14 @@ public sealed class HomeAssistantClient(IHttpClientFactory httpClients, IOptions
         {
             using HttpClient http = httpClients.CreateClient(HttpClientName);
             using HttpResponseMessage response = await http.SendAsync(message, cancellationToken);
+            if (response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
+                return new Error("ha.http_error", $"Home Assistant rejected the access token ({(int)response.StatusCode}) for {path}. Check the long-lived access token.", ErrorType.Unavailable);
             if (!response.IsSuccessStatusCode)
                 return new Error("ha.http_error", $"Home Assistant answered {(int)response.StatusCode} for {path}.", ErrorType.Unavailable);
 
-            using JsonDocument document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
+            // Some services answer 200 with no body: a success with an empty object, so callers can probe properties.
+            string text = await response.Content.ReadAsStringAsync(cancellationToken);
+            using var document = JsonDocument.Parse(string.IsNullOrWhiteSpace(text) ? "{}" : text);
             return document.RootElement.Clone();
         }
         catch (Exception exception) when (exception is HttpRequestException or JsonException || (exception is TaskCanceledException && !cancellationToken.IsCancellationRequested))

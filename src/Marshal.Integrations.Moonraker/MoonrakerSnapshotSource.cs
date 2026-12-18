@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using Marshal.Abstractions;
 using Marshal.Abstractions.Images;
 using Marshal.Abstractions.Printers;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Marshal.Integrations.Moonraker;
@@ -21,7 +22,8 @@ public sealed partial class MoonrakerSnapshotSource(
     IImageResizer resizer,
     ISnapshotLinks links,
     SnapshotStorage storage,
-    TimeProvider time) : ISnapshotSource
+    TimeProvider time,
+    ILogger<MoonrakerSnapshotSource>? logger = null) : ISnapshotSource
 {
     /// <summary>Largest webcam image accepted.</summary>
     private const int MaxDownloadBytes = 20 * 1024 * 1024;
@@ -49,9 +51,23 @@ public sealed partial class MoonrakerSnapshotSource(
         DateTimeOffset now = time.GetUtcNow();
         string id = now.UtcDateTime.ToString("yyyyMMdd'T'HHmmssfff", CultureInfo.InvariantCulture) + "-" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(3));
         string folder = Folder(config.Name);
-        Directory.CreateDirectory(folder);
-        await File.WriteAllBytesAsync(Path.Combine(folder, id + ".jpg"), resized.Value.Jpeg, cancellationToken);
-        Prune(folder, settings.Retention);
+        try
+        {
+            Directory.CreateDirectory(folder);
+            await File.WriteAllBytesAsync(Path.Combine(folder, id + ".jpg"), resized.Value.Jpeg, cancellationToken);
+            Prune(folder, settings.Retention);
+        }
+        catch (IOException exception)
+        {
+            LogStoreFailed(exception, config.Name);
+            return PrinterErrors.SnapshotFailed(config.Name, "the snapshot could not be stored (disk full or folder not writable).");
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            LogStoreFailed(exception, config.Name);
+            return PrinterErrors.SnapshotFailed(config.Name, "the snapshot could not be stored (disk full or folder not writable).");
+        }
+
         return new PrinterSnapshot(config.Name, id, links.For(config.Name, id), resized.Value.Jpeg, resized.Value.Width, resized.Value.Height, now);
     }
 
@@ -76,7 +92,7 @@ public sealed partial class MoonrakerSnapshotSource(
         {
             using HttpResponseMessage response = await httpClients.CreateClient(MoonrakerRest.WebcamClientName).GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             if (!response.IsSuccessStatusCode)
-                return PrinterErrors.SnapshotFailed(printer, $"the webcam answered HTTP {(int)response.StatusCode}.");
+                return PrinterErrors.SnapshotFailed(printer, WebcamStatus.Describe((int)response.StatusCode, "snapshot"));
             if (response.Content.Headers.ContentLength > MaxDownloadBytes)
                 return PrinterErrors.SnapshotFailed(printer, "the image is too large.");
 
@@ -95,13 +111,32 @@ public sealed partial class MoonrakerSnapshotSource(
         }
         catch (HttpRequestException exception)
         {
+            LogDownloadFailed(exception, printer);
             return PrinterErrors.SnapshotFailed(printer, exception.Message);
         }
         catch (OperationCanceledException) when (!callerToken.IsCancellationRequested)
         {
+            LogDownloadTimeout(printer);
             return PrinterErrors.SnapshotFailed(printer, "the webcam did not answer in time.");
         }
     }
+
+    private ILogger Log => (ILogger?)logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+
+    private void LogDownloadFailed(Exception exception, string printer) => LogDownloadFailed(Log, exception, printer);
+
+    private void LogDownloadTimeout(string printer) => LogDownloadTimeout(Log, printer);
+
+    private void LogStoreFailed(Exception exception, string printer) => LogStoreFailed(Log, exception, printer);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Webcam snapshot of printer {Printer} failed")]
+    private static partial void LogDownloadFailed(ILogger logger, Exception exception, string printer);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Webcam snapshot of printer {Printer} did not arrive in time")]
+    private static partial void LogDownloadTimeout(ILogger logger, string printer);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Snapshot of printer {Printer} could not be stored")]
+    private static partial void LogStoreFailed(ILogger logger, Exception exception, string printer);
 
     private static void Prune(string folder, int retention)
     {

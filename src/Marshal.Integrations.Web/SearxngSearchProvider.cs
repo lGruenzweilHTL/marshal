@@ -1,7 +1,9 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using Marshal.Abstractions;
 using Marshal.Abstractions.Web;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Marshal.Integrations.Web;
@@ -10,7 +12,7 @@ namespace Marshal.Integrations.Web;
 /// SearXNG's JSON API (<c>GET /search?q=…&amp;format=json&amp;engines=…&amp;language=…</c>). One request per search;
 /// result pages are never fetched.
 /// </summary>
-internal sealed class SearxngSearchProvider(IHttpClientFactory clients, IOptions<SearxngOptions> options) : IWebSearchProvider
+internal sealed partial class SearxngSearchProvider(IHttpClientFactory clients, IOptions<SearxngOptions> options, ILogger<SearxngSearchProvider> logger) : IWebSearchProvider
 {
     public const string HttpClientName = "searxng";
 
@@ -36,25 +38,45 @@ internal sealed class SearxngSearchProvider(IHttpClientFactory clients, IOptions
         {
             using HttpResponseMessage response = await clients.CreateClient(HttpClientName).SendAsync(request, cancellationToken);
             if (!response.IsSuccessStatusCode)
-                return Unavailable($"The search service answered {(int)response.StatusCode}.");
+            {
+                LogStatus((int)response.StatusCode);
+                return Unavailable(response.StatusCode == HttpStatusCode.Forbidden
+                    ? "The search service answered 403. SearXNG refuses the JSON format unless 'json' is listed under search.formats in its settings.yml (or a proxy in front blocks the request)."
+                    : $"The search service answered {(int)response.StatusCode}.");
+            }
 
             await using Stream body = await response.Content.ReadAsStreamAsync(cancellationToken);
             using JsonDocument json = await JsonDocument.ParseAsync(body, cancellationToken: cancellationToken);
             return Result.Success<IReadOnlyList<WebResult>>(Map(json.RootElement, limit));
         }
-        catch (HttpRequestException)
+        catch (HttpRequestException exception)
         {
+            LogUnreachable(exception, exception.HttpRequestError);
             return Unavailable("The search service cannot be reached.");
         }
         catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
+            LogTimeout();
             return Unavailable("The search service did not answer in time.");
         }
-        catch (JsonException)
+        catch (JsonException exception)
         {
+            LogNotJson(exception);
             return Unavailable("The search service did not answer with JSON. Is the json format enabled in its settings.yml?");
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "SearXNG answered {Status} for a search request.")]
+    private partial void LogStatus(int status);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "SearXNG cannot be reached ({Error}).")]
+    private partial void LogUnreachable(Exception exception, HttpRequestError error);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "SearXNG did not answer in time.")]
+    private partial void LogTimeout();
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "SearXNG answered with something other than JSON.")]
+    private partial void LogNotJson(Exception exception);
 
     private static List<WebResult> Map(JsonElement root, int limit)
     {
