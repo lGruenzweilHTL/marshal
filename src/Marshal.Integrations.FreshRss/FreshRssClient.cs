@@ -175,7 +175,7 @@ public sealed class FreshRssClient(IHttpClientFactory httpClients, IOptions<Fres
         }
         catch (JsonException exception)
         {
-            return RssErrors.Unreachable($"unexpected response ({exception.Message})");
+            return FreshRssErrors.NotJson(exception);
         }
     }
 
@@ -200,7 +200,9 @@ public sealed class FreshRssClient(IHttpClientFactory httpClients, IOptions<Fres
             if (result.IsSuccess || result.Error.Code != Unauthorized.Code || attempt > 0)
                 return result.IsFailure && result.Error.Code == Unauthorized.Code ? RssErrors.AuthFailed() : result;
 
-            await LoginAsync(used, cancellationToken);
+            Result renewed = await LoginAsync(used, cancellationToken);
+            if (renewed.IsFailure)
+                return renewed.Error;
         }
     }
 
@@ -221,7 +223,11 @@ public sealed class FreshRssClient(IHttpClientFactory httpClients, IOptions<Fres
         }
         catch (HttpRequestException exception)
         {
-            return RssErrors.Unreachable(exception.Message);
+            return FreshRssErrors.Unreachable(exception);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return FreshRssErrors.TimedOut();
         }
     }
 
@@ -251,11 +257,26 @@ public sealed class FreshRssClient(IHttpClientFactory httpClients, IOptions<Fres
         }
         catch (HttpRequestException exception)
         {
-            return RssErrors.Unreachable(exception.Message);
+            return FreshRssErrors.Unreachable(exception);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return FreshRssErrors.TimedOut();
         }
         finally
         {
             _login.Release();
         }
     }
+}
+
+/// <summary>The three ways a feed reader request fails apart from a rejected login: no answer in time, no connection, no JSON.</summary>
+internal static class FreshRssErrors
+{
+    public static Error TimedOut() => RssErrors.Unreachable("it did not answer in time.");
+
+    public static Error Unreachable(HttpRequestException exception) => RssErrors.Unreachable($"{exception.Message} ({exception.HttpRequestError})");
+
+    public static Error NotJson(JsonException exception) =>
+        new("rss.bad_response", $"The feed reader sent an answer that is not JSON ({exception.Message}).", ErrorType.Unavailable);
 }

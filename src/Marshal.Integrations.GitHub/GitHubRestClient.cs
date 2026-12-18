@@ -26,9 +26,9 @@ public sealed class GitHubRestClient(IHttpClientFactory httpClients, IOptions<Gi
     public async Task<Result<IReadOnlyList<GitHubPullSummary>>> ListPullsAsync(GitHubRepo repo, string state, int limit, CancellationToken cancellationToken)
     {
         Result<JsonElement> pulls = await GetJsonAsync(repo, $"pulls?state={state}&sort=updated&direction=desc&per_page={limit}", cancellationToken);
-        return pulls.IsFailure ? pulls.Error : Result.Success<IReadOnlyList<GitHubPullSummary>>([.. pulls.Value.EnumerateArray().Select(pull => new GitHubPullSummary(
+        return pulls.IsFailure ? pulls.Error : MapList(pulls.Value, root => root.EnumerateArray().Select(pull => new GitHubPullSummary(
             Int(pull, "number"), Text(pull, "title") ?? "", Login(pull), Bool(pull, "draft"),
-            Text(pull.GetProperty("head"), "ref") ?? "", Text(pull.GetProperty("base"), "ref") ?? "", Time(pull, "updated_at")))]);
+            Text(pull.GetProperty("head"), "ref") ?? "", Text(pull.GetProperty("base"), "ref") ?? "", Time(pull, "updated_at"))));
     }
 
     public async Task<Result<GitHubPull>> GetPullAsync(GitHubRepo repo, int number, CancellationToken cancellationToken)
@@ -37,19 +37,18 @@ public sealed class GitHubRestClient(IHttpClientFactory httpClients, IOptions<Gi
         if (found.IsFailure)
             return found.Error;
 
-        JsonElement pull = found.Value;
-        return new GitHubPull(
+        return MapOne(found.Value, pull => new GitHubPull(
             Int(pull, "number"), Text(pull, "title") ?? "", Login(pull), Text(pull, "state") ?? "", Bool(pull, "draft"), Bool(pull, "merged"),
             Text(pull.GetProperty("head"), "ref") ?? "", Text(pull.GetProperty("head"), "sha") ?? "", Text(pull.GetProperty("base"), "ref") ?? "",
-            Text(pull, "body"), Int(pull, "changed_files"), Int(pull, "additions"), Int(pull, "deletions"));
+            Text(pull, "body"), Int(pull, "changed_files"), Int(pull, "additions"), Int(pull, "deletions")));
     }
 
     public async Task<Result<IReadOnlyList<GitHubIssueSummary>>> ListIssuesAsync(GitHubRepo repo, string state, CancellationToken cancellationToken)
     {
         Result<JsonElement> issues = await GetJsonAsync(repo, $"issues?state={state}&sort=created&direction=desc&per_page=100", cancellationToken);
-        return issues.IsFailure ? issues.Error : Result.Success<IReadOnlyList<GitHubIssueSummary>>([.. issues.Value.EnumerateArray()
+        return issues.IsFailure ? issues.Error : MapList(issues.Value, root => root.EnumerateArray()
             .Where(issue => !issue.TryGetProperty("pull_request", out _))
-            .Select(issue => new GitHubIssueSummary(Int(issue, "number"), Text(issue, "title") ?? "", Login(issue), Labels(issue), Int(issue, "comments"), Time(issue, "updated_at")))]);
+            .Select(issue => new GitHubIssueSummary(Int(issue, "number"), Text(issue, "title") ?? "", Login(issue), Labels(issue), Int(issue, "comments"), Time(issue, "updated_at"))));
     }
 
     public async Task<Result<GitHubIssue>> GetIssueAsync(GitHubRepo repo, int number, CancellationToken cancellationToken)
@@ -59,10 +58,12 @@ public sealed class GitHubRestClient(IHttpClientFactory httpClients, IOptions<Gi
             return found.Error;
 
         JsonElement issue = found.Value;
+        if (issue.ValueKind != JsonValueKind.Object)
+            return GitHubErrors.UnexpectedShape();
         if (issue.TryGetProperty("pull_request", out _))
             return NotFound($"#{number} in {repo.Id} is a pull request; use repos_pr.");
 
-        return new GitHubIssue(Int(issue, "number"), Text(issue, "title") ?? "", Login(issue), Text(issue, "state") ?? "", Labels(issue), Text(issue, "body"), Int(issue, "comments"));
+        return MapOne(issue, item => new GitHubIssue(Int(item, "number"), Text(item, "title") ?? "", Login(item), Text(item, "state") ?? "", Labels(item), Text(item, "body"), Int(item, "comments")));
     }
 
     public async Task<Result<IReadOnlyList<GitHubComment>>> ListCommentsAsync(GitHubRepo repo, int number, int total, int limit, CancellationToken cancellationToken)
@@ -73,28 +74,28 @@ public sealed class GitHubRestClient(IHttpClientFactory httpClients, IOptions<Gi
         // Comments come oldest first; the last page holds the newest.
         int page = Math.Max(1, (total + 99) / 100);
         Result<JsonElement> comments = await GetJsonAsync(repo, $"issues/{number}/comments?per_page=100&page={page}", cancellationToken);
-        return comments.IsFailure ? comments.Error : Result.Success<IReadOnlyList<GitHubComment>>([.. comments.Value.EnumerateArray()
+        return comments.IsFailure ? comments.Error : MapList(comments.Value, root => root.EnumerateArray()
             .Select(comment => new GitHubComment(Login(comment), Time(comment, "created_at"), Text(comment, "body") ?? ""))
-            .TakeLast(limit)]);
+            .TakeLast(limit));
     }
 
     public async Task<Result<IReadOnlyList<GitHubRun>>> ListRunsAsync(GitHubRepo repo, string? branch, int limit, CancellationToken cancellationToken)
     {
         string query = branch is null ? "" : $"branch={Uri.EscapeDataString(branch)}&";
         Result<JsonElement> runs = await GetJsonAsync(repo, $"actions/runs?{query}per_page={limit}", cancellationToken);
-        return runs.IsFailure ? runs.Error : Result.Success<IReadOnlyList<GitHubRun>>([.. runs.Value.GetProperty("workflow_runs").EnumerateArray().Select(run => new GitHubRun(
+        return runs.IsFailure ? runs.Error : MapList(runs.Value, root => root.GetProperty("workflow_runs").EnumerateArray().Select(run => new GitHubRun(
             run.GetProperty("id").GetInt64(), Text(run, "name") ?? "", Text(run, "display_title") ?? "", Text(run, "head_branch") ?? "", Text(run, "event") ?? "",
-            Text(run, "status") ?? "", Text(run, "conclusion"), Text(run, "head_sha") ?? "", Time(run, "created_at")))]);
+            Text(run, "status") ?? "", Text(run, "conclusion"), Text(run, "head_sha") ?? "", Time(run, "created_at"))));
     }
 
     public async Task<Result<IReadOnlyList<GitHubJob>>> ListJobsAsync(GitHubRepo repo, long runId, CancellationToken cancellationToken)
     {
         Result<JsonElement> jobs = await GetJsonAsync(repo, $"actions/runs/{runId}/jobs?per_page=100", cancellationToken);
-        return jobs.IsFailure ? jobs.Error : Result.Success<IReadOnlyList<GitHubJob>>([.. jobs.Value.GetProperty("jobs").EnumerateArray().Select(job => new GitHubJob(
+        return jobs.IsFailure ? jobs.Error : MapList(jobs.Value, root => root.GetProperty("jobs").EnumerateArray().Select(job => new GitHubJob(
             job.GetProperty("id").GetInt64(), Text(job, "name") ?? "", Text(job, "status") ?? "", Text(job, "conclusion"),
             job.TryGetProperty("steps", out JsonElement steps) && steps.ValueKind == JsonValueKind.Array
                 ? [.. steps.EnumerateArray().Select(step => new GitHubStep(Text(step, "name") ?? "", Text(step, "conclusion")))]
-                : []))]);
+                : [])));
     }
 
     public async Task<Result> DownloadAsync(GitHubRepo repo, GitHubDownload download, long id, Func<Stream, CancellationToken, Task> read, CancellationToken cancellationToken)
@@ -128,9 +129,13 @@ public sealed class GitHubRestClient(IHttpClientFactory httpClients, IOptions<Gi
                 await read(body, cancellationToken);
             return Result.Success();
         }
-        catch (Exception exception) when (exception is HttpRequestException || (exception is TaskCanceledException && !cancellationToken.IsCancellationRequested))
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return Unavailable($"GitHub is not reachable: {exception.Message}");
+            return GitHubErrors.TimedOut();
+        }
+        catch (HttpRequestException exception)
+        {
+            return GitHubErrors.Unreachable(exception);
         }
     }
 
@@ -149,9 +154,42 @@ public sealed class GitHubRestClient(IHttpClientFactory httpClients, IOptions<Gi
             using JsonDocument document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
             return document.RootElement.Clone();
         }
-        catch (Exception exception) when (exception is HttpRequestException or JsonException || (exception is TaskCanceledException && !cancellationToken.IsCancellationRequested))
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return Unavailable($"GitHub is not reachable: {exception.Message}");
+            return GitHubErrors.TimedOut();
+        }
+        catch (HttpRequestException exception)
+        {
+            return GitHubErrors.Unreachable(exception);
+        }
+        catch (JsonException exception)
+        {
+            return GitHubErrors.NotJson(exception);
+        }
+    }
+
+    // GitHub's answers are mapped by property name; a different shape is reported, not thrown.
+    private static Result<IReadOnlyList<T>> MapList<T>(JsonElement root, Func<JsonElement, IEnumerable<T>> map)
+    {
+        try
+        {
+            return Result.Success<IReadOnlyList<T>>([.. map(root)]);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or KeyNotFoundException or FormatException)
+        {
+            return GitHubErrors.UnexpectedShape();
+        }
+    }
+
+    private static Result<T> MapOne<T>(JsonElement root, Func<JsonElement, T> map)
+    {
+        try
+        {
+            return map(root);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or KeyNotFoundException or FormatException)
+        {
+            return GitHubErrors.UnexpectedShape();
         }
     }
 
@@ -221,4 +259,19 @@ public sealed class GitHubRestClient(IHttpClientFactory httpClients, IOptions<Gi
         issue.TryGetProperty("labels", out JsonElement labels) && labels.ValueKind == JsonValueKind.Array
             ? [.. labels.EnumerateArray().Select(label => Text(label, "name")).OfType<string>()]
             : [];
+}
+
+/// <summary>How a GitHub request fails apart from a refusal: no answer in time, no connection, not JSON, or JSON of another shape.</summary>
+internal static class GitHubErrors
+{
+    public static Error TimedOut() => new("repos.unavailable", "GitHub did not answer in time.", ErrorType.Unavailable);
+
+    public static Error Unreachable(HttpRequestException exception) =>
+        new("repos.unavailable", $"GitHub cannot be reached ({exception.HttpRequestError}): {exception.Message}", ErrorType.Unavailable);
+
+    public static Error NotJson(JsonException exception) =>
+        new("repos.unavailable", $"GitHub sent an answer that is not JSON ({exception.Message}).", ErrorType.Unavailable);
+
+    public static Error UnexpectedShape() =>
+        new("repos.unavailable", "GitHub sent an unexpected answer (its JSON does not have the expected shape).", ErrorType.Unavailable);
 }

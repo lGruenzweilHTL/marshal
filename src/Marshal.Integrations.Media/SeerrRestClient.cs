@@ -23,6 +23,8 @@ public sealed class SeerrRestClient(IHttpClientFactory httpClients, IOptions<Med
         Result<JsonElement> found = await SendAsync(HttpMethod.Get, $"search?query={Uri.EscapeDataString(query)}&page=1", body: null, cancellationToken);
         if (found.IsFailure)
             return found.Error;
+        if (found.Value.ValueKind != JsonValueKind.Object)
+            return Unavailable($"Seerr {MediaFailures.UnexpectedShape}");
 
         List<SeerrTitle> titles = [];
         if (found.Value.TryGetProperty("results", out JsonElement results) && results.ValueKind == JsonValueKind.Array)
@@ -40,7 +42,10 @@ public sealed class SeerrRestClient(IHttpClientFactory httpClients, IOptions<Med
     public async Task<Result<SeerrTitle>> GetTitleAsync(MediaType type, int tmdbId, CancellationToken cancellationToken)
     {
         Result<JsonElement> details = await SendAsync(HttpMethod.Get, $"{Path(type)}/{tmdbId.ToString(CultureInfo.InvariantCulture)}", body: null, cancellationToken);
-        return details.IsFailure ? details.Error : Title(details.Value, type);
+        if (details.IsFailure)
+            return details.Error;
+
+        return details.Value.ValueKind == JsonValueKind.Object ? Title(details.Value, type) : Unavailable($"Seerr {MediaFailures.UnexpectedShape}");
     }
 
     public async Task<Result<IReadOnlyList<SeerrRequest>>> GetRequestsAsync(int take, CancellationToken cancellationToken)
@@ -48,6 +53,8 @@ public sealed class SeerrRestClient(IHttpClientFactory httpClients, IOptions<Med
         Result<JsonElement> list = await SendAsync(HttpMethod.Get, $"request?take={take.ToString(CultureInfo.InvariantCulture)}&skip=0&sort=added&filter=all", body: null, cancellationToken);
         if (list.IsFailure)
             return list.Error;
+        if (list.Value.ValueKind != JsonValueKind.Object)
+            return Unavailable($"Seerr {MediaFailures.UnexpectedShape}");
 
         List<SeerrRequest> requests = [];
         if (list.Value.TryGetProperty("results", out JsonElement results) && results.ValueKind == JsonValueKind.Array)
@@ -112,9 +119,17 @@ public sealed class SeerrRestClient(IHttpClientFactory httpClients, IOptions<Med
                 using var document = JsonDocument.Parse(content);
                 return document.RootElement.Clone();
             }
-            catch (Exception exception) when (exception is HttpRequestException or JsonException || (exception is TaskCanceledException && !cancellationToken.IsCancellationRequested))
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                return Unavailable($"Seerr is not reachable: {exception.Message}");
+                return Unavailable($"Seerr {MediaFailures.TimedOut}");
+            }
+            catch (HttpRequestException exception)
+            {
+                return Unavailable($"Seerr {MediaFailures.Unreachable(exception)}");
+            }
+            catch (JsonException)
+            {
+                return Unavailable($"Seerr {MediaFailures.NotJson}");
             }
         }
     }

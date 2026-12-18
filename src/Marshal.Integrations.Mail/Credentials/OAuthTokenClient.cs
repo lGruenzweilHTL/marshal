@@ -79,25 +79,56 @@ public sealed class OAuthTokenClient(IHttpClientFactory httpClients, IOptions<Ma
         {
             using var content = new FormUrlEncodedContent(form(client));
             using HttpResponseMessage response = await httpClients.CreateClient(HttpClientName).PostAsync(preset.TokenEndpoint, content, cancellationToken);
-            using JsonDocument document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
-            JsonElement root = document.RootElement;
-            if (!response.IsSuccessStatusCode || !root.TryGetProperty("access_token", out JsonElement access) || access.GetString() is not { Length: > 0 } token)
+            JsonElement? root = await ReadObjectAsync(response, cancellationToken);
+            if (root is not { } body)
             {
-                string error = root.TryGetProperty("error", out JsonElement code) ? code.GetString() ?? "" : "";
-                return error == "invalid_grant"
-                    ? new Error("mail.oauth_invalid_grant", "The authorization was revoked or expired.", ErrorType.Unavailable)
-                    : MailErrors.OAuthFailed($"{preset.Name} rejected the token request ({(error.Length > 0 ? error : $"HTTP {(int)response.StatusCode}")}).");
+                return MailErrors.OAuthFailed(response.IsSuccessStatusCode
+                    ? $"{preset.Name} answered the token request with something that is not a JSON object."
+                    : $"{preset.Name} answered the token request with HTTP {(int)response.StatusCode} and a body that is not JSON.");
             }
 
-            int seconds = root.TryGetProperty("expires_in", out JsonElement expires) && expires.TryGetInt32(out int value) ? value : 3600;
-            string? refresh = root.TryGetProperty("refresh_token", out JsonElement next) ? next.GetString() : null;
+            string? token = Text(body, "access_token");
+            if (!response.IsSuccessStatusCode || string.IsNullOrEmpty(token))
+            {
+                string error = Text(body, "error") ?? "";
+                if (error == "invalid_grant")
+                    return new Error("mail.oauth_invalid_grant", "The authorization was revoked or expired.", ErrorType.Unavailable);
+
+                return MailErrors.OAuthFailed(response.IsSuccessStatusCode
+                    ? $"{preset.Name} answered the token request without a usable access token."
+                    : $"{preset.Name} rejected the token request ({(error.Length > 0 ? error : $"HTTP {(int)response.StatusCode}")}).");
+            }
+
+            int seconds = body.TryGetProperty("expires_in", out JsonElement expires) && expires.ValueKind == JsonValueKind.Number && expires.TryGetInt32(out int value) ? value : 3600;
+            string? refresh = Text(body, "refresh_token");
             return new OAuthTokens(token, TimeSpan.FromSeconds(seconds), string.IsNullOrEmpty(refresh) ? null : refresh);
         }
-        catch (Exception exception) when (exception is HttpRequestException or JsonException)
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return MailErrors.OAuthFailed($"{preset.Name} could not be reached: {exception.Message}");
+            return MailErrors.OAuthFailed($"{preset.Name} did not answer in time.");
+        }
+        catch (HttpRequestException exception)
+        {
+            return MailErrors.OAuthFailed($"{preset.Name} cannot be reached ({exception.HttpRequestError}): {exception.Message}");
         }
     }
+
+    /// <summary>The body as a JSON object, or <c>null</c> when it is not JSON or not an object.</summary>
+    private static async Task<JsonElement?> ReadObjectAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using JsonDocument document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
+            return document.RootElement.ValueKind == JsonValueKind.Object ? document.RootElement.Clone() : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static string? Text(JsonElement element, string name) =>
+        element.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
     private OAuthClientOptions? Client(OAuthPreset preset) => preset.Strategy switch
     {
