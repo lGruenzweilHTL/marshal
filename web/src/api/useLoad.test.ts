@@ -87,4 +87,48 @@ describe('useLoad', () => {
 
     expect(load.data.value).toBe('new')
   })
+
+  it('keeps the data on screen when a quiet refresh fails', async () => {
+    const source = controlled<string[]>()
+    const load = useLoad(source.fetcher)
+    source.resolve({ data: ['a'] })
+    await flush()
+
+    load.refresh()
+    source.resolve({ error: { kind: 'network' } })
+    await flush()
+
+    expect(load.state.value).toBe('ready')
+    expect(load.data.value).toEqual(['a'])
+    expect(load.error.value).toEqual({ kind: 'network' })
+  })
+
+  it('clears the refresh error when the next refresh works', async () => {
+    const source = controlled<string[]>()
+    const load = useLoad(source.fetcher)
+    source.resolve({ data: ['a'] })
+    await flush()
+    load.refresh()
+    source.resolve({ error: { kind: 'network' } })
+    await flush()
+
+    load.refresh()
+    source.resolve({ data: ['b'] })
+    await flush()
+
+    expect(load.error.value).toBeNull()
+    expect(load.data.value).toEqual(['b'])
+  })
+
+  it('still shows the error state when the first load fails', async () => {
+    const source = controlled<string[]>()
+    const load = useLoad(source.fetcher)
+    source.resolve({ error: { kind: 'network' } })
+    await flush()
+    load.refresh()
+    source.resolve({ error: { kind: 'network' } })
+    await flush()
+
+    expect(load.state.value).toBe('error')
+  })
 })

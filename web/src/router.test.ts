@@ -61,7 +61,7 @@ describe('router', () => {
       attachTo: document.body,
     })
     await flushPromises()
-    expect(wrapper.get('[role=alert]').text()).toContain('Starting.')
+    expect(wrapper.get('[role=alert]').text()).toContain('Marshal is not available right now.')
 
     server.on('GET', '/api/v1/me', 200, me)
     await wrapper.get('[data-test="retry"]').trigger('click')

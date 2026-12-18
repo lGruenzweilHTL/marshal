@@ -1,5 +1,5 @@
 import createClient, { type Client, type Middleware } from 'openapi-fetch'
-import { ApiFailure, fromResponse, fromThrown, problemBody, type ApiError, type ApiResult } from './errors'
+import { ApiFailure, fromResponse, fromThrown, problemBody, reach, type ApiError, type ApiResult } from './errors'
 import type { components, paths } from './schema'
 
 export type ApiClient = Client<paths>
@@ -56,11 +56,15 @@ export interface ApiSession extends Api {
 /** Sends an upload and reports progress; `fetch` has no upload progress, so the browser transport uses XMLHttpRequest. */
 export type UploadTransport = (url: string, body: FormData, headers: Record<string, string>, onProgress: (fraction: number) => void) => Promise<Response>
 
+/** An upload that makes no end within this long fails as a network error (large files over a slow link need minutes). */
+const uploadTimeoutMs = 10 * 60 * 1000
+
 export const xhrUpload: UploadTransport = (url, body, headers, onProgress) =>
   new Promise((resolve, reject) => {
     const request = new XMLHttpRequest()
     request.open('POST', url)
     request.withCredentials = true
+    request.timeout = uploadTimeoutMs
     for (const [name, value] of Object.entries(headers)) request.setRequestHeader(name, value)
     request.upload.addEventListener('progress', (event) => {
       if (event.lengthComputable && event.total > 0) onProgress(event.loaded / event.total)
@@ -69,6 +73,7 @@ export const xhrUpload: UploadTransport = (url, body, headers, onProgress) =>
       resolve(new Response(request.status === 204 ? null : request.responseText, { status: request.status, headers: { 'Content-Type': request.getResponseHeader('Content-Type') ?? 'application/json' } })),
     )
     request.addEventListener('error', () => reject(new TypeError('Failed to fetch')))
+    request.addEventListener('timeout', () => reject(new TypeError('Upload timed out')))
     request.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
     request.send(body)
   })
@@ -88,8 +93,10 @@ function dropsSecureCookies(page: PageOrigin | undefined): boolean {
 
 export function createApiSession(options: { baseUrl?: string; fetch?: typeof globalThis.fetch; upload?: UploadTransport; page?: PageOrigin } = {}): ApiSession {
   const baseUrl = options.baseUrl ?? appBaseUrl()
-  const doFetch = options.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init))
-  const doUpload = options.upload ?? xhrUpload
+  const rawFetch = options.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init))
+  const doFetch: typeof globalThis.fetch = (input, init) => reach(() => rawFetch(input, init))
+  const rawUpload = options.upload ?? xhrUpload
+  const doUpload: UploadTransport = (...args) => reach(() => rawUpload(...args))
   let token: Promise<string> | null = null
   let unauthorized: (() => void) | null = null
 
@@ -101,7 +108,7 @@ export function createApiSession(options: { baseUrl?: string; fetch?: typeof glo
     }
     token ??= doFetch(new Request(`${baseUrl}/api/v1/auth/antiforgery`, { credentials: 'same-origin' }))
       .then(async (response) => {
-        if (!response.ok) throw new ApiFailure(fromResponse(response.status, await problemBody(response)))
+        if (!response.ok) throw new ApiFailure(fromResponse(response.status, await problemBody(response), response.headers))
         return ((await response.json()) as Schemas['AntiforgeryToken']).token
       })
       .catch((error: unknown) => {
@@ -131,7 +138,7 @@ export function createApiSession(options: { baseUrl?: string; fetch?: typeof glo
     async call<T>(request: (client: ApiClient) => Promise<FetchResult<T>>): Promise<ApiResult<T>> {
       try {
         const { data, error, response } = await request(raw)
-        if (!response.ok) return failed(fromResponse(response.status, error))
+        if (!response.ok) return failed(fromResponse(response.status, error, response.headers))
         return { data: data as T }
       } catch (cause) {
         return failed(fromThrown(cause))
@@ -140,7 +147,7 @@ export function createApiSession(options: { baseUrl?: string; fetch?: typeof glo
     async upload<T>(path: string, body: FormData, onProgress?: (fraction: number) => void): Promise<ApiResult<T>> {
       try {
         const response = await doUpload(`${baseUrl}${path}`, body, { 'X-XSRF-TOKEN': await antiforgery() }, (fraction) => onProgress?.(fraction))
-        if (!response.ok) return failed(fromResponse(response.status, await problemBody(response)))
+        if (!response.ok) return failed(fromResponse(response.status, await problemBody(response), response.headers))
         onProgress?.(1)
         return { data: (await response.json()) as T }
       } catch (cause) {
@@ -149,7 +156,9 @@ export function createApiSession(options: { baseUrl?: string; fetch?: typeof glo
     },
     async fetch(path) {
       try {
-        return { data: await doFetch(new Request(`${baseUrl}${path}`, { credentials: 'same-origin' })) }
+        const response = await doFetch(new Request(`${baseUrl}${path}`, { credentials: 'same-origin' }))
+        if (response.status === 401) unauthorized?.()
+        return { data: response }
       } catch (cause) {
         return { error: fromThrown(cause) }
       }
@@ -158,7 +167,7 @@ export function createApiSession(options: { baseUrl?: string; fetch?: typeof glo
       try {
         return { data: await antiforgery() }
       } catch (cause) {
-        return { error: fromThrown(cause) }
+        return failed(fromThrown(cause))
       }
     },
     resetAntiforgery() {

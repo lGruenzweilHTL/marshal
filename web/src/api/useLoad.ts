@@ -5,8 +5,9 @@ export type LoadState = 'loading' | 'ready' | 'empty' | 'error'
 
 export interface Load<T> {
   readonly state: Readonly<Ref<LoadState>>
-  /** The last data that arrived (kept while a refresh runs). */
+  /** The last data that arrived (kept while a refresh runs and when a quiet refresh fails). */
   readonly data: Readonly<Ref<T | null>>
+  /** Why the last load failed; also set while `state` stays ready after a failed quiet refresh. */
   readonly error: Readonly<Ref<ApiError | null>>
   /** Loads again from the loading state (the retry action of an error state). */
   retry(): void
@@ -37,7 +38,8 @@ export function useLoad<T>(fetcher: () => Promise<ApiResult<T>>, options: LoadOp
     if (request !== latest) return
     if (result.error) {
       error.value = result.error
-      state.value = 'error'
+      // A quiet refresh that fails keeps the data on screen; the view can show `error` next to it.
+      if (!quiet || data.value === null) state.value = 'error'
       return
     }
     error.value = null
