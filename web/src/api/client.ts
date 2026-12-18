@@ -73,7 +73,20 @@ export const xhrUpload: UploadTransport = (url, body, headers, onProgress) =>
     request.send(body)
   })
 
-export function createApiSession(options: { baseUrl?: string; fetch?: typeof globalThis.fetch; upload?: UploadTransport } = {}): ApiSession {
+/** The part of `location` the early https check reads; tests pass their own. */
+export interface PageOrigin {
+  protocol: string
+  hostname: string
+}
+
+/** Browsers treat localhost as a secure context and keep Secure cookies there; any other plain http page loses them. */
+function dropsSecureCookies(page: PageOrigin | undefined): boolean {
+  if (!page) return false
+  const { protocol, hostname } = page
+  return protocol === 'http:' && hostname !== 'localhost' && hostname !== '127.0.0.1' && hostname !== '[::1]'
+}
+
+export function createApiSession(options: { baseUrl?: string; fetch?: typeof globalThis.fetch; upload?: UploadTransport; page?: PageOrigin } = {}): ApiSession {
   const baseUrl = options.baseUrl ?? appBaseUrl()
   const doFetch = options.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init))
   const doUpload = options.upload ?? xhrUpload
@@ -81,6 +94,11 @@ export function createApiSession(options: { baseUrl?: string; fetch?: typeof glo
   let unauthorized: (() => void) | null = null
 
   function antiforgery(): Promise<string> {
+    // The server would refuse this too, but a plain http page cannot keep the Secure antiforgery cookie, so say why at once.
+    if (dropsSecureCookies(options.page ?? globalThis.location)) {
+      const detail = 'The page is open over http, so the browser drops the Secure antiforgery cookie.'
+      return Promise.reject(new ApiFailure({ kind: 'problem', status: 400, code: 'auth.antiforgery_cookie_insecure', detail }))
+    }
     token ??= doFetch(new Request(`${baseUrl}/api/v1/auth/antiforgery`, { credentials: 'same-origin' }))
       .then(async (response) => {
         if (!response.ok) throw new ApiFailure(fromResponse(response.status, await problemBody(response)))

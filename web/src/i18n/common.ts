@@ -46,7 +46,10 @@ export const en = {
     code: {
       auth: {
         https_required: 'Marshal must be opened over HTTPS. Use the https:// address of your instance.',
-        antiforgery_invalid: 'The page was open too long. Reload it and try again.',
+        antiforgery_token_missing: 'The request had no security token. Reload the page and try again.',
+        antiforgery_cookie_insecure: "This page is open over http://, so your browser dropped Marshal's security cookie. Open Marshal over https://.",
+        antiforgery_cookie_missing: "Your browser did not send Marshal's security cookie. Allow cookies for this site, then reload the page.",
+        antiforgery_invalid: "The page's security token no longer matches your session, for example after signing in or out in another tab. Reload the page and try again.",
         invalid_credentials: 'User name or password is wrong.',
         passkey_invalid: 'The passkey was not accepted.',
         setup_unavailable: 'Marshal is already set up. Sign in instead.',
@@ -116,7 +119,10 @@ export const de: Catalog<typeof en> = {
     code: {
       auth: {
         https_required: 'Marshal muss über HTTPS geöffnet werden. Verwende die https://-Adresse deiner Instanz.',
-        antiforgery_invalid: 'Die Seite war zu lange offen. Lade sie neu und versuche es erneut.',
+        antiforgery_token_missing: 'Der Anfrage fehlte das Sicherheitstoken. Lade die Seite neu und versuche es erneut.',
+        antiforgery_cookie_insecure: 'Diese Seite ist über http:// geöffnet, deshalb hat dein Browser das Sicherheits-Cookie von Marshal verworfen. Öffne Marshal über https://.',
+        antiforgery_cookie_missing: 'Dein Browser hat das Sicherheits-Cookie von Marshal nicht gesendet. Erlaube Cookies für diese Seite und lade sie dann neu.',
+        antiforgery_invalid: 'Das Sicherheitstoken der Seite passt nicht mehr zu deiner Sitzung, zum Beispiel nach einer An- oder Abmeldung in einem anderen Tab. Lade die Seite neu und versuche es erneut.',
         invalid_credentials: 'Benutzername oder Passwort ist falsch.',
         passkey_invalid: 'Der Passkey wurde nicht akzeptiert.',
         setup_unavailable: 'Marshal ist schon eingerichtet. Melde dich stattdessen an.',

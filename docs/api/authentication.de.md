@@ -94,11 +94,18 @@ Die Weboberfläche meldet sich über einen Backend-for-Frontend-Ablauf (BFF) an.
 
 Die Anmeldung beginnt bei `/api/v1/auth/login/{provider}` und endet bei `/api/v1/auth/logout`. `GET /api/v1/auth/providers` listet die aktiven Anbieter ohne Authentifizierung. Richte Anbieter unter [OpenID Connect](../guides/authentication/oidc.md) oder [lokale Konten](../guides/authentication/local-accounts.md) ein.
 
-Browser-Sitzungen brauchen HTTPS. Eine Sitzungsanfrage über einfaches HTTP scheitert mit dem Problem-Code `auth.https_required`.
+Browser-Sitzungen brauchen HTTPS. Eine Sitzungsanfrage über einfaches HTTP scheitert mit dem Problem-Code `auth.https_required`. Hinter einem TLS-Proxy muss der Proxy `X-Forwarded-Proto` senden, und `http.trustForwardedHeaders` muss eingeschaltet bleiben.
 
 ### Antiforgery
 
-Jede Anfrage, die den Zustand ändert (alles außer `GET`, `HEAD`, `OPTIONS`, `TRACE`) und nicht per Bearer authentifiziert ist, braucht ein Antiforgery-Token im Header `X-XSRF-TOKEN`. Hol dir nach jeder Anmeldung und Abmeldung eines von `GET /api/v1/auth/antiforgery`. Ein fehlendes oder ungültiges Token gibt `400` mit dem Code `auth.antiforgery_invalid` zurück.
+Jede Anfrage, die den Zustand ändert (alles außer `GET`, `HEAD`, `OPTIONS`, `TRACE`) und nicht per Bearer authentifiziert ist, braucht ein Antiforgery-Token im Header `X-XSRF-TOKEN`. Hol dir nach jeder Anmeldung und Abmeldung eines von `GET /api/v1/auth/antiforgery`. Eine fehlgeschlagene Prüfung gibt `400` mit einem dieser Codes zurück:
+
+| Code | Ursache |
+|---|---|
+| `auth.antiforgery_token_missing` | Der Anfrage fehlt der Header `X-XSRF-TOKEN`. |
+| `auth.antiforgery_cookie_insecure` | Der Header ist da, das Antiforgery-Cookie aber nicht, und `Origin` oder `Referer` der Seite ist einfaches `http`. Der Browser hat das `Secure`-Cookie verworfen. |
+| `auth.antiforgery_cookie_missing` | Der Header ist da, aber der Browser hat das Antiforgery-Cookie nicht gesendet. |
+| `auth.antiforgery_invalid` | Header und Cookie sind da, aber das Token passt nicht zur Sitzung, zum Beispiel nach einer An- oder Abmeldung in einem anderen Tab. |
 
 Bearer-Anfragen überspringen diese Prüfung, weil ein Browser einer Cross-Site-Anfrage kein Bearer-Token anhängen kann.
 

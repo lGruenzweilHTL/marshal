@@ -27,6 +27,12 @@ Conventions of the Vue SPA in `web/`. The .NET host serves the built app from `w
 - Call the API only through `src/api/client.ts` (`openapi-fetch`). A test in `architecture/` rejects raw `fetch`.
 - Contracts never contain `TimeSpan`; durations are numbers with the unit in the name ([API versioning](api-versioning.md)).
 
+## Dev server
+
+`npm run dev` serves the SPA over https with a self-signed certificate (`@vitejs/plugin-basic-ssl`, development mode only), so the browser warns once. Marshal's session and antiforgery cookies are `Secure`, and a browser drops them on a plain http page that is not `localhost`. For LAN use, start it with `npm run dev -- --host 0.0.0.0`. `dev:preview`, the screenshot sweep and the tests stay on http.
+
+Passkeys need a domain name: WebAuthn rejects an IP address as the relying party. On `https://<ip>:<port>`, sign in with a password.
+
 ## Texts
 
 - Every feature's `messages.ts` exports `en` (the source) and `de` typed as `Catalog<typeof en>`, so a missing or extra German key fails `vue-tsc`.
@@ -62,7 +68,7 @@ docker run --rm -v $PWD/..:/work -w /work/web --user $(id -u):$(id -g) -e HOME=/
 
 | Command | Purpose |
 |---|---|
-| `npm run dev` | Vite dev server |
+| `npm run dev` | Vite dev server over https (self-signed) |
 | `npm run dev:preview` | Dev server in preview mode |
 | `npm run gen:api` | Export OpenAPI, regenerate types |
 | `npm run typecheck` | `vue-tsc --noEmit` |

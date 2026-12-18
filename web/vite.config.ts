@@ -1,17 +1,20 @@
 /// <reference types="vitest/config" />
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import basicSsl from '@vitejs/plugin-basic-ssl'
 import { VitePWA } from 'vite-plugin-pwa'
 import { appAssets, icons } from './scripts/appAssets.ts'
 import { appContentSecurityPolicy, fakeAppHtml } from './src/preview/fakeApp.ts'
 
-// The API runs on :8080 during development; the proxy marks requests as https (as the TLS reverse proxy does in
-// production) so Secure cookies and the antiforgery check work on http://localhost.
+// The API runs on :8080 during development. `npm run dev` serves https (self-signed), so the page really is https and
+// the Secure cookies stick; the proxy marks requests as https, as the TLS reverse proxy does in production.
 const api = { target: 'http://localhost:8080', headers: { 'X-Forwarded-Proto': 'https' } }
 
 export default defineConfig(({ mode }) => ({
   plugins: [
     vue(),
+    // Plain `npm run dev` only: preview mode, the screenshot sweep and vitest stay on http.
+    mode === 'development' && basicSsl(),
     // Preview mode (`npm run dev:preview`) swaps the entry for the fake-API one; the production entry never imports it.
     mode === 'preview' && {
       name: 'marshal-preview-entry',
