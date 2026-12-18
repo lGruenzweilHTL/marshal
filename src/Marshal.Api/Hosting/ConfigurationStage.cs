@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Text.RegularExpressions;
 using Marshal.Abstractions;
 using Marshal.Abstractions.Configuration;
 using Marshal.Abstractions.Mcp;
@@ -19,7 +20,7 @@ namespace Marshal.Api.Hosting;
 /// built and before the host starts (hosted services read options values while they are constructed), and collects
 /// every error instead of stopping at the first one. The OpenAPI export builds the app without starting it and skips it.
 /// </summary>
-internal static class ConfigurationStage
+internal static partial class ConfigurationStage
 {
     /// <summary>Throws <see cref="StartupFailedException"/> listing every configuration error.</summary>
     public static void Ensure(WebApplication app, IDictionary environment)
@@ -37,6 +38,9 @@ internal static class ConfigurationStage
         errors.AddRange(ConfigFile<SatellitesFile>(services));
         errors.AddRange(ConfigFile<PluginsFile>(services));
         errors.AddRange(CatalogSecrets(services));
+        if (errors.Count > 0 && MissingMainFile(services) is { } hint)
+            errors.Add(hint);
+
         return errors;
     }
 
@@ -78,10 +82,43 @@ internal static class ConfigurationStage
         {
             return Locate(failure, environment);
         }
-        catch (AggregateException aggregate) when (aggregate.InnerExceptions.All(inner => inner is OptionsValidationException))
+        catch (Exception error) when (error is AggregateException or InvalidOperationException or FormatException && Convert(error, environment) is not null)
         {
-            return [.. aggregate.InnerExceptions.Cast<OptionsValidationException>().SelectMany(failure => Locate(failure, environment))];
+            return Convert(error, environment)!;
         }
+    }
+
+    // Options validation failures name their key. A value the binder cannot convert (a word for a number) throws
+    // while the options are read; the key is in the message, the value is not repeated.
+    private static List<StartupError>? Convert(Exception error, IDictionary environment)
+    {
+        List<StartupError> errors = [];
+        foreach (Exception leaf in error is AggregateException aggregate ? aggregate.Flatten().InnerExceptions : [error])
+        {
+            if (leaf is OptionsValidationException validation)
+                errors.AddRange(Locate(validation, environment));
+            else if (leaf is InvalidOperationException && BinderKey().Match(leaf.Message) is { Success: true } match)
+                errors.Add(ConfigurationErrors.Locate($"{KeyPath(match.Groups[1].Value)} has an invalid value.", environment));
+            else
+                return null;
+        }
+
+        return errors;
+    }
+
+    // "agent:MaxSteps" -> "agent.maxSteps", the spelling of marshal.yaml.
+    private static string KeyPath(string key) =>
+        string.Join('.', key.Split(':').Select(segment => segment.Length == 0 || char.IsDigit(segment[0]) ? segment : char.ToLowerInvariant(segment[0]) + segment[1..]));
+
+    [GeneratedRegex(@"^Failed to convert configuration value .* at '([^']+)' to type")]
+    private static partial Regex BinderKey();
+
+    private static StartupError? MissingMainFile(IServiceProvider services)
+    {
+        string directory = services.GetRequiredService<IOptions<PathsOptions>>().Value.Config;
+        return File.Exists(Path.Combine(directory, MarshalConfiguration.MainFile))
+            ? null
+            : new StartupError(MarshalConfiguration.MainFile, null, $"not found in the config directory {directory} (set {MarshalApp.ConfigDirectoryVariable} to the directory that holds it).");
     }
 
     private static IEnumerable<StartupError> Locate(OptionsValidationException failure, IDictionary environment) =>

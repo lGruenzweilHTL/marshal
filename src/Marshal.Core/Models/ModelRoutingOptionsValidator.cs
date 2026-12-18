@@ -13,6 +13,12 @@ public sealed class ModelRoutingOptionsValidator : IValidateOptions<ModelRouting
         foreach ((string key, ModelOptions model) in options.Models)
         {
             string path = $"models.{key}";
+            if (model is null)
+            {
+                failures.Add($"{path} is required.");
+                continue;
+            }
+
             if (!ModelProviders.All.Contains(model.Provider))
                 failures.Add($"{path}.provider must be one of {string.Join(", ", ModelProviders.All)}.");
             if (string.IsNullOrWhiteSpace(model.Model))

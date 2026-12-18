@@ -7,6 +7,7 @@ using Marshal.Abstractions.LiveEvents;
 using Marshal.Abstractions.Memory;
 using Marshal.Abstractions.Printers;
 using Marshal.Api.Auth;
+using Marshal.Abstractions.Health;
 using Marshal.Api.Health;
 using Marshal.Api.Hooks;
 using Marshal.Api.Mail;
@@ -38,7 +39,11 @@ public static class ApiServiceCollectionExtensions
 {
     public static IServiceCollection AddMarshalApi(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddOptions<HttpOptions>().Bind(configuration.GetSection("http"));
+        services.AddOptions<HttpOptions>().Bind(configuration.GetSection("http")).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<HttpOptions>, HttpOptionsValidator>();
+        services.AddSingleton<IValidateOptions<Marshal.Core.Recording.TelemetryOptions>, TelemetryOptionsValidator>();
+        services.AddSingleton<IHealthWarningProvider, LoginProviderWarnings>();
+        services.AddSingleton<IHealthWarningProvider, ModelWarnings>();
         services.AddSingleton<HookRateLimiter>();
         services.AddOptions<OwnerOptions>().Bind(configuration.GetSection("owner")).ValidateAttributes().ValidateOnStart();
 
@@ -137,8 +142,9 @@ public static class ApiServiceCollectionExtensions
             .ConfigureResource(resource => resource.AddAttributes([new("marshal.genai_semconv_version", GenAiConventions.Version)]))
             .WithTracing(tracing => tracing.AddSource(RunTracing.SourceName, ModelTelemetry.SourceName, McpToolSource.TracingSourceName))
             .WithMetrics(metrics => metrics.AddMeter(OpenTelemetryRunObserver.MeterName, ModelTelemetry.SourceName));
-        if (!string.IsNullOrWhiteSpace(configuration["telemetry:otlpEndpoint"]))
-            telemetry.UseOtlpExporter(OpenTelemetry.Exporter.OtlpExportProtocol.Grpc, new Uri(configuration["telemetry:otlpEndpoint"]!));
+        // An endpoint that is no absolute URL is reported by TelemetryOptionsValidator at startup, so it only skips the exporter here.
+        if (Uri.TryCreate(configuration["telemetry:otlpEndpoint"], UriKind.Absolute, out Uri? otlpEndpoint))
+            telemetry.UseOtlpExporter(OpenTelemetry.Exporter.OtlpExportProtocol.Grpc, otlpEndpoint);
 
         return services;
     }
