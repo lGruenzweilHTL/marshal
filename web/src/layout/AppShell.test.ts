@@ -127,4 +127,49 @@ describe('AppShell', () => {
     expect(form.action).toBe('https://marshal.test/api/v1/auth/logout')
     expect((form.elements.namedItem('__RequestVerificationToken') as HTMLInputElement).value).toBe('t-9')
   })
+
+  it('reports a failed sign-out instead of doing nothing', async () => {
+    useViewport('desktop')
+    const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {})
+    const { wrapper, banner } = await shell('/', server().on('GET', '/api/v1/auth/antiforgery', 503, undefined))
+
+    await wrapper.get('[data-test=logout]').trigger('click')
+    await flushPromises()
+
+    expect(submit).not.toHaveBeenCalled()
+    expect(banner.entries.value).toHaveLength(1)
+    expect(banner.entries.value[0]!.error).toMatchObject({ kind: 'problem', status: 503 })
+  })
+
+  it('says live updates are paused while the stream is down', async () => {
+    useViewport('desktop')
+    const { wrapper, live } = await shell()
+    expect(wrapper.find('[data-test=live-paused]').exists()).toBe(false)
+
+    live.paused.value = true
+    await flushPromises()
+    expect(wrapper.get('[data-test=live-paused]').text()).toContain('Live updates are paused')
+
+    live.paused.value = false
+    await flushPromises()
+    expect(wrapper.find('[data-test=live-paused]').exists()).toBe(false)
+  })
+
+  it('shows an offline indicator on the browser offline event and reloads the Inbox count when it is back', async () => {
+    useViewport('desktop')
+    const fake = server()
+    const { wrapper } = await shell('/', fake)
+    const before = fake.count('GET', '/api/v1/approvals')
+
+    window.dispatchEvent(new Event('offline'))
+    await flushPromises()
+    expect(wrapper.get('[data-test=offline]').text()).toContain('offline')
+    expect(wrapper.find('[data-test=live-paused]').exists()).toBe(false)
+
+    window.dispatchEvent(new Event('online'))
+    await flushPromises()
+    expect(wrapper.find('[data-test=offline]').exists()).toBe(false)
+    expect(fake.count('GET', '/api/v1/approvals')).toBe(before + 1)
+    expect(fake.count('GET', '/api/v1/system/health')).toBe(2)
+  })
 })

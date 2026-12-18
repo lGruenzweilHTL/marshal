@@ -39,6 +39,8 @@ export const en = {
     details: 'Details',
     open: 'Open',
   },
+  offline: { title: 'You are offline', body: 'Changes are not saved and what you see may be out of date until the connection is back.' },
+  paused: { title: 'Live updates are paused', body: 'Marshal could not be reached. Marshal keeps trying; what you see may be out of date.' },
 }
 
 export const de: Catalog<typeof en> = {
@@ -80,4 +82,6 @@ export const de: Catalog<typeof en> = {
     details: 'Details',
     open: 'Öffnen',
   },
+  offline: { title: 'Du bist offline', body: 'Änderungen werden nicht gespeichert, und was du siehst, kann veraltet sein, bis die Verbindung wieder da ist.' },
+  paused: { title: 'Live-Updates pausieren', body: 'Marshal war nicht erreichbar. Marshal versucht es weiter; was du siehst, kann veraltet sein.' },
 }

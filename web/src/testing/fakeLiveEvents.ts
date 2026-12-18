@@ -1,3 +1,4 @@
+import { shallowRef } from 'vue'
 import type { LiveEventMap, LiveEventType } from '../live/events'
 import type { LiveEvents } from '../live/liveEvents'
 
@@ -6,6 +7,7 @@ type AnyHandler = (payload: never) => void
 /** Live events a test publishes by hand. */
 export class FakeLiveEvents implements LiveEvents {
   private readonly handlers: { topic: string; type: string; handler: AnyHandler }[] = []
+  readonly paused = shallowRef(false)
   private readonly reconnectHandlers = new Set<() => void>()
 
   on<T extends LiveEventType>(topic: string, type: T, handler: (payload: LiveEventMap[T]) => void): () => void {

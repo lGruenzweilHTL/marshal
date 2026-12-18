@@ -47,8 +47,12 @@ export function createInboxCount(api: Api, live?: LiveEvents, interval = 60_000)
 
   const timer = setInterval(() => void refresh(), interval)
   const off = live?.on('notifications', 'notification.created', () => void refresh())
+  // Back online: do not wait for the next interval to correct a count that went stale offline.
+  const back = () => void refresh()
+  window.addEventListener('online', back)
   onScopeDispose(() => {
     clearInterval(timer)
+    window.removeEventListener('online', back)
     off?.()
   })
 

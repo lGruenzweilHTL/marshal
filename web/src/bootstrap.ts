@@ -18,7 +18,7 @@ export interface StartOptions {
   /** The API's fetch (preview mode passes its fake API). */
   fetch?: typeof globalThis.fetch
   /** The live-update stream (preview mode passes a silent one). */
-  live?: (baseUrl: string) => LiveEvents
+  live?: (baseUrl: string, probe: () => Promise<unknown>) => LiveEvents
   /** Language and time zone before sign-in. */
   browser?: BrowserLocale
   /** The root component (preview mode wraps the app with its panel). */
@@ -40,7 +40,8 @@ export function startApp(options: StartOptions = {}) {
   app.provide(localeKey, locale)
   app.provide(bannerKey, banner)
   app.provide(toastKey, createToasts())
-  app.provide(liveKey, (options.live ?? createLiveEvents)(api.baseUrl))
+  const probe = () => api.call((client) => client.GET('/api/v1/me'))
+  app.provide(liveKey, options.live ? options.live(api.baseUrl, probe) : createLiveEvents(api.baseUrl, undefined, { probe }))
   installGlobalErrorHandlers(app, router, banner)
   app.use(i18n)
   app.use(router)
