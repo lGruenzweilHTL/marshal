@@ -27,6 +27,12 @@ Konventionen der Vue-SPA in `web/`. Der .NET-Host liefert die gebaute App aus `w
 - Ruf die API nur über `src/api/client.ts` (`openapi-fetch`) auf. Ein Test in `architecture/` lehnt rohes `fetch` ab.
 - Verträge enthalten nie `TimeSpan`; Dauern sind Zahlen mit der Einheit im Namen ([API-Versionierung](api-versioning.md)).
 
+## Dev-Server
+
+`npm run dev` liefert die SPA über https mit einem selbstsignierten Zertifikat aus (`@vitejs/plugin-basic-ssl`, nur im Entwicklungsmodus), der Browser warnt also einmal. Die Sitzungs- und Antiforgery-Cookies von Marshal sind `Secure`, und ein Browser verwirft sie auf einer einfachen http-Seite, die nicht `localhost` ist. Für das LAN startest du ihn mit `npm run dev -- --host 0.0.0.0`. `dev:preview`, der Screenshot-Durchlauf und die Tests bleiben bei http.
+
+Passkeys brauchen einen Domainnamen: WebAuthn lehnt eine IP-Adresse als Relying Party ab. Melde dich auf `https://<ip>:<port>` mit Passwort an.
+
 ## Texte
 
 - Die `messages.ts` jedes Features exportiert `en` (die Quelle) und `de`, typisiert als `Catalog<typeof en>`; ein fehlender oder überzähliger deutscher Schlüssel lässt `vue-tsc` scheitern.
@@ -62,7 +68,7 @@ docker run --rm -v $PWD/..:/work -w /work/web --user $(id -u):$(id -g) -e HOME=/
 
 | Befehl | Zweck |
 |---|---|
-| `npm run dev` | Vite-Dev-Server |
+| `npm run dev` | Vite-Dev-Server über https (selbstsigniert) |
 | `npm run dev:preview` | Dev-Server im Vorschaumodus |
 | `npm run gen:api` | OpenAPI exportieren, Typen neu erzeugen |
 | `npm run typecheck` | `vue-tsc --noEmit` |

@@ -94,11 +94,18 @@ The web interface logs in through a backend-for-frontend (BFF) flow. For the `oi
 
 Login starts at `/api/v1/auth/login/{provider}` and ends at `/api/v1/auth/logout`. `GET /api/v1/auth/providers` lists the active providers without authentication. Set up providers in [OIDC](../guides/authentication/oidc.md) or [local accounts](../guides/authentication/local-accounts.md).
 
-Browser sessions require HTTPS. A session request over plain HTTP fails with the problem code `auth.https_required`.
+Browser sessions require HTTPS. A session request over plain HTTP fails with the problem code `auth.https_required`. Behind a TLS proxy, the proxy must send `X-Forwarded-Proto`, and `http.trustForwardedHeaders` must stay on.
 
 ### Antiforgery
 
-Every state-changing request (anything except `GET`, `HEAD`, `OPTIONS`, `TRACE`) that is not bearer-authenticated needs an antiforgery token in the `X-XSRF-TOKEN` header. Fetch one from `GET /api/v1/auth/antiforgery` after every login and logout. A missing or invalid token returns `400` with the code `auth.antiforgery_invalid`.
+Every state-changing request (anything except `GET`, `HEAD`, `OPTIONS`, `TRACE`) that is not bearer-authenticated needs an antiforgery token in the `X-XSRF-TOKEN` header. Fetch one from `GET /api/v1/auth/antiforgery` after every login and logout. A failed check returns `400` with one of these codes:
+
+| Code | Cause |
+|---|---|
+| `auth.antiforgery_token_missing` | The request has no `X-XSRF-TOKEN` header. |
+| `auth.antiforgery_cookie_insecure` | The header is there, but the antiforgery cookie is not, and the page's `Origin` or `Referer` is plain `http`. The browser dropped the `Secure` cookie. |
+| `auth.antiforgery_cookie_missing` | The header is there, but the browser did not send the antiforgery cookie. |
+| `auth.antiforgery_invalid` | Header and cookie are there, but the token does not match the session, for example after a sign-in or sign-out in another tab. |
 
 Bearer requests skip this check, because a browser cannot attach a bearer token to a cross-site request.
 

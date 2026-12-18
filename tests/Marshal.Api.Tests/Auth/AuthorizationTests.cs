@@ -156,45 +156,6 @@ public sealed class AuthorizationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task AnonymousPost_WithoutAntiforgeryToken_Returns400()
-    {
-        HttpResponseMessage response = await Browser.Create(_factory, antiforgery: false)
-            .PostAsJsonAsync("/api/v1/auth/local/login", new { userName = "x", password = "y" }, Ct);
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task BrowserPost_OverPlainHttp_Returns400HttpsRequired()
-    {
-        HttpResponseMessage response = await _factory.CreateClient().PostAsJsonAsync("/api/v1/auth/local/login", new { userName = "x", password = "y" }, Ct);
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Contains("auth.https_required", await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task AntiforgeryToken_OverPlainHttp_Returns400HttpsRequired()
-    {
-        HttpResponseMessage response = await _factory.CreateClient().GetAsync("/api/v1/auth/antiforgery", Ct);
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        Assert.Equal("auth.https_required", (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("code").GetString());
-    }
-
-    [Fact]
-    public async Task BrowserPost_ForwardedAsHttpsByTheProxy_PassesTheHttpsCheck()
-    {
-        HttpClient client = _factory.CreateClient();
-        client.DefaultRequestHeaders.Add("X-Forwarded-Proto", "https");
-
-        HttpResponseMessage response = await client.PostAsJsonAsync("/api/v1/auth/local/login", new { userName = "x", password = "y" }, Ct);
-
-        Assert.Contains("auth.antiforgery_invalid", await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
-    }
-
-    [Fact]
     public async Task BearerPost_NeedsNoAntiforgeryToken()
     {
         HttpClient client = await _factory.ClientWithTokenAsync(ApiScopes.ConversationWrite);

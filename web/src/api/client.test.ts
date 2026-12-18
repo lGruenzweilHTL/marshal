@@ -78,6 +78,26 @@ describe('call', () => {
     expect(server.count('POST', '/api/v1/auth/local/setup')).toBe(0)
   })
 
+  it('refuses a state-changing call from a plain http page before asking the server', async () => {
+    const server = new FakeServer().antiforgery('t').on('POST', '/api/v1/auth/local/setup', 204)
+    const api = createApiSession({ baseUrl: base, fetch: server.fetch, page: { protocol: 'http:', hostname: '10.0.0.35' } })
+
+    const result = await api.call((c) => c.POST('/api/v1/auth/local/setup', { body: { userName: 'lukas', displayName: 'Lukas', password: 'x' } as never }))
+
+    expect(result.error).toMatchObject({ kind: 'problem', status: 400, code: 'auth.antiforgery_cookie_insecure' })
+    expect(server.count('GET', '/api/v1/auth/antiforgery')).toBe(0)
+    expect(server.count('POST', '/api/v1/auth/local/setup')).toBe(0)
+  })
+
+  it('does not refuse http on localhost, which browsers treat as a secure context', async () => {
+    const server = new FakeServer().antiforgery('t').on('POST', '/api/v1/auth/local/setup', 204)
+    const api = createApiSession({ baseUrl: base, fetch: server.fetch, page: { protocol: 'http:', hostname: 'localhost' } })
+
+    const result = await api.call((c) => c.POST('/api/v1/auth/local/setup', { body: { userName: 'lukas', displayName: 'Lukas', password: 'x' } as never }))
+
+    expect(result.error).toBeUndefined()
+  })
+
   it('returns an unexpected error when reading the response throws', async () => {
     const server = new FakeServer().handle('GET', '/api/v1/me', () => new Response('{not json', { status: 200, headers: { 'Content-Type': 'application/json' } }))
     const api = createApiSession({ baseUrl: base, fetch: server.fetch })
