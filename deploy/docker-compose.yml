@@ -1,11 +1,14 @@
-# Example deployment: Marshal + Ollama (GPU). Copy config.example/ to config/ and adjust it first.
+# Example deployment: Marshal + Ollama (GPU). Needs a ./config folder next to this file (see the Docker Compose page of the docs).
 # Secrets never go into config/: provide them as Docker secrets (files) or MARSHAL_SECRET_<NAME> variables.
 services:
   marshal:
-    build:
-      context: ..
-      dockerfile: Dockerfile
-    image: marshal:latest
+    # The published image. Pin a version (for example :0.2.0) once you run Marshal for real, so an update is a decision.
+    image: ghcr.io/lgruenzweilhtl/marshal:latest
+    # To build from a clone of the repository instead, replace `image` with:
+    # build:
+    #   context: ..
+    #   dockerfile: Dockerfile
+    # image: marshal:local
     restart: unless-stopped
     ports:
       - "8080:8080"

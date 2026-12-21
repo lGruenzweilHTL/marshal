@@ -29,8 +29,8 @@
 
 ## 5. Image
 
-- [ ] 5.1 Add `ARG VERSION`/`REVISION` with `-p:Version`, OCI labels, and the embedded `config.example` at `/app/config.example` to the `Dockerfile`; verify `docker build --build-arg VERSION=0.0.0-test .` and that the system view of the running image shows `0.0.0-test`
-- [ ] 5.2 Switch `deploy/docker-compose.yml` to `ghcr.io/lgruenzweilhtl/marshal:latest` (build from source as a commented alternative), and update the Docker Compose, upgrading and uninstall pages (English and German) to install from the image without a clone; verify `docker compose config` and `clay check`
+- [x] 5.1 Add `ARG VERSION`/`REVISION` with `-p:Version`, OCI labels, and the embedded `config.example` at `/app/config.example` to the `Dockerfile`; verify `docker build --build-arg VERSION=0.0.0-test .` and that the system view of the running image shows `0.0.0-test`
+- [x] 5.2 Switch `deploy/docker-compose.yml` to `ghcr.io/lgruenzweilhtl/marshal:latest` (build from source as a commented alternative), and update the Docker Compose, upgrading and uninstall pages (English and German) to install from the image without a clone; verify `docker compose config` and `clay check`
 
 ## 6. `marshal init`
 

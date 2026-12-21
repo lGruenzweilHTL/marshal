@@ -6,22 +6,27 @@ description: "Baue das Marshal-Image und betreibe es mit Docker Compose."
 
 # Mit Docker Compose installieren
 
-Baue das Marshal-Image und betreibe es mit Docker Compose. Das Repository liefert ein Beispiel in `deploy/docker-compose.yml`.
+Betreibe das veröffentlichte Marshal-Image mit Docker Compose. Du brauchst keinen Klon des Repositorys: Die Compose-Datei ist ein Download, und das Image enthält die Beispielkonfiguration.
 
 ## Bevor du anfängst
 
 - Die [Voraussetzungen](../getting-started/requirements.md).
-- Ein Klon des Repositorys.
+- Docker mit Docker Compose. Einen Klon des Repositorys brauchst du nur, um [das Image selbst zu bauen](#aus-dem-quellcode-bauen).
 
 ## Schritte
 
 ::: steps
-1. **Bereite die Konfiguration vor**
+1. **Lade die Compose-Datei und die Beispielkonfiguration**
 
    ```sh
-   cd deploy
-   cp -r config.example config
+   mkdir marshal && cd marshal
+   curl -fsSLO https://raw.githubusercontent.com/lGruenzweilHTL/marshal/master/deploy/docker-compose.yml
+   mkdir config
+   docker run --rm --user "$(id -u):$(id -g)" --entrypoint cp -v "$PWD/config:/out" \
+     ghcr.io/lgruenzweilhtl/marshal:latest -r /app/config.example/. /out/
    ```
+
+   Die Compose-Datei nutzt `ghcr.io/lgruenzweilhtl/marshal:latest`. Sobald du Marshal ernsthaft betreibst, pinne eine Version (zum Beispiel `:0.2.0`), damit ein Update deine Entscheidung ist; siehe [Aktualisieren](upgrading.md).
 
    Bearbeite `config/marshal.yaml`. Die [Konfigurationsreferenz](../configuration/index.md) listet jeden Schlüssel.
 
@@ -46,17 +51,17 @@ Baue das Marshal-Image und betreibe es mit Docker Compose. Das Repository liefer
 
    Siehe [Secrets](../guides/secrets.md).
 
-3. **Bauen und starten**
+3. **Starten**
 
    ```sh
-   docker compose up -d --build
+   docker compose up -d
    ```
 
    Die Beispieldatei startet zwei Dienste:
 
    | Dienst | Image | Zweck |
    |---|---|---|
-   | `marshal` | gebaut aus dem `Dockerfile` des Repositorys | Port 8080, `./config` schreibgeschützt unter `/config` eingehängt, benanntes Volume `marshal-data` unter `/data` |
+   | `marshal` | `ghcr.io/lgruenzweilhtl/marshal:latest` | Port 8080, `./config` schreibgeschützt unter `/config` eingehängt, benanntes Volume `marshal-data` unter `/data` |
    | `ollama` | `ollama/ollama:latest` | Modelle im Volume `ollama-models`, mit einer NVIDIA-GPU-Reservierung |
 
    Entferne den `deploy`-Block von `ollama`, wenn der Host keine NVIDIA-GPU hat, oder entferne den Dienst, wenn du andere Modellserver nutzt.
@@ -71,6 +76,10 @@ Baue das Marshal-Image und betreibe es mit Docker Compose. Das Repository liefer
 
    Browser-Sitzungen brauchen HTTPS. Siehe [Reverse Proxy](reverse-proxy.md).
 :::
+
+## Aus dem Quellcode bauen
+
+Für einen eigenen Build klonst du das Repository, kommentierst den `build`-Block in `deploy/docker-compose.yml` ein (und setzt `image: marshal:local`), kopierst `deploy/config.example` nach `deploy/config` und führst in `deploy/` `docker compose up -d --build` aus. Mit `--build-arg VERSION=<x.y.z>` zeigt die Systemansicht eine Version an.
 
 ## Prüfen, ob es funktioniert
 

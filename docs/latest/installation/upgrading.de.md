@@ -1,12 +1,12 @@
 ---
 icon: fa-solid fa-circle-up
 order: 70
-description: "Aktualisiere Marshal auf eine neuere Version des Repositorys."
+description: "Aktualisiere Marshal auf eine neuere Version des Images."
 ---
 
 # Aktualisieren
 
-Aktualisiere Marshal auf eine neuere Version des Repositorys.
+Aktualisiere Marshal auf eine neuere Version des veröffentlichten Images.
 
 ## Bevor du anfängst
 
@@ -15,11 +15,14 @@ Aktualisiere Marshal auf eine neuere Version des Repositorys.
 
 ## Schritte
 
+Im Ordner mit deiner `docker-compose.yml`:
+
 ```sh
-git pull
-cd deploy
-docker compose up -d --build
+docker compose pull marshal
+docker compose up -d
 ```
+
+Für eine bestimmte Version änderst du vor dem Pull den Tag des `marshal`-Images in der Compose-Datei (zum Beispiel `ghcr.io/lgruenzweilhtl/marshal:0.2.0`). Baust du das Image aus einem Klon des Repositorys, führst du in `deploy/` `git pull` und `docker compose up -d --build` aus.
 
 ## Was beim Start passiert
 

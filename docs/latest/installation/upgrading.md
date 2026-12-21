@@ -1,12 +1,12 @@
 ---
 icon: fa-solid fa-circle-up
 order: 70
-description: "Update Marshal to a newer version of the repository."
+description: "Update Marshal to a newer version of the image."
 ---
 
 # Upgrading
 
-Update Marshal to a newer version of the repository.
+Update Marshal to a newer version of the published image.
 
 ## Before you start
 
@@ -15,11 +15,14 @@ Update Marshal to a newer version of the repository.
 
 ## Steps
 
+In the folder with your `docker-compose.yml`:
+
 ```sh
-git pull
-cd deploy
-docker compose up -d --build
+docker compose pull marshal
+docker compose up -d
 ```
+
+To move to a specific version, change the tag of the `marshal` image in the compose file (for example `ghcr.io/lgruenzweilhtl/marshal:0.2.0`) before you pull. If you build the image from a clone of the repository instead, run `git pull` and `docker compose up -d --build` in `deploy/`.
 
 ## What happens at start
 
@@ -38,7 +41,7 @@ The `marshal tokens` command runs the same migration step.
 ## Roll back
 
 1. Stop Marshal.
-2. Check out the previous version and rebuild.
+2. Set the previous image tag in the compose file (or check out the previous version of the repository and rebuild).
 3. Replace `marshal.db` with the `.bak` file taken before the migration (or a nightly backup).
 4. Start Marshal.
 

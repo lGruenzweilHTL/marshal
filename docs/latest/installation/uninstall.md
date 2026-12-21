@@ -21,8 +21,9 @@ Remove Marshal and decide what to keep.
 
 2. **Stop Marshal**
 
+   In the folder with your `docker-compose.yml`:
+
    ```sh
-   cd deploy
    docker compose down
    ```
 
@@ -37,13 +38,15 @@ Remove Marshal and decide what to keep.
    docker compose down --volumes
    ```
 
-   Remove `deploy/config` and any `secrets` files you created. Revoke the Home Assistant long-lived token, API keys and OAuth clients you gave Marshal at their services, and the webhook tokens (`marshal tokens revoke <id>`) before deleting.
+   Remove the `config` folder and any `secrets` files you created. Revoke the Home Assistant long-lived token, API keys and OAuth clients you gave Marshal at their services, and the webhook tokens (`marshal tokens revoke <id>`) before deleting.
 
 4. **Remove images**
 
    ```sh
-   docker image rm marshal:latest
+   docker image rm ghcr.io/lgruenzweilhtl/marshal
    ```
+
+   If you built the image yourself, remove `marshal:local` (or `marshal:latest`) instead.
 :::
 
 ## Related

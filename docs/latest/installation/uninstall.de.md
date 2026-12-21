@@ -21,8 +21,9 @@ Entferne Marshal und entscheide, was du behältst.
 
 2. **Stoppe Marshal**
 
+   Im Ordner mit deiner `docker-compose.yml`:
+
    ```sh
-   cd deploy
    docker compose down
    ```
 
@@ -37,13 +38,15 @@ Entferne Marshal und entscheide, was du behältst.
    docker compose down --volumes
    ```
 
-   Entferne `deploy/config` und alle `secrets`-Dateien, die du angelegt hast. Widerrufe vor dem Löschen bei den jeweiligen Diensten das langlebige Home-Assistant-Token, die API-Schlüssel und OAuth-Clients, die du Marshal gegeben hast, und die Webhook-Tokens (`marshal tokens revoke <id>`).
+   Entferne den Ordner `config` und alle `secrets`-Dateien, die du angelegt hast. Widerrufe vor dem Löschen bei den jeweiligen Diensten das langlebige Home-Assistant-Token, die API-Schlüssel und OAuth-Clients, die du Marshal gegeben hast, und die Webhook-Tokens (`marshal tokens revoke <id>`).
 
 4. **Entferne die Images**
 
    ```sh
-   docker image rm marshal:latest
+   docker image rm ghcr.io/lgruenzweilhtl/marshal
    ```
+
+   Hast du das Image selbst gebaut, entferne stattdessen `marshal:local` (oder `marshal:latest`).
 :::
 
 ## Verwandte Seiten

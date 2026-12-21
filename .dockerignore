@@ -7,6 +7,7 @@
 tests/
 docs/
 openspec/
-deploy/
+deploy/*
+!deploy/config.example/
 web/node_modules/
 web/dist/
