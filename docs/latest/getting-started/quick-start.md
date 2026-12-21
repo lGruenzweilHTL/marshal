@@ -1,67 +1,46 @@
 ---
 icon: fa-solid fa-play
 order: 30
-description: "Build Marshal, start it with Ollama and HTTPS, and sign in."
+description: "Set Marshal up with one command, start it with Ollama and HTTPS, and sign in."
 ---
 
 # Quick start
 
-Build Marshal, start it with Ollama and HTTPS, and sign in. You end with a working web interface.
+Set Marshal up with one command, start it with Ollama and HTTPS, and sign in. You end with a working web interface.
 
 ## Before you start
 
-- Docker with the Compose plugin, git, and the [requirements](requirements.md).
+- Docker with the Compose plugin and the [requirements](requirements.md). You do not need git or the source code.
 - A hostname for Marshal, called `<host>` below (for example `marshal.lan`), resolvable from your browser.
 
 ## Steps
 
 ::: steps
-1. **Get the code and the configuration**
+1. **Run the setup wizard**
 
    ```sh
-   git clone https://github.com/lGruenzweilHTL/marshal.git
-   cd marshal/deploy
-   cp -r config.example config
+   docker run --rm -it --user 0 -v "$PWD/marshal:/out" ghcr.io/lgruenzweilhtl/marshal:latest init --out /out --host-uid "$(id -u)"
+   cd marshal
    ```
 
-2. **Edit `config/marshal.yaml`**
+   The wizard asks for the language, the model provider, Home Assistant, the domain, the login and demo mode, and offers a default for every question. For a first try, accept the defaults, answer `<host>` as the public domain and `172.16.0.0/12` as the trusted proxy (the Docker networks Caddy sits in), and use `qwen3:8b` for both model questions to keep the download short. It writes `compose.yaml`, `config/`, `secrets/` and `update.sh` into the folder and checks the result with the rules Marshal applies at startup. See [`marshal init`](../reference/cli.md#marshal-init).
 
-   Set your time zone and name, and use one small model for both tiers to keep the download short:
+2. **Check `config/marshal.yaml`**
+
+   The wizard keeps the comments of the example configuration. Set your time zone and name:
 
    ```yaml
    instance:
      timeZone: Europe/Vienna
    owner:
      displayName: "Your name"
-     language: en
-   auth:
-     providers:
-       - name: local
-         type: local
-   models:
-     fast:
-       tier: fast
-       provider: ollama
-       model: "qwen3:8b"
-       endpoint: "http://ollama:11434"
-       contextLength: 32768
-     standard:
-       tier: standard
-       provider: ollama
-       model: "qwen3:8b"
-       endpoint: "http://ollama:11434"
-       contextLength: 32768
-   embedding:
-     provider: ollama
-     model: "bge-m3"
-     endpoint: "http://ollama:11434"
    ```
 
-   Keep the other sections of the example file as they are. Marshal refuses to start when a file in `/config` contains a literal secret.
+   Marshal refuses to start when a file in `/config` contains a literal secret. The wizard keeps secrets in `secrets/`, one file each.
 
 3. **Add HTTPS**
 
-   Create `deploy/Caddyfile`:
+   Create `Caddyfile` in the folder:
 
    ```text
    <host> {
@@ -72,9 +51,9 @@ Build Marshal, start it with Ollama and HTTPS, and sign in. You end with a worki
    }
    ```
 
-   Create `deploy/compose.caddy.yml`:
+   Create `compose.caddy.yml` next to it:
 
-   ```yaml [deploy/compose.caddy.yml]
+   ```yaml [compose.caddy.yml]
    services:
      caddy:
        image: caddy:2
@@ -92,13 +71,15 @@ Build Marshal, start it with Ollama and HTTPS, and sign in. You end with a worki
 
    `tls internal` uses Caddy's own certificate authority. Your browser warns about it until you trust that root, or you move to a real certificate ([TLS and domains](../installation/tls-and-domains.md)).
 
-4. **Build and start**
+4. **Start**
 
    ```sh
-   docker compose -f docker-compose.yml -f compose.caddy.yml up -d --build
+   docker compose -f compose.yaml -f compose.caddy.yml up -d
    ```
 
 5. **Pull the models**
+
+   The wizard printed these commands; run them in the folder:
 
    ```sh
    docker compose exec ollama ollama pull qwen3:8b
@@ -122,6 +103,7 @@ curl -k https://<host>/health
 ## Troubleshooting
 
 - The container exits: `docker compose logs marshal` lists every configuration problem with file and key. See [troubleshooting](../guides/troubleshooting.md).
+- The wizard prints `Could not set the owner of secrets/...`: it ran without `--user 0`, so it could not give the secret files to the user Marshal runs as. Run the `sudo chown` command it prints, or run the wizard again with `--user 0`.
 - Setup shows that Marshal must be opened over HTTPS: you opened `http://...:8080`. Use the HTTPS address.
 
 ## Related

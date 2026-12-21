@@ -16,6 +16,7 @@ With no arguments the executable starts the web server. The first argument selec
 | Invocation | Mode |
 |---|---|
 | `marshal` | Starts the web server. |
+| `marshal init` | Sets up an installation folder with a wizard. |
 | `marshal tokens <command>` | Manages API tokens without a web login. |
 | `marshal demo <command>` | Removes or seeds the demo data. |
 | `marshal plugins validate <dir>` | Checks a plugin folder. |
@@ -24,6 +25,80 @@ With no arguments the executable starts the web server. The first argument selec
 | `marshal --print-api-version` | Prints the newest API version and exits. |
 
 Any other arguments go to the ASP.NET Core host as configuration arguments. Marshal does not define further flags.
+
+## `marshal init`
+
+```sh
+marshal init [--out <dir>] [--force] [--host-uid <uid>]
+marshal init --non-interactive [--out <dir>] [--answers <file.yaml>] [--<answer> <value>]... [--secret <name>=@<file>|-]...
+```
+
+Sets up an installation: it asks a few questions and writes `compose.yaml`, `config/`, `secrets/` and `update.sh` into `--out` (default: the current folder). It needs no configuration, database or network, and it runs in a one-shot container with only that folder mounted, never inside a running instance:
+
+```sh
+docker run --rm -it --user 0 -v "$PWD/marshal:/out" ghcr.io/lgruenzweilhtl/marshal:latest init --out /out --host-uid "$(id -u)"
+```
+
+`--user 0` lets the wizard give the secret files to the user Marshal runs as in the image (see below). Without it the wizard still works, but the secret files stay with the caller, and it prints the `chown` command to run.
+
+### Questions
+
+The wizard asks in this order, and every question has a default. An answer is checked when you give it, and the wizard asks again when it is not valid. The name in the first column is the key of the answers file and the option for `--non-interactive`.
+
+| Answer | Asked | Default | Notes |
+|---|---|---|---|
+| `language` | always | `en` | `en` or `de`; the language of the owner. |
+| `provider` | always | `ollama` | `ollama`, `anthropic` or `openai-compatible` (llama.cpp, vLLM, LM Studio). |
+| `modelEndpoint` | not for `anthropic` | `http://ollama:11434` for Ollama | The model server's URL. With the Ollama default the written `compose.yaml` also starts an Ollama container. Required for `openai-compatible`. |
+| `fastModel`, `standardModel` | always | `qwen3:8b`, `qwen3:30b` (Anthropic: `claude-haiku-5-5`, `claude-sonnet-5-5`) | Model names for the fast and the standard tier. |
+| `embeddingEndpoint` | `anthropic` only | `http://ollama:11434` | Anthropic has no embeddings, so memory uses a multilingual model on Ollama. Other providers use `modelEndpoint`. |
+| `embeddingModel` | always | `bge-m3` | A multilingual embedding model. |
+| `haUrl` | always | none (skipped) | The Home Assistant URL. |
+| `publicDomain` | always | none (skipped) | The host name Marshal is reached under, without scheme. Sets `notifications.publicUrl` and, for the local login, the passkey domain. |
+| `trustedProxies` | with a domain | none | Reverse proxy addresses or CIDR networks, separated by commas. |
+| `loginProvider` | always | `local` | `local` (passkeys and password) or `oidc`. |
+| `oidcAuthority`, `oidcClientId`, `oidcAdminGroup` | with `oidc` | client id `marshal`, group `marshal-admins` | The issuer URL, the client id and the group whose members are administrators. |
+| `demo` | always | `no` | Enables [demo mode](../guides/demo-mode.md). Home Assistant and the integrations can stay empty. |
+| `searxngUrl` | always | none (skipped) | The URL of your SearXNG, for web search. Other integrations are set up in `config/marshal.yaml`. |
+
+Secrets are asked separately and typed hidden: `anthropic_key` (Anthropic API key, required with `anthropic`), `openai_key` (optional with `openai-compatible`), `ha_token` (required when `haUrl` is set) and `oidc_client` (required with `oidc`).
+
+### Files
+
+| File | Content |
+|---|---|
+| `compose.yaml` | Marshal pinned to the version of the image that ran the wizard, `./config` mounted read-only, the data volume, and the secrets as Docker secrets. An Ollama service when the endpoints point at `ollama`. |
+| `config/` | The example configuration of the image with your answers filled in and its comments kept. It holds secret names only (for example `tokenSecret: ha_token`), never values. `config/mcp/ha.yaml` is written only when Home Assistant is set. |
+| `secrets/<name>` | One file per secret, mode `600`, owned by the user Marshal runs as in the image. |
+| `update.sh` | The update script of the same release, executable. |
+
+Files owned by you: `config/`, `compose.yaml` and `update.sh` get the user id from `--host-uid`, so you can edit them. The wizard never overwrites an existing `compose.yaml`, `update.sh`, `config/marshal.yaml` or secret file unless you confirm that file (or pass `--force`); other existing example files are kept and listed.
+
+When the files are written, the wizard validates them with the same rules Marshal applies at startup. An error is shown with the config key, for example `marshal.yaml: agent.maxSteps must be between 1 and 50.`, and the command exits with `1`.
+
+### Non-interactive mode
+
+`--non-interactive` asks nothing. Answers come from the options and from an answers file (a YAML mapping of answer to value; options win). Missing answers use the defaults. Answers without a default (an Anthropic key, the endpoint of an OpenAI-compatible server) are listed and the command exits with `1`, writing nothing.
+
+```sh
+marshal init --non-interactive --out /out --provider anthropic --ha-url http://homeassistant.local:8123 \
+  --secret anthropic_key=@/run/keys/anthropic --secret ha_token=-  < ha-token.txt
+```
+
+Secret values are never taken from options or the answers file: `--secret <name>=@<file>` reads a file, `--secret <name>=-` reads standard input (for one secret), and `--secret <name>=<value>` is refused.
+
+### Look
+
+On a terminal the wizard draws a gutter with a marker per question, collapses answered questions into one line and lets you pick choices with the arrow keys. It uses 24-bit colors when `COLORTERM` says `truecolor` or `24bit`, and 256 colors otherwise. With `NO_COLOR` set, or without a terminal, it prints the same lines as plain text with numbered choices and no escape codes.
+
+### Exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | The files are written and valid. |
+| `1` | Answers are missing or invalid, or the result is not valid. |
+| `2` | The arguments were wrong. |
+| `130` | You cancelled the wizard; nothing was written. |
 
 ## `marshal tokens`
 
@@ -187,6 +262,7 @@ The CLI honors the same environment variables as the server, for example `MARSHA
 ## Related
 
 ::: cards
+- [Quick start](../getting-started/quick-start.md)
 - [Machine tokens](../guides/authentication/machine-tokens.md)
 - [Demo mode](../guides/demo-mode.md)
 - [API authentication](../api/authentication.md)
