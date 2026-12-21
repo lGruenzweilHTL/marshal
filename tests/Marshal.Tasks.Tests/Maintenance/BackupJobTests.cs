@@ -3,6 +3,7 @@ using Marshal.Abstractions;
 using Marshal.Abstractions.Execution;
 using Marshal.Abstractions.Identity;
 using Marshal.Abstractions.Memory;
+using Marshal.Abstractions.Tasks;
 using Marshal.Core.Configuration;
 using Marshal.Tasks.Maintenance;
 using Marshal.Testing;
