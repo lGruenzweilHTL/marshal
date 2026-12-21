@@ -7,8 +7,8 @@
 
 ## 2. Gate scripts
 
-- [ ] 2.1 Write failing `node --test` table tests in `scripts/check-contract.test.mjs`: every breaking rule in design D3 (removed operation or status, new required request field or parameter, removed request enum value, narrowed type, removed or no-longer-required response field, changed response type, unknown changed construct fails closed), every allowed addition, `$ref` resolution, and the real `v0.1.0` → current `web/openapi/v1.json` diff passing
-- [ ] 2.2 Implement `scripts/check-contract.mjs` (latest `v*` tag, `--base <ref>`, no tag means pass, breaks listed with JSON paths); verify 2.1 passes
+- [x] 2.1 Write failing `node --test` table tests in `scripts/check-contract.test.mjs`: every breaking rule in design D3 (removed operation or status, new required request field or parameter, removed request enum value, narrowed type, removed or no-longer-required response field, changed response type, unknown changed construct fails closed), every allowed addition, `$ref` resolution, and the real `v0.1.0` → current `web/openapi/v1.json` diff passing
+- [x] 2.2 Implement `scripts/check-contract.mjs` (latest `v*` tag, `--base <ref>`, no tag means pass, breaks listed with JSON paths); verify 2.1 passes
 - [ ] 2.3 Write failing tests for `scripts/release-preflight.mjs` (SemVer parse from `Directory.Build.props`, existing tag, missing `## [x.y.z]` section, section text extracted up to the next heading) and `scripts/check-docs-version.mjs` (match, mismatch naming both values)
 - [ ] 2.4 Implement both scripts; verify 2.3 passes, and that running them on the current tree gives `0.1.0` with an existing-tag failure and a docs-version mismatch until task 4.2 lands
 - [ ] 2.5 Describe every gate and how to run it locally in `docs/development/release-process.md` and `building-and-testing.md` (English and German); verify `clay check`
