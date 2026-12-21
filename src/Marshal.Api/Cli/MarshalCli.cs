@@ -3,6 +3,7 @@ using Marshal.Abstractions.Audit;
 using Marshal.Abstractions.Execution;
 using Marshal.Abstractions.Identity;
 using Marshal.Abstractions.Tokens;
+using Marshal.Api.Cli.Setup;
 using Marshal.Api.Configuration;
 using Marshal.Api.Hosting;
 using Marshal.Core.Configuration;
@@ -19,16 +20,27 @@ using Microsoft.Extensions.Options;
 namespace Marshal.Api.Cli;
 
 /// <summary>
-/// Command mode of the container entry point (<c>marshal tokens ...</c>, <c>marshal demo ...</c>, <c>marshal plugins ...</c>); runs before and instead of the web host.
+/// Command mode of the container entry point (<c>marshal tokens ...</c>, <c>marshal demo ...</c>, <c>marshal plugins ...</c>, <c>marshal init ...</c>); runs before and instead of the web host.
 /// </summary>
 internal static class MarshalCli
 {
-    public static bool IsCommand(string[] args) => args is ["tokens", ..] or ["demo", ..] or ["plugins", ..];
+    public static bool IsCommand(string[] args) => args is ["tokens", ..] or ["demo", ..] or ["plugins", ..] or ["init", ..];
 
     public static async Task<int> RunAsync(string[] args, IDictionary environment)
     {
         if (args is ["plugins", ..])
             return await new PluginsCommand(Console.Out, Console.Error).RunAsync(args[1..], CancellationToken.None);
+        if (args is ["init", ..])
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                await Console.Error.WriteLineAsync("marshal init writes Unix file modes and runs in the Linux image.");
+                return 1;
+            }
+
+            return new InitCommand(new SystemTerminal(environment), Console.In, InitEnvironment.Current()).Run(args[1..]);
+        }
+
         if (args is ["demo", ..])
             return await RunDemoAsync(args, environment);
 

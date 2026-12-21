@@ -40,6 +40,8 @@ COPY --from=build /app .
 COPY --from=web /web/dist ./wwwroot
 # The example /config files, the starting point of `marshal init`.
 COPY deploy/config.example /app/config.example
+# update.sh of this release; `marshal init` copies it into the install folder.
+COPY update.sh /app/update.sh
 # `marshal tokens create ...` works inside the container (docker exec <container> marshal tokens ...).
 RUN ln -s /app/marshal /usr/local/bin/marshal \
     && mkdir -p /config /data \

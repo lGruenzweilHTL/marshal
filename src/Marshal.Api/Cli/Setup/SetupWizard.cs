@@ -16,6 +16,16 @@ internal sealed partial class SetupWizard(ISetupPrompter prompter)
     public const string HaToken = "ha_token";
     public const string OidcClient = "oidc_client";
 
+    /// <summary>The ids of the questions that take a text, choice or yes/no answer (the keys of an answers file, the options of <c>--non-interactive</c>).</summary>
+    public static readonly IReadOnlyList<string> AnswerIds =
+    [
+        "language", "provider", "modelEndpoint", "fastModel", "standardModel", "embeddingEndpoint", "embeddingModel", "haUrl",
+        "publicDomain", "trustedProxies", "loginProvider", "oidcAuthority", "oidcClientId", "oidcAdminGroup", "demo", "searxngUrl",
+    ];
+
+    /// <summary>The names of the secrets the wizard can ask for; their values are never taken from options.</summary>
+    public static readonly IReadOnlyList<string> SecretNames = [AnthropicKey, OpenAiKey, HaToken, OidcClient];
+
     public const string OllamaEndpoint = "http://ollama:11434";
 
     private static readonly SetupChoice[] _languages = [new("en", "English"), new("de", "Deutsch")];

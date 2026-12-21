@@ -1,0 +1,274 @@
+using System.Globalization;
+using Marshal.Abstractions;
+using Marshal.Abstractions.Configuration;
+using Marshal.Abstractions.Setup;
+using Marshal.Core.Configuration;
+using Marshal.Core.Configuration.Editing;
+using YamlDotNet.Core;
+using YamlDotNet.RepresentationModel;
+
+namespace Marshal.Api.Cli.Setup;
+
+/// <summary>
+/// <c>marshal init --out &lt;dir&gt;</c>: asks the setup questions (or reads the answers with <c>--non-interactive</c>), writes
+/// <c>compose.yaml</c>, <c>config/</c>, <c>secrets/</c> and <c>update.sh</c>, and validates the result with the startup rules.
+/// Runs in a one-shot container, never in a running instance. Exit codes: 0 done, 1 failed (missing answers, invalid result),
+/// 2 usage error.
+/// </summary>
+[System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, InitEnvironment environment)
+{
+    private const string Usage = """
+        Usage: marshal init [--out <dir>] [--force] [--host-uid <uid>]
+               marshal init --non-interactive [--out <dir>] [--answers <file.yaml>] [--<answer> <value>]...
+                                               [--secret <name>=@<file> | --secret <name>=-]...
+        Answers: language, provider, model-endpoint, fast-model, standard-model, embedding-endpoint, embedding-model, ha-url,
+                 public-domain, trusted-proxies, login-provider, oidc-authority, oidc-client-id, oidc-admin-group, demo, searxng-url.
+        Secrets (anthropic_key, openai_key, ha_token, oidc_client) are read from files or standard input, never from options.
+        """;
+
+    public int Run(IReadOnlyList<string> args)
+    {
+        var reporter = new ConsolePrompter(terminal);
+        try
+        {
+            return RunCore(args, reporter);
+        }
+        catch (OperationCanceledException)
+        {
+            reporter.Note(SetupNoteKind.Warning, "Cancelled; nothing was written.");
+            return 130;
+        }
+        catch (EndOfStreamException failure)
+        {
+            reporter.Note(SetupNoteKind.Error, failure.Message);
+            return 1;
+        }
+    }
+
+    private int RunCore(IReadOnlyList<string> args, ConsolePrompter reporter)
+    {
+        Result<InitOptions> parsed = InitOptions.Parse(args, standardInput);
+        if (parsed.IsFailure)
+        {
+            reporter.Note(SetupNoteKind.Error, parsed.Error.Message);
+            terminal.Write(Usage + "\n");
+            return 2;
+        }
+
+        InitOptions options = parsed.Value;
+        reporter.Begin("Marshal setup");
+        AnswersPrompter? answersPrompter = options.NonInteractive ? new AnswersPrompter(options.Answers, options.Secrets) : null;
+        ISetupPrompter prompter = answersPrompter is not null ? answersPrompter : reporter;
+
+        SetupAnswers answers = new SetupWizard(prompter).Run();
+        if (answersPrompter is not null && (answersPrompter.Problems.Count > 0 || answersPrompter.Missing.Count > 0))
+        {
+            foreach (string problem in answersPrompter.Problems)
+                reporter.Note(SetupNoteKind.Error, problem);
+            if (answersPrompter.Missing.Count > 0)
+                reporter.Note(SetupNoteKind.Error, "Missing answers:");
+            foreach (string missing in answersPrompter.Missing)
+                reporter.Note(SetupNoteKind.Error, $"  {missing}");
+            reporter.End("Nothing was written.");
+            return 1;
+        }
+
+        string? updateScript = environment.UpdateScriptPath is { } path ? File.ReadAllText(path) : null;
+        Result<IReadOnlyList<SetupFile>> files = new SetupRenderer(new YamlTextPatcher(), environment.ExampleDirectory).Render(answers, environment.Version, updateScript);
+        if (files.IsFailure)
+        {
+            reporter.Note(SetupNoteKind.Error, files.Error.Message);
+            reporter.End("Nothing was written.");
+            return 1;
+        }
+
+        var writer = new FileSetupWriter(options.Out, options.HostUid, environment.Image, environment.Chown);
+        SetupOutcome outcome = new SetupInstaller(writer, prompter, options.Force).Install(files.Value);
+
+        IReadOnlyList<StartupError> errors = new SetupValidator().Validate(Path.GetFullPath(options.Out));
+        if (errors.Count > 0)
+        {
+            foreach (StartupError error in errors)
+                reporter.Note(SetupNoteKind.Error, error.ToString());
+            reporter.End("The configuration is not valid; fix the keys above, then run marshal init again.");
+            return 1;
+        }
+
+        Report(reporter, options, answers, outcome);
+        return 0;
+    }
+
+    private static void Report(ConsolePrompter reporter, InitOptions options, SetupAnswers answers, SetupOutcome outcome)
+    {
+        string full = Path.GetFullPath(options.Out);
+        reporter.Note(SetupNoteKind.Info, string.Create(CultureInfo.InvariantCulture, $"Wrote {outcome.Written.Count} files into {full}."));
+        if (outcome.Kept.Count > 0)
+            reporter.Note(SetupNoteKind.Warning, $"Kept existing files (use --force to replace): {string.Join(", ", outcome.Kept)}");
+        foreach (string note in outcome.Notes)
+            reporter.Note(SetupNoteKind.Warning, note);
+
+        reporter.Note(SetupNoteKind.Info, "Next steps:");
+        int step = 1;
+        reporter.Note(SetupNoteKind.Info, $"  {step++}. Start it: cd {options.Out} && docker compose up -d");
+        if (answers.ModelEndpoint.Contains("//ollama:", StringComparison.Ordinal) || answers.EmbeddingEndpoint.Contains("//ollama:", StringComparison.Ordinal))
+        {
+            string[] models = [.. new[] { answers.Provider == "ollama" ? answers.FastModel : "", answers.Provider == "ollama" ? answers.StandardModel : "", answers.EmbeddingModel }.Where(model => model.Length > 0).Distinct()];
+            reporter.Note(SetupNoteKind.Info, $"  {step++}. Pull the models: {string.Join(" && ", models.Select(model => $"docker compose exec ollama ollama pull {model}"))}");
+        }
+
+        reporter.Note(SetupNoteKind.Info, $"  {step++}. Open http://<this host>:8080/ and set up the admin account.");
+        if (answers.HaUrl.Length > 0)
+            reporter.Note(SetupNoteKind.Info, $"  {step}. Connect Home Assistant: https://lgruenzweilhtl.github.io/marshal/getting-started/connect-home-assistant/");
+        reporter.End("Marshal is set up.");
+    }
+}
+
+/// <summary>The parsed command line of <c>marshal init</c>.</summary>
+internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, int? HostUid, IReadOnlyDictionary<string, string> Answers, IReadOnlyDictionary<string, string> Secrets)
+{
+    public static Result<InitOptions> Parse(IReadOnlyList<string> args, TextReader standardInput)
+    {
+        string output = ".";
+        bool nonInteractive = false;
+        bool force = false;
+        int? hostUid = null;
+        string? answersFile = null;
+        var fromOptions = new Dictionary<string, string>(StringComparer.Ordinal);
+        var secretSpecs = new List<string>();
+        var optionNames = SetupWizard.AnswerIds.ToDictionary(AnswersPrompter.Options.Name, id => id, StringComparer.Ordinal);
+        HashSet<string> secretOptionNames = [.. SetupWizard.SecretNames.Select(AnswersPrompter.Options.Name)];
+
+        for (int i = 0; i < args.Count; i++)
+        {
+            string arg = args[i];
+            if (arg is "--non-interactive")
+            {
+                nonInteractive = true;
+            }
+            else if (arg is "--force")
+            {
+                force = true;
+            }
+            else if (arg is "--out" or "--answers" or "--secret" or "--host-uid" || (arg.StartsWith("--", StringComparison.Ordinal) && optionNames.ContainsKey(arg[2..])))
+            {
+                if (i + 1 >= args.Count)
+                    return Fail($"{arg} needs a value.");
+                string value = args[++i];
+                switch (arg)
+                {
+                    case "--out":
+                        output = value;
+                        break;
+                    case "--answers":
+                        answersFile = value;
+                        break;
+                    case "--secret":
+                        secretSpecs.Add(value);
+                        break;
+                    case "--host-uid":
+                        if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int uid))
+                            return Fail("--host-uid needs a user id.");
+                        hostUid = uid;
+                        break;
+                    default:
+                        fromOptions[optionNames[arg[2..]]] = value;
+                        break;
+                }
+            }
+            else if (arg.StartsWith("--", StringComparison.Ordinal) && secretOptionNames.Contains(arg[2..]))
+            {
+                return Fail($"{arg} is a secret and is never taken from an option; use --secret {SetupWizard.SecretNames.First(name => AnswersPrompter.Options.Name(name) == arg[2..])}=@<file> or =- for standard input.");
+            }
+            else
+            {
+                return Fail($"Unknown option {arg}.");
+            }
+        }
+
+        if (!nonInteractive && (answersFile is not null || fromOptions.Count > 0 || secretSpecs.Count > 0))
+            return Fail("Answers, an answers file and secrets need --non-interactive.");
+
+        Dictionary<string, string> answers = [];
+        if (answersFile is not null)
+        {
+            Result<Dictionary<string, string>> file = ReadAnswersFile(answersFile);
+            if (file.IsFailure)
+                return Result.Failure<InitOptions>(file.Error);
+            answers = file.Value;
+        }
+
+        foreach ((string id, string value) in fromOptions)
+            answers[id] = value;
+
+        Dictionary<string, string> secrets = [];
+        bool stdinUsed = false;
+        foreach (string spec in secretSpecs)
+        {
+            int equals = spec.IndexOf('=', StringComparison.Ordinal);
+            string name = equals > 0 ? spec[..equals] : spec;
+            string source = equals > 0 ? spec[(equals + 1)..] : "";
+            if (!SetupWizard.SecretNames.Contains(name))
+                return Fail($"Unknown secret '{name}'; the secrets are {string.Join(", ", SetupWizard.SecretNames)}.");
+            if (source == "-")
+            {
+                if (stdinUsed)
+                    return Fail("Only one secret can be read from standard input.");
+                stdinUsed = true;
+                secrets[name] = standardInput.ReadToEnd().TrimEnd('\r', '\n');
+            }
+            else if (source.StartsWith('@') && source.Length > 1)
+            {
+                if (!File.Exists(source[1..]))
+                    return Fail($"The file for secret {name} does not exist.");
+                secrets[name] = File.ReadAllText(source[1..]).TrimEnd('\r', '\n');
+            }
+            else
+            {
+                return Fail($"--secret {name}=... reads from a file (@<file>) or standard input (-), never a value on the command line.");
+            }
+        }
+
+        return new InitOptions(output, nonInteractive, force, hostUid, answers, secrets);
+
+        static Result<InitOptions> Fail(string message) => Result.Failure<InitOptions>(new Error("setup.usage", message, ErrorType.Validation));
+    }
+
+    private static Result<Dictionary<string, string>> ReadAnswersFile(string path)
+    {
+        if (!File.Exists(path))
+            return Result.Failure<Dictionary<string, string>>(new Error("setup.usage", $"The answers file {path} does not exist.", ErrorType.Validation));
+
+        try
+        {
+            YamlStream yaml = YamlText.Load(File.ReadAllText(path));
+            var answers = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (yaml.Documents.Count == 0)
+                return answers;
+            if (yaml.Documents[0].RootNode is not YamlMappingNode root)
+                return Result.Failure<Dictionary<string, string>>(new Error("setup.usage", "The answers file must be a mapping of answer to value.", ErrorType.Validation));
+
+            foreach ((YamlNode key, YamlNode value) in root.Children)
+            {
+                string id = ((YamlScalarNode)key).Value ?? "";
+                if (SetupWizard.SecretNames.Contains(id))
+                    return Result.Failure<Dictionary<string, string>>(new Error("setup.usage", $"{id} is a secret and is never read from the answers file; use --secret {id}=@<file>.", ErrorType.Validation));
+                if (!SetupWizard.AnswerIds.Contains(id))
+                    return Result.Failure<Dictionary<string, string>>(new Error("setup.usage", $"Unknown answer '{id}' in the answers file.", ErrorType.Validation));
+
+                answers[id] = value switch
+                {
+                    YamlScalarNode scalar => scalar.Value ?? "",
+                    YamlSequenceNode sequence => string.Join(",", sequence.Children.OfType<YamlScalarNode>().Select(item => item.Value)),
+                    _ => "",
+                };
+            }
+
+            return answers;
+        }
+        catch (YamlException failure)
+        {
+            return Result.Failure<Dictionary<string, string>>(new Error("setup.usage", $"The answers file is not valid YAML (line {failure.Start.Line}).", ErrorType.Validation));
+        }
+    }
+}

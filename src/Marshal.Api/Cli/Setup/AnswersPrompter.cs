@@ -86,8 +86,8 @@ internal sealed class AnswersPrompter(IReadOnlyDictionary<string, string> answer
     /// <summary>How question ids appear as options.</summary>
     internal static class Options
     {
-        /// <summary><c>haUrl</c> → <c>ha-url</c>.</summary>
+        /// <summary><c>haUrl</c> → <c>ha-url</c>, <c>ha_token</c> → <c>ha-token</c>.</summary>
         public static string Name(string id) =>
-            string.Concat(id.Select((c, i) => char.IsUpper(c) ? (i > 0 ? "-" : "") + char.ToLowerInvariant(c) : c.ToString()));
+            string.Concat(id.Select((c, i) => char.IsUpper(c) ? (i > 0 ? "-" : "") + char.ToLowerInvariant(c) : c == '_' ? "-" : c.ToString()));
     }
 }
