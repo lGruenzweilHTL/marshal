@@ -15,6 +15,8 @@ namespace Marshal.Tasks.Maintenance;
 /// online copy of the database (<c>VACUUM INTO</c>), a copy of the Data Protection keys (without them the stored
 /// secrets cannot be decrypted after a restore) and the memory export of every owner. Only the newest
 /// <see cref="MaintenanceOptions.BackupCopies"/> dated folders are kept; other folders are never touched.
+/// <see cref="BackupAsync"/> (<c>marshal backup</c>) writes the same contents into <c>&lt;stamp&gt;-manual</c> or
+/// <c>&lt;stamp&gt;-&lt;label&gt;</c>; that name does not match the dated pattern, so pruning never deletes it.
 /// </summary>
 public sealed partial class BackupJob(
     IDbContextFactory<MarshalDbContext> contexts,
@@ -22,7 +24,7 @@ public sealed partial class BackupJob(
     IOptions<PathsOptions> paths,
     IOptions<MaintenanceOptions> options,
     TimeProvider time,
-    ILogger<BackupJob> logger) : ISystemJob
+    ILogger<BackupJob> logger) : ISystemJob, IManualBackup
 {
     public const string JobName = "backup";
 
@@ -32,9 +34,36 @@ public sealed partial class BackupJob(
 
     public async Task<Result<string>> RunAsync(CancellationToken cancellationToken)
     {
+        BackupOutcome outcome = await WriteAsync(suffix: null, cancellationToken);
+        int deleted = Prune(Path.GetDirectoryName(outcome.Folder)!);
+        LogBackedUp(outcome.Folder, deleted);
+        return outcome.Summary + string.Create(CultureInfo.InvariantCulture, $"; {deleted} older backups deleted.");
+    }
+
+    /// <summary>
+    /// A manual backup into <c>&lt;stamp&gt;-&lt;label&gt;</c> (<c>manual</c> without a label). Never prunes, and is never
+    /// pruned. Fails for an invalid label or when the folder already exists.
+    /// </summary>
+    public async Task<Result<BackupOutcome>> BackupAsync(string? label, CancellationToken cancellationToken)
+    {
+        if (label is not null && !Label().IsMatch(label))
+            return Result.Failure<BackupOutcome>(new Error("backup.label_invalid", "The label may only hold letters, digits, '.', '_' and '-', and must start with a letter or digit."));
+
+        string suffix = label ?? "manual";
+        string folder = Path.Combine(paths.Value.Data, "backups", $"{Stamp(time)}-{suffix}");
+        if (Directory.Exists(folder))
+            return Result.Failure<BackupOutcome>(new Error("backup.exists", $"The backup folder {folder} already exists; wait a second and run it again."));
+
+        BackupOutcome outcome = await WriteAsync(suffix, cancellationToken);
+        LogBackedUp(outcome.Folder, 0);
+        return outcome;
+    }
+
+    private async Task<BackupOutcome> WriteAsync(string? suffix, CancellationToken cancellationToken)
+    {
         string backups = Path.Combine(paths.Value.Data, "backups");
-        string stamp = time.GetUtcNow().UtcDateTime.ToString(StampFormat, CultureInfo.InvariantCulture);
-        string folder = Path.Combine(backups, stamp);
+        string stamp = Stamp(time);
+        string folder = Path.Combine(backups, suffix is null ? stamp : $"{stamp}-{suffix}");
         Directory.CreateDirectory(folder);
 
         string database = Path.Combine(folder, "marshal.db");
@@ -49,16 +78,16 @@ public sealed partial class BackupJob(
             LogNoKeys(keys);
 
         int exported = await exports.ExportAllAsync(folder, cancellationToken);
-        int deleted = Prune(backups);
-        LogBackedUp(folder, deleted);
-        return string.Create(CultureInfo.InvariantCulture,
-            $"Backup {stamp}: database, {(keysCopied ? "keys" : "no keys (none yet)")} and {exported} memory exports; {deleted} older backups deleted.");
+        return new BackupOutcome(folder, string.Create(CultureInfo.InvariantCulture,
+            $"Backup {Path.GetFileName(folder)}: database, {(keysCopied ? "keys" : "no keys (none yet)")} and {exported} memory exports"));
     }
+
+    private static string Stamp(TimeProvider time) => time.GetUtcNow().UtcDateTime.ToString(StampFormat, CultureInfo.InvariantCulture);
 
     private int Prune(string backups)
     {
         string[] old = [.. Directory.GetDirectories(backups)
-            .Where(directory => Stamp().IsMatch(Path.GetFileName(directory)))
+            .Where(directory => DatedFolder().IsMatch(Path.GetFileName(directory)))
             .OrderByDescending(directory => Path.GetFileName(directory), StringComparer.Ordinal)
             .Skip(Math.Max(1, options.Value.BackupCopies))];
         foreach (string directory in old)
@@ -76,7 +105,10 @@ public sealed partial class BackupJob(
     }
 
     [GeneratedRegex(@"^\d{8}-\d{6}$", RegexOptions.CultureInvariant)]
-    private static partial Regex Stamp();
+    private static partial Regex DatedFolder();
+
+    [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._-]*$", RegexOptions.CultureInvariant)]
+    private static partial Regex Label();
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Backed up to {Folder}; {Deleted} older backups deleted")]
     private partial void LogBackedUp(string folder, int deleted);
