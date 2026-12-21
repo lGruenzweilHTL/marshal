@@ -25,6 +25,18 @@ Das `Dockerfile` im Wurzelverzeichnis baut ein Image, den API-Host plus die SPA:
 
 `Marshal.ExecutorHost` hat sein eigenes Image und ist nie Teil dieses Images.
 
+## Prüfungen
+
+Die Prüfungen sind Node-Skripte in `scripts/` ohne Abhängigkeiten, sie laufen also auf dem Laptop genauso wie im CI. Starte sie im Wurzelverzeichnis des Repositorys; `node --test 'scripts/*.test.mjs'` führt ihre Tests aus.
+
+| Prüfung | Befehl | Scheitert, wenn |
+|---|---|---|
+| Vertrag | `node scripts/check-contract.mjs` | Eine veröffentlichte API-Version seit dem letzten Tag `v*` eine inkompatible Änderung bekommen hat. Das Skript listet jeden Bruch mit seinem JSON-Pfad. Ergänzungen bestehen; eine Version, die seit dem Tag neu ist, besteht; ohne Tag besteht die Prüfung. `--base <ref>` vergleicht mit einem anderen Ref, `--current <dir>` liest die aktuellen Dokumente aus einem anderen Ordner (Standard `web/openapi`). |
+| Doku-Version | `node scripts/check-docs-version.mjs` | `version` in `clay.yaml` nicht die neueste API-Version als `major.minor` ist. Es fragt die App mit `marshal --print-api-version`; `--api-version <x.y>` überspringt das. |
+| Release-Vorprüfung | `node scripts/release-preflight.mjs` | `<Version>` in `Directory.Build.props` nicht `x.y.z` ist, das Tag `v<version>` lokal oder auf `origin` existiert oder `CHANGELOG.md` keinen nicht leeren Abschnitt `## [<version>]` hat. `--notes <file>` schreibt diesen Abschnitt; `--no-remote` überspringt die Prüfung auf `origin`. |
+
+Eine inkompatible Änderung an einer veröffentlichten API-Version braucht stattdessen eine neue API-Version ([API-Versionierung](api-versioning.md)). Um jede unterstützte Version mit den eingecheckten Dokumenten zu vergleichen, exportier sie mit [`marshal --export-openapi-dir`](../reference/cli.md) und gib den Ordner als `--current` an.
+
 ## Checkliste für ein Release
 
 ::: steps

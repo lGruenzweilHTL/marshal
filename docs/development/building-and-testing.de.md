@@ -33,6 +33,18 @@ systemd-run --user --scope -p MemoryMax=3G -p MemorySwapMax=0 -p CPUQuota=200% n
 
 `-class <voller Name>` und `-namespace <Name>` wählen Tests aus, `-maxThreads 2` verringert die Parallelität.
 
+### Prüfskripte
+
+Die Release-Prüfungen und ihre Tests sind reines Node, ohne Installation (Node 22+):
+
+```sh
+node --test 'scripts/*.test.mjs'     # Tests der Prüfskripte
+node scripts/check-contract.mjs      # veröffentlichte API-Versionen bleiben kompatibel
+node scripts/check-docs-version.mjs  # Doku-Version entspricht der neuesten API-Version
+```
+
+Was jede Prüfung testet und wann sie scheitert: [Release-Ablauf](release-process.md#prüfungen).
+
 ## Regeln
 
 - Schreib zuerst den fehlschlagenden Test.

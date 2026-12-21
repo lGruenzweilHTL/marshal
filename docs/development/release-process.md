@@ -25,6 +25,18 @@ The root `Dockerfile` builds one image, the API host plus the SPA:
 
 `Marshal.ExecutorHost` has its own image and is never part of this one.
 
+## Gates
+
+The gates are Node scripts in `scripts/` without dependencies, so they run the same way on a laptop and in CI. Run them from the repository root; `node --test 'scripts/*.test.mjs'` runs their tests.
+
+| Gate | Command | Fails when |
+|---|---|---|
+| Contract | `node scripts/check-contract.mjs` | A published API version got a breaking change since the latest `v*` tag. It lists each break with its JSON path. Additions pass; a version that is new since the tag passes; without a tag the gate passes. `--base <ref>` compares against another ref, `--current <dir>` reads the current documents from another folder (default `web/openapi`). |
+| Docs version | `node scripts/check-docs-version.mjs` | `version` in `clay.yaml` is not the newest API version as `major.minor`. It asks the app with `marshal --print-api-version`; `--api-version <x.y>` skips that. |
+| Release preflight | `node scripts/release-preflight.mjs` | `<Version>` in `Directory.Build.props` is not `x.y.z`, tag `v<version>` exists locally or on `origin`, or `CHANGELOG.md` has no non-empty `## [<version>]` section. `--notes <file>` writes that section; `--no-remote` skips the check on `origin`. |
+
+A breaking change to a published API version needs a new API version instead ([API versioning](api-versioning.md)). To compare every supported version with the committed documents, export them with [`marshal --export-openapi-dir`](../reference/cli.md) and pass the folder as `--current`.
+
 ## Release checklist
 
 ::: steps

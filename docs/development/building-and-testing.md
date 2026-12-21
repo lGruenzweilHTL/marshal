@@ -33,6 +33,18 @@ systemd-run --user --scope -p MemoryMax=3G -p MemorySwapMax=0 -p CPUQuota=200% n
 
 `-class <full name>` and `-namespace <name>` select tests, `-maxThreads 2` lowers the parallelism.
 
+### Gate scripts
+
+The release gates and their tests are plain Node, no install needed (Node 22+):
+
+```sh
+node --test 'scripts/*.test.mjs'     # tests of the gate scripts
+node scripts/check-contract.mjs      # published API versions stay compatible
+node scripts/check-docs-version.mjs  # docs version equals the newest API version
+```
+
+What each gate checks and when it fails: [Release process](release-process.md#gates).
+
 ## Rules
 
 - Write the failing test first.
