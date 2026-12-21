@@ -16,7 +16,7 @@
 ## 3. CI workflow
 
 - [x] 3.1 Look up the current major versions of `actions/checkout`, `setup-dotnet`, `setup-node`, `cache` and the `docker/*` actions, and pin them in a new `.github/workflows/ci.yaml` with the jobs `dotnet`, `web` and `gates` (design D1), triggered by push to master, pull requests and `workflow_call`
-- [ ] 3.2 Add `shellcheck` for `*.sh` and `node --test scripts/` to `gates`; verify by pushing a branch with a deliberately failing test and seeing the run fail on that job, then reverting the test
+- [ ] 3.2 Add `shellcheck` for `*.sh` and `node --test 'scripts/*.test.mjs'` to `gates`; verify by pushing a branch with a deliberately failing test and seeing the run fail on that job, then reverting the test
 - [ ] 3.3 Verify a green run on master, and note the run time per job in `release-process.md`
 
 ## 4. Docs site: released, frozen and next
@@ -69,7 +69,7 @@
 
 ## 10. Integration checks
 
-- [ ] 10.1 Run all .NET test suites (with the resource caps on the devbox), `npm test`, `npm run build`, `node --test scripts/`, `shellcheck install.sh update.sh` and `clay check`; verify everything passes and `openspec validate release-pipeline --strict` is clean
+- [ ] 10.1 Run all .NET test suites (with the resource caps on the devbox), `npm test`, `npm run build`, `node --test 'scripts/*.test.mjs'`, `shellcheck install.sh update.sh` and `clay check`; verify everything passes and `openspec validate release-pipeline --strict` is clean
 - [ ] 10.2 Add the CHANGELOG entries (published image, `marshal init`, `install.sh`, `update.sh`, `marshal backup`, docs under `/next/`) and update the package diagrams if project references changed
 
 ## Workflow follow-up
