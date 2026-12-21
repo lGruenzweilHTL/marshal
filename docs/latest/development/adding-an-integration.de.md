@@ -64,7 +64,7 @@ projects and `npx clay-doc@5 check` until both pass.
 - [ ] Das [Paketdiagramm](../concepts/architecture.md#die-teile) und, bei neuen Entitäten, das [Datenmodell](../diagrams/erd.md).
 - [ ] `deploy/config.example/`: der neue Abschnitt.
 - [ ] `src/Marshal.Demo`, wenn du eine Schnittstelle geändert hast, die es simuliert. Eine neue Integration wird nur simuliert, wenn eine Änderung sie in den Umfang des [Demo-Modus](../guides/demo-mode.md) aufnimmt.
-- [ ] Eine Anleitung in `docs/guides/integrations/<name>.md` und ein Abschnitt unter `docs/configuration/marshal-yaml/`, gelistet in [`integrations`](../configuration/marshal-yaml/integrations.md).
+- [ ] Eine Anleitung in `docs/latest/guides/integrations/<name>.md` und ein Abschnitt unter `docs/latest/configuration/marshal-yaml/`, gelistet in [`integrations`](../configuration/marshal-yaml/integrations.md).
 - [ ] Zeilen in der [Werkzeugreferenz](../reference/tools.md); geänderte Regeln in der [Referenz der Risikostufen](../reference/risk-tiers.md); neue Secrets in der [Secrets-Referenz](../configuration/secrets-reference.md); neue Ereignisse oder Benachrichtigungsquellen in ihren Referenzseiten.
 - [ ] Eine Zeile in `CHANGELOG.md`.
 

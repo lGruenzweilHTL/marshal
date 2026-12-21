@@ -1,7 +1,7 @@
 ```mermaid
 erDiagram
 %% KEEP UP TO DATE: must match the EF Core model in src/ (Marshal.Data). Update it in the same change that adds,
-%% removes or renames an entity, column or relationship (see docs/diagrams/README.md).
+%% removes or renames an entity, column or relationship (see docs/latest/diagrams/README.md).
 %% Owner edges (owner_id to User) are not drawn. A relationship is drawn in the diagram of the entity that holds the key.
     Artifact {
         ArtifactId id PK

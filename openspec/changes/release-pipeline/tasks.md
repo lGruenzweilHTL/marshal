@@ -21,10 +21,10 @@
 
 ## 4. Docs site: released, frozen and next
 
-- [ ] 4.1 Check in the Clay 5 docs, and with a local build, how `head.link` resolves relative URLs under `CLAY_BASE_URL`, and whether a banner can be injected per build; record the outcome in design.md D5 (or switch to the `CLAY_TITLE` fallback)
-- [ ] 4.2 Move the docs into `docs/latest/` (`npx clay-doc@5 version --yes` first run, as a separate commit), set `version: "1.0"` in `clay.yaml`, make the `marshal.css` link base-relative, and ignore frozen copies in `.gitignore`; verify `clay check` and `check-docs-version.mjs` pass
-- [ ] 4.3 Update every path into `docs/` (CLAUDE.md repository map and diagrams section, `docs-style.md`, `diagrams/README.md`, `scripts/docs-openapi.mjs`, `editURL`) and replace CLAUDE.md's 4-step docs-version procedure with the CI rule (design D4), together with the reworded API rule ("never make a breaking change to a published version") in CLAUDE.md and the API versioning docs page; verify `clay check` and a grep for `docs/` paths that do not exist
-- [ ] 4.4 Write `scripts/build-docs-site.mjs` (design D5) with a `node --test` case using a temporary git repository with two tags and two API versions, which checks `/`, `/1.0/` and `/next/` in the output and that nothing frozen is left in the working tree
+- [x] 4.1 Check in the Clay 5 docs, and with a local build, how `head.link` resolves relative URLs under `CLAY_BASE_URL`, and whether a banner can be injected per build; record the outcome in design.md D5 (or switch to the `CLAY_TITLE` fallback)
+- [x] 4.2 Move the docs into `docs/latest/` (`npx clay-doc@5 version --yes` first run, as a separate commit), set `version: "1.0"` in `clay.yaml`, move the `head` tags (with the `marshal.css` link, now under `/docs/`) into `head.yaml` for the build script to adapt, and ignore frozen copies in `.gitignore`; verify `clay check` and `check-docs-version.mjs` pass
+- [x] 4.3 Update every path into `docs/` (CLAUDE.md repository map and diagrams section, `docs-style.md`, `diagrams/README.md`, `scripts/docs-openapi.mjs`, `editURL`) and replace CLAUDE.md's 4-step docs-version procedure with the CI rule (design D4), together with the reworded API rule ("never make a breaking change to a published version") in CLAUDE.md and the API versioning docs page; verify `clay check` and a grep for `docs/` paths that do not exist
+- [x] 4.4 Write `scripts/build-docs-site.mjs` (design D5) with a `node --test` case using a temporary git repository with two tags and two API versions, which checks `/`, `/1.0/` and `/next/` in the output and that nothing frozen is left in the working tree
 - [ ] 4.5 Switch `docs.yaml` to the script (push to master on docs inputs, `workflow_call`, `workflow_dispatch`), add the `/next/` link to the development index (English and German); verify a deployment shows `v0.1.0` docs at `/marshal/`, master at `/marshal/next/` with the banner, and both pass `--strict`
 
 ## 5. Image

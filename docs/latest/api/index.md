@@ -37,7 +37,7 @@ Unversioned endpoints also include the OIDC protocol callbacks (`/signin-oidc`, 
 
 The API version is part of the URL (`/api/v1/...`). Marshal declares the versions it serves in code; you cannot change them in configuration.
 
-- **Published versions do not change in place.** A breaking change ships as a new version (`/api/v2/...`) that runs next to the old one.
+- **Published versions never change in a breaking way.** They can gain new operations, optional fields and response fields; a breaking change ships as a new version (`/api/v2/...`) that runs next to the old one.
 - **Deprecated versions** keep working and are listed under `deprecated` in version discovery before they are removed.
 - Every versioned response carries an `api-supported-versions` header.
 

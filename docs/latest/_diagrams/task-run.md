@@ -3,7 +3,7 @@ stateDiagram-v2
 %% Marshal: inside a task run
 %% KEEP UP TO DATE: must match the headless agent loop of a task, the approval queue and task delivery (task-system,
 %% approval-queue, task-delivery specs). Update it together with task-run.de.md in the same change (see
-%% docs/diagrams/README.md).
+%% docs/latest/diagrams/README.md).
     state "headless agent loop" as Loop
     Loop: owner, template, project,<br/>origin satellite policy,<br/>background tool rules,<br/>budget + daily cost cap
     state "approval queued" as Approval

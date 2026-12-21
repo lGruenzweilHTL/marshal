@@ -2,7 +2,7 @@
 sequenceDiagram
 %% Marshal: Konfigurationseditor, Datei speichern (deutsche Fassung von config-save.md)
 %% KEEP UP TO DATE: must match the config editor (config-editing spec: ConfigEditor, file kinds, store and history).
-%% Update it together with config-save.md in the same change (see docs/diagrams/README.md).
+%% Update it together with config-save.md in the same change (see docs/latest/diagrams/README.md).
 %% Keep every message on one short line: the site draws sequence diagrams at build time, and multi-line labels overlap.
     actor Admin
     participant API

@@ -61,7 +61,7 @@ npx openapi-typescript openapi/v1.json -o src/api/schema.d.ts
 
 In the repository, `npm run gen:api` in `web/` exports the document and regenerates the types, so a breaking contract change fails the web build. The same commit updates `web/openapi/v1.json`, and with it the API reference on this site.
 
-Generate against a version's document and pin that version in your client. A published version never changes in place; new behavior arrives in a new version. See [API overview](index.md#versioning).
+Generate against a version's document and pin that version in your client. A published version never changes in a breaking way (it can gain operations and fields); breaking behavior arrives in a new version. See [API overview](index.md#versioning).
 
 ## Related
 

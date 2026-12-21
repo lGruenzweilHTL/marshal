@@ -25,7 +25,7 @@ Marshal acts on a home with an LLM, so the design assumes the model can be manip
 - **`/config` holds no secrets.** Secret values come from the secret store, and startup fails on literal secrets.
 - **Every user-owned row has an owner,** and data access is owner-scoped.
 
-The full model is described in [the security model](docs/concepts/security-model.md).
+The full model is described in [the security model](docs/latest/concepts/security-model.md).
 
 ## Out of scope
 

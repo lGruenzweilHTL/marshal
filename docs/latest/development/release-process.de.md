@@ -13,6 +13,16 @@ Wie ein Release von Marshal gebaut und veröffentlicht wird. Es gibt zwei Workfl
 - Home-Assistant-Komponente: wird aus ihrem eigenen Repository [`marshal-ha`](https://github.com/lGruenzweilHTL/marshal-ha) mit eigener Version veröffentlicht.
 - API-Versionen sind getrennt und stehen im Code ([API-Versionierung](api-versioning.md)). Doku-Versionen folgen der API-Version, nicht der App-Version (siehe `CLAUDE.md`).
 
+## Die Doku-Seite
+
+`scripts/build-docs-site.mjs` baut die ganze Seite in einem Lauf (`.github/workflows/docs.yaml` ruft es auf; lokal mit `node scripts/build-docs-site.mjs --out <dir>`, die Seite liegt in `<dir>/public`):
+
+- `/` zeigt die Dokumentation des neuesten Release-Tags (`v*`). Ohne Tag zeigt es den aktuellen Commit.
+- `/<major.minor>/` zeigt jede ältere API-Version, die noch unterstützt oder veraltet ist, eingefroren aus dem neuesten Tag, der sie als neueste Version ausgeliefert hat. Das Skript friert sie in temporären Git-Worktrees ein, deshalb wird nie etwas Eingefrorenes eingecheckt oder bleibt im Arbeitsverzeichnis liegen.
+- `/next/` zeigt die Dokumentation des aktuellen Commits, mit einem Hinweis auf jeder Seite, dass sie unveröffentlicht ist.
+
+Eine Doku-Änderung auf `master` erscheint also sofort unter `/next/` und unter `/` mit dem nächsten Release. Der Doku-Build läuft nach einem Push auf `master`, der die Doku ändert, und nach jedem Release. Ein fehlgeschlagener `--strict`-Build veröffentlicht nichts.
+
 ## Das Image
 
 Das `Dockerfile` im Wurzelverzeichnis baut ein Image, den API-Host plus die SPA:

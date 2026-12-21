@@ -61,7 +61,7 @@ npx openapi-typescript openapi/v1.json -o src/api/schema.d.ts
 
 Im Repository exportiert `npm run gen:api` in `web/` das Dokument und erzeugt die Typen neu, eine inkompatible Änderung am Vertrag lässt also den Web-Build scheitern. Derselbe Commit aktualisiert `web/openapi/v1.json` und damit die API-Referenz auf dieser Website.
 
-Erzeuge gegen das Dokument einer Version und pinne diese Version in deinem Client. Eine veröffentlichte Version ändert sich nie nachträglich; neues Verhalten kommt in einer neuen Version. Siehe [API-Überblick](index.md#versionierung).
+Erzeuge gegen das Dokument einer Version und pinne diese Version in deinem Client. Eine veröffentlichte Version ändert sich nie inkompatibel (sie kann Operationen und Felder dazubekommen); inkompatibles Verhalten kommt in einer neuen Version. Siehe [API-Überblick](index.md#versionierung).
 
 ## Verwandte Seiten
 

@@ -6,7 +6,7 @@ description: "Wo die Mermaid-Diagramme liegen, wie klein sie bleiben, wann du si
 
 # Die Diagramme pflegen
 
-Die Diagramme sind [Mermaid](https://mermaid.js.org)-Snippets in `docs/_diagrams/`, eingebunden mit `<!--@include: ../_diagrams/<name>.md-->`; jedes Diagramm hat also eine Datei zum Bearbeiten. Auf GitHub zeigt die einbindende Seite nichts, weil das Include ein HTML-Kommentar ist.
+Die Diagramme sind [Mermaid](https://mermaid.js.org)-Snippets in `docs/latest/_diagrams/`, eingebunden mit `<!--@include: ../_diagrams/<name>.md-->`; jedes Diagramm hat also eine Datei zum Bearbeiten. Auf GitHub zeigt die einbindende Seite nichts, weil das Include ein HTML-Kommentar ist.
 
 | Diagramm | Snippets | Sprache | Seite |
 |---|---|---|---|

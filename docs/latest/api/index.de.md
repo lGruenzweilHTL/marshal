@@ -37,7 +37,7 @@ Zu den unversionierten Endpunkten gehören außerdem die Callbacks des OIDC-Prot
 
 Die API-Version ist Teil der URL (`/api/v1/...`). Marshal legt die Versionen, die es bedient, im Code fest; in der Konfiguration kannst du sie nicht ändern.
 
-- **Veröffentlichte Versionen ändern sich nicht nachträglich.** Eine inkompatible Änderung kommt als neue Version (`/api/v2/...`), die neben der alten läuft.
+- **Veröffentlichte Versionen ändern sich nie inkompatibel.** Sie können neue Operationen, optionale Felder und Antwortfelder bekommen; eine inkompatible Änderung kommt als neue Version (`/api/v2/...`), die neben der alten läuft.
 - **Veraltete Versionen** funktionieren weiter und stehen in der Erkennung der Versionen unter `deprecated`, bevor sie entfernt werden.
 - Jede versionierte Antwort trägt einen Header `api-supported-versions`.
 

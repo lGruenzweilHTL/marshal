@@ -1,10 +1,14 @@
 title: "Marshal"
+
+# The newest API version as major.minor (docs follow the API version, never the app version).
+# scripts/check-docs-version.mjs fails CI when it differs; older versions are frozen by scripts/build-docs-site.mjs.
+version: "1.0"
 baseURL: "/marshal/"
 siteURL: "https://lgruenzweilhtl.github.io"
-editURL: "https://github.com/lGruenzweilHTL/marshal/edit/master/docs/"
+editURL: "https://github.com/lGruenzweilHTL/marshal/edit/master/docs/latest/"
 favicon: "web/src/ui/logo/icon.svg"
 
-# English is the original; German pages sit next to it as <name>.de.md (see docs/development/docs-style.md)
+# English is the original; German pages sit next to it as <name>.de.md (see docs/latest/development/docs-style.md)
 languages: ["en", "de"]
 
 # Marshal's own design tokens (web/src/ui/tokens.css): warm grey canvas, ember accent, Instrument Sans and JetBrains Mono
@@ -46,8 +50,6 @@ openapi:
     icon: fa-solid fa-plug
 
 
-# Headings in Marshal's display face, like the web interface (font files in docs/assets/fonts)
-head:
-  link:
-    - rel: "stylesheet"
-      href: "/marshal/assets/marshal.css"
+# Headings in Marshal's display face, like the web interface; the tags are in head.yaml, where scripts/build-docs-site.mjs
+# adapts them for the /next/ build
+head: head.yaml

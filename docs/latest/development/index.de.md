@@ -27,6 +27,10 @@ Lies zuerst [`CLAUDE.md`](https://github.com/lGruenzweilHTL/marshal/blob/master/
 - [Diagramme pflegen](../diagrams/README.md)
 :::
 
+## Unveröffentlichte Dokumentation
+
+Diese Seite zeigt die Dokumentation des letzten Releases. Die Dokumentation des aktuellen `master`-Zweigs mit noch nicht veröffentlichten Änderungen steht unter [lgruenzweilhtl.github.io/marshal/next/](https://lgruenzweilhtl.github.io/marshal/next/). Jede Seite dort zeigt einen Hinweis darauf.
+
 ## Regeln, die jede Änderung prägen
 
 - Keine Implementierung ohne freigegebene OpenSpec-Änderung. Die Specs in `openspec/specs/` gehen vor Code und Doku.

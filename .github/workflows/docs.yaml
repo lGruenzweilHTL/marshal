@@ -6,9 +6,14 @@ on:
     paths:
       - "docs/**"
       - "clay.yaml"
+      - "head.yaml"
       # The API reference is built from the committed OpenAPI document by this script
       - "web/openapi/v1.json"
       - "scripts/docs-openapi.mjs"
+      - "scripts/build-docs-site.mjs"
+      - ".github/workflows/docs.yaml"
+  # The release workflow deploys the docs after publishing
+  workflow_call:
   workflow_dispatch:
 
 concurrency:
@@ -28,15 +33,24 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # Full history, so pages can show when they were last updated
+          # Full history and tags: the site is built from the latest release tag, older API versions
+          # from their tags, and /next/ from this commit
           fetch-depth: 0
 
       - uses: actions/setup-node@v7
         with:
           node-version: lts/*
 
-      # --strict fails the build on broken links, bad request cells and typos in the config
-      - run: npx clay-doc@5 build --strict
+      # Frozen API versions never change once their tag exists
+      - uses: actions/cache@v6
+        with:
+          path: .docs-cache
+          key: docs-frozen-${{ hashFiles('scripts/build-docs-site.mjs') }}-${{ github.run_id }}
+          restore-keys: docs-frozen-${{ hashFiles('scripts/build-docs-site.mjs') }}-
+
+      # Released docs at /, older API versions at /<major.minor>/, this commit at /next/; --strict fails the
+      # build on broken links, bad request cells and typos in the config, so a failed build deploys nothing
+      - run: node scripts/build-docs-site.mjs --out publish --cache .docs-cache
 
       - uses: actions/configure-pages@v6
 

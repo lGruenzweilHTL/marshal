@@ -12,7 +12,7 @@ Add or change a public API endpoint without breaking a published version.
 - The API is versioned by URL segment: `/api/v{version:apiVersion}/...` (`Asp.Versioning.Http`).
 - Versions are declared once in code, in `src/Marshal.Api/Versioning/ApiVersions.cs`. Never read a version from configuration.
 - Endpoint files contain no version literals and no `/api/...` prefix.
-- Never change the contract of a published version in place. A breaking change adds a new version; the old one keeps working until it is retired.
+- Never make a breaking change to a published version. Additions are allowed (a new operation, an optional field, a new response field); a breaking change adds a new version, and the old one keeps working until it is retired. CI blocks breaking changes (`scripts/check-contract.mjs`).
 - Unversioned routes are only `/health`, `/api/versions`, `/openapi/{document}.json`, auth protocol callbacks and SPA routes.
 
 ## Current versions
@@ -56,7 +56,7 @@ Adding an optional field or a new endpoint to V1 is compatible. Removing or rena
 2. Create a second group in `MarshalApp.cs` with `.HasApiVersion(ApiVersions.V2)` and map the changed endpoints on it.
 3. Keep V1 mapped. When you retire V1, move it to `Deprecated` first.
 4. Regenerate the OpenAPI types and update the SPA ([web frontend](web-frontend.md)). Document the new version in the [API reference](../api/index.md).
-5. Before you change the docs, freeze the old version (`npx clay-doc@5 version <old version>`), then update `docs/latest/`, as `CLAUDE.md` ("Docs site and versions") describes.
+5. Set `version` in `clay.yaml` to the new version and update `docs/latest/`. Do not freeze the old version: the docs build freezes older API versions from their release tags, and CI fails when the `clay.yaml` version is not the newest API version.
 
 `MapOpenApi().WithDocumentPerVersion()` serves one document per version.
 

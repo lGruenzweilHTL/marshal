@@ -13,7 +13,7 @@ https://lgruenzweilhtl.github.io/marshal/development/adding-a-tool.md.
 Then implement the tool of the OpenSpec change openspec/changes/<change>/
 test first: write the failing tests, add the descriptor with the tier the
 design names, visibility and validation, and the rows in
-docs/reference/tools.md. Never call a real model in tests. Run the tests of
+docs/latest/reference/tools.md. Never call a real model in tests. Run the tests of
 the changed projects and `npx clay-doc@5 check` until both pass.
 :::
 

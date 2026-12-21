@@ -3,7 +3,7 @@ stateDiagram-v2
 %% Marshal: Innerhalb eines Aufgabenlaufs (deutsche Fassung von task-run.md)
 %% KEEP UP TO DATE: must match the headless agent loop of a task, the approval queue and task delivery (task-system,
 %% approval-queue, task-delivery specs). Update it together with task-run.md in the same change (see
-%% docs/diagrams/README.md).
+%% docs/latest/diagrams/README.md).
     state "Agentenschleife ohne Anfrage" as Loop
     Loop: Eigentümer, Template, Projekt,<br/>Richtlinie des Ursprungssatelliten,<br/>Werkzeugregeln für den Hintergrund,<br/>Budget + tägliche Kostengrenze
     state "Freigabe eingereiht" as Approval

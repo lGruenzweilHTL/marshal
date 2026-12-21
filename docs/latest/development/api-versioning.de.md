@@ -12,7 +12,7 @@ Einen öffentlichen API-Endpunkt hinzufügen oder ändern, ohne eine veröffentl
 - Die API wird über ein URL-Segment versioniert: `/api/v{version:apiVersion}/...` (`Asp.Versioning.Http`).
 - Versionen werden einmal im Code festgelegt, in `src/Marshal.Api/Versioning/ApiVersions.cs`. Lies eine Version nie aus der Konfiguration.
 - Endpunktdateien enthalten keine Versionsliterale und kein Präfix `/api/...`.
-- Ändere den Vertrag einer veröffentlichten Version nie nachträglich. Eine inkompatible Änderung fügt eine neue Version hinzu; die alte funktioniert weiter, bis sie ausgemustert wird.
+- Nimm an einer veröffentlichten Version nie eine inkompatible Änderung vor. Ergänzungen sind erlaubt (eine neue Operation, ein optionales Feld, ein neues Antwortfeld); eine inkompatible Änderung fügt eine neue Version hinzu, und die alte funktioniert weiter, bis sie ausgemustert wird. Die CI blockiert inkompatible Änderungen (`scripts/check-contract.mjs`).
 - Unversionierte Routen sind nur `/health`, `/api/versions`, `/openapi/{document}.json`, die Callbacks der Anmeldeprotokolle und die Routen der SPA.
 
 ## Aktuelle Versionen
@@ -56,7 +56,7 @@ Ein optionales Feld oder ein neuer Endpunkt in V1 ist kompatibel. Ein Feld zu en
 2. Leg in `MarshalApp.cs` eine zweite Gruppe mit `.HasApiVersion(ApiVersions.V2)` an und bilde die geänderten Endpunkte darauf ab.
 3. Lass V1 abgebildet. Wenn du V1 ausmusterst, verschieb sie zuerst nach `Deprecated`.
 4. Erzeuge die OpenAPI-Typen neu und aktualisiere die SPA ([Weboberfläche](web-frontend.md)). Dokumentiere die neue Version in der [API-Referenz](../api/index.md).
-5. Bevor du die Doku änderst, friere die alte Version ein (`npx clay-doc@5 version <old version>`) und aktualisiere dann `docs/latest/`, wie `CLAUDE.md` („Docs site and versions“) beschreibt.
+5. Setz `version` in `clay.yaml` auf die neue Version und aktualisiere `docs/latest/`. Friere die alte Version nicht ein: Der Doku-Build friert ältere API-Versionen aus ihren Release-Tags selbst ein, und die CI schlägt fehl, wenn die Version in `clay.yaml` nicht die neueste API-Version ist.
 
 `MapOpenApi().WithDocumentPerVersion()` liefert ein Dokument pro Version aus.
 

@@ -5,13 +5,23 @@ description: "How a Marshal release is built and published, and the checks that 
 
 # Release process
 
-How a Marshal release is built and published. Two workflows exist: `.github/workflows/docs.yaml` deploys the docs site, and `.github/workflows/ci.yaml` checks every push to `master` and every pull request. Nothing publishes images yet; releases are tagged by hand.
+How a Marshal release is built and published. Two workflows exist: `.github/workflows/docs.yaml` deploys the docs site (see [the docs site](#the-docs-site)), and `.github/workflows/ci.yaml` checks every push to `master` and every pull request. Nothing publishes images yet; releases are tagged by hand.
 
 ## Versions
 
 - App version: `<Version>` in `Directory.Build.props` (shown in the system view), or `-p:Version=<x.y.z>` at build time.
 - Home Assistant component: released from its own repository, [`marshal-ha`](https://github.com/lGruenzweilHTL/marshal-ha), with its own version.
 - API versions are separate and live in code ([API versioning](api-versioning.md)). Docs versions follow the API version, not the app version (see `CLAUDE.md`).
+
+## The docs site
+
+`scripts/build-docs-site.mjs` builds the whole site in one run (`.github/workflows/docs.yaml` calls it; run it locally with `node scripts/build-docs-site.mjs --out <dir>`, the site is `<dir>/public`):
+
+- `/` holds the docs of the latest release tag (`v*`). Without any tag, it holds the current commit.
+- `/<major.minor>/` holds every older API version that is still supported or deprecated, frozen from the latest tag that shipped it as its newest version. The script freezes them in temporary git worktrees, so nothing frozen is ever committed or left in the working tree.
+- `/next/` holds the docs of the current commit, with a banner on every page saying they are unreleased.
+
+A docs change on `master` therefore shows under `/next/` right away and under `/` with the next release. The docs build runs after a push to `master` that changes the docs and after every release. A failed `--strict` build deploys nothing.
 
 ## The image
 

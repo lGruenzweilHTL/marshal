@@ -1,11 +1,11 @@
 ---
 icon: fa-solid fa-pen-nib
-description: "Wie du die Seiten in docs/ schreibst und pflegst."
+description: "Wie du die Seiten in docs/latest/ schreibst und pflegst."
 ---
 
 # Stil der Dokumentation
 
-Wie du die Seiten in `docs/` schreibst und pflegst. Der Stil des Codes steht in [STYLE_GUIDE.md](https://github.com/lGruenzweilHTL/marshal/blob/master/STYLE_GUIDE.md).
+Wie du die Seiten in `docs/latest/` schreibst und pflegst. Der Stil des Codes steht in [STYLE_GUIDE.md](https://github.com/lGruenzweilHTL/marshal/blob/master/STYLE_GUIDE.md).
 
 ## Maßgebliche Quelle
 
@@ -98,7 +98,7 @@ Seiten mit **Konzepten** dürfen jede Struktur nutzen, beginnen aber mit dem Pro
 Die Seiten sind in [Clay Flavored Markdown](https://clay-doc.github.io/clay-example-repo/writing/markdown.html) (CFM) geschrieben: GitHub-flavored Markdown plus Alerts und Komponenten. [Clay](https://clay-doc.github.io/clay-example-repo/) baut daraus die Website der Dokumentation (siehe [Die Website](#die-website)). Komponenten bleiben als reiner Text lesbar, jede Seite liest sich also auch auf GitHub gut.
 
 - Überschriften: ein `#` pro Seite, dann `##` und `###`. Überspring keine Ebenen. Im Englischen Satzschreibung („Before you start“).
-- Links zwischen Seiten sind relativ und enthalten die Endung `.md`: `[risk tiers](../reference/risk-tiers.md)`. Verlinke eine Überschrift mit `#anchor`. Verlinke Dateien außerhalb von `docs/` (`CONTRIBUTING.md`, `STYLE_GUIDE.md`) über ihre vollständige GitHub-URL; die Website enthält sie nicht.
+- Links zwischen Seiten sind relativ und enthalten die Endung `.md`: `[risk tiers](../reference/risk-tiers.md)`. Verlinke eine Überschrift mit `#anchor`. Verlinke Dateien außerhalb von `docs/latest/` (`CONTRIBUTING.md`, `STYLE_GUIDE.md`) über ihre vollständige GitHub-URL; die Website enthält sie nicht.
 - Hinweise nutzen GitHub-Alerts, sparsam:
   - `> [!NOTE]` zusätzlicher Kontext
   - `> [!TIP]` ein besserer Weg
@@ -108,7 +108,7 @@ Die Seiten sind in [Clay Flavored Markdown](https://clay-doc.github.io/clay-exam
 - Shell-Beispiele nutzen `sh` und kein Prompt-Zeichen. Ersetze Werte, die der Leser ändern muss, durch `<spitze-klammern>`.
 - YAML-Beispiele müssen gültig sein und zum echten Schema passen. Schreib nie einen Secret-Wert in ein YAML-Beispiel; verweise auf einen Secret-Namen, wie `/config` es verlangt.
 - Tabellen für Schlüssel, Flags, Ereignisse und Werkzeuge. Prosa für alles andere.
-- Bilder liegen in `docs/images/` und brauchen einen aussagekräftigen Alt-Text. Diagramme sind `mermaid`-Snippets in `docs/_diagrams/`, eingebunden von der Seite, die sie erklärt, nie Bilder; halt jedes klein ([Die Diagramme pflegen](../diagrams/README.md)).
+- Bilder liegen in `docs/latest/images/` und brauchen einen aussagekräftigen Alt-Text. Diagramme sind `mermaid`-Snippets in `docs/latest/_diagrams/`, eingebunden von der Seite, die sie erklärt, nie Bilder; halt jedes klein ([Die Diagramme pflegen](../diagrams/README.md)).
 - Dateinamen: Kleinbuchstaben, mit Bindestrichen getrennt, `.md`.
 
 ### Komponenten
@@ -142,7 +142,7 @@ Jede Seite beginnt mit Front Matter:
 
 ## Übersetzungen
 
-Die Website gibt es auf Englisch und Deutsch (`languages` in `clay.yaml`). Englisch ist das Original. Eine deutsche Seite liegt neben ihrem Original, mit `.de` vor `.md`: `docs/guides/memory.de.md` übersetzt `docs/guides/memory.md`, und `index.de.md` übersetzt die Seite eines Ordners. Eine Seite ohne Übersetzung zeigt in der deutschen Navigation den englischen Text, mit einem Hinweis.
+Die Website gibt es auf Englisch und Deutsch (`languages` in `clay.yaml`). Englisch ist das Original. Eine deutsche Seite liegt neben ihrem Original, mit `.de` vor `.md`: `docs/latest/guides/memory.de.md` übersetzt `docs/latest/guides/memory.md`, und `index.de.md` übersetzt die Seite eines Ordners. Eine Seite ohne Übersetzung zeigt in der deutschen Navigation den englischen Text, mit einem Hinweis.
 
 - Eine Änderung an einer englischen Seite aktualisiert ihre deutsche Übersetzung im selben Commit. Kannst du sie nicht übersetzen, lösch die deutsche Datei, statt sie veralten zu lassen: Der englische Rückfall ist besser als eine falsche Übersetzung.
 - Beginne eine neue Übersetzung mit `npx clay-doc@5 edit translate <page> --lang de`. Der Befehl kopiert das Original; übersetze dann den Text.
@@ -177,7 +177,7 @@ Die Website gibt es auf Englisch und Deutsch (`languages` in `clay.yaml`). Engli
 
 ## Die Website
 
-`clay.yaml` im Wurzelverzeichnis des Repositorys konfiguriert die Website; der [Workflow Deploy Docs](https://github.com/lGruenzweilHTL/marshal/blob/master/.github/workflows/docs.yaml) baut sie mit `npx clay-doc@5 build --strict` und veröffentlicht sie auf GitHub Pages, wenn sich auf `master` `docs/`, `clay.yaml` oder das OpenAPI-Dokument ändern.
+`clay.yaml` im Wurzelverzeichnis des Repositorys konfiguriert die Website; der [Workflow Deploy Docs](https://github.com/lGruenzweilHTL/marshal/blob/master/.github/workflows/docs.yaml) baut sie mit `npx clay-doc@5 build --strict` und veröffentlicht sie auf GitHub Pages, wenn sich auf `master` `docs/latest/`, `clay.yaml` oder das OpenAPI-Dokument ändern.
 
 Prüfe die Doku, bevor du pushst. Das dauert ein paar Sekunden und findet kaputte Links, Anker und Anfragezellen:
 

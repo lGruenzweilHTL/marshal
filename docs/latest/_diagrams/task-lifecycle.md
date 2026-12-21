@@ -2,7 +2,7 @@
 stateDiagram-v2
 %% Marshal: task lifecycle
 %% KEEP UP TO DATE: must match the task system, event bus and approval queue (task-system, event-bus, approval-queue
-%% specs). Update it together with task-lifecycle.de.md in the same change (see docs/diagrams/README.md).
+%% specs). Update it together with task-lifecycle.de.md in the same change (see docs/latest/diagrams/README.md).
     state "pending" as Pending
     state "waiting" as Waiting
     Waiting: at / cron / event / after / wakeup /<br/>approval decision

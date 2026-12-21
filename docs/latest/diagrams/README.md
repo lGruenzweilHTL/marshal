@@ -6,7 +6,7 @@ description: "Where the Mermaid diagrams live, how small they stay, when to upda
 
 # Maintaining the diagrams
 
-The diagrams are [Mermaid](https://mermaid.js.org) snippets in `docs/_diagrams/`, included with `<!--@include: ../_diagrams/<name>.md-->`, so each diagram has one file to edit. On GitHub the including page shows nothing, because the include is an HTML comment.
+The diagrams are [Mermaid](https://mermaid.js.org) snippets in `docs/latest/_diagrams/`, included with `<!--@include: ../_diagrams/<name>.md-->`, so each diagram has one file to edit. On GitHub the including page shows nothing, because the include is an HTML comment.
 
 | Diagram | Snippets | Language | Page |
 |---|---|---|---|

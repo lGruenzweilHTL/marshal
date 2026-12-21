@@ -64,7 +64,7 @@ projects and `npx clay-doc@5 check` until both pass.
 - [ ] The [package diagram](../concepts/architecture.md#the-parts) and, for new entities, the [data model](../diagrams/erd.md).
 - [ ] `deploy/config.example/`: the new section.
 - [ ] `src/Marshal.Demo`, if you changed an interface it simulates. A new integration is simulated only when a change adds it to the [demo mode](../guides/demo-mode.md) scope.
-- [ ] A guide in `docs/guides/integrations/<name>.md` and a section under `docs/configuration/marshal-yaml/`, listed in [`integrations`](../configuration/marshal-yaml/integrations.md).
+- [ ] A guide in `docs/latest/guides/integrations/<name>.md` and a section under `docs/latest/configuration/marshal-yaml/`, listed in [`integrations`](../configuration/marshal-yaml/integrations.md).
 - [ ] Rows in the [tool reference](../reference/tools.md); rule changes in the [risk tiers reference](../reference/risk-tiers.md); new secrets in the [secrets reference](../configuration/secrets-reference.md); new events or notification sources in their reference pages.
 - [ ] A line in `CHANGELOG.md`.
 

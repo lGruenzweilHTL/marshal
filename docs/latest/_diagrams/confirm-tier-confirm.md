@@ -3,7 +3,7 @@ sequenceDiagram
 %% Marshal: confirm-tier action, confirming
 %% KEEP UP TO DATE: must match the confirmation flow, pending action store and approval queue (risk-guard and
 %% approval-queue specs). Update it together with confirm-tier-confirm.de.md in the same change (see
-%% docs/diagrams/README.md).
+%% docs/latest/diagrams/README.md).
 %% Keep every message on one short line: the site draws sequence diagrams at build time, and multi-line labels overlap.
     participant User
     participant Flow as Confirmation<br/>flow

@@ -27,6 +27,10 @@ Read [`CLAUDE.md`](https://github.com/lGruenzweilHTL/marshal/blob/master/CLAUDE.
 - [Maintaining the diagrams](../diagrams/README.md)
 :::
 
+## Unreleased docs
+
+This site shows the docs of the latest release. The docs of the current `master` branch, with changes that are not released yet, are at [lgruenzweilhtl.github.io/marshal/next/](https://lgruenzweilhtl.github.io/marshal/next/). Every page there carries a banner that says so.
+
 ## Rules that shape every change
 
 - No implementation without an approved OpenSpec change. Specs in `openspec/specs/` win over code and docs.

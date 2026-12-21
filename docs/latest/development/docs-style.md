@@ -1,11 +1,11 @@
 ---
 icon: fa-solid fa-pen-nib
-description: "How to write and maintain the pages in docs/."
+description: "How to write and maintain the pages in docs/latest/."
 ---
 
 # Documentation style
 
-How to write and maintain the pages in `docs/`. Code style lives in [STYLE_GUIDE.md](https://github.com/lGruenzweilHTL/marshal/blob/master/STYLE_GUIDE.md).
+How to write and maintain the pages in `docs/latest/`. Code style lives in [STYLE_GUIDE.md](https://github.com/lGruenzweilHTL/marshal/blob/master/STYLE_GUIDE.md).
 
 ## Source of truth
 
@@ -98,7 +98,7 @@ Durations use the .NET `TimeSpan` format as in the example config (`"00:00:08"`,
 The pages are written in [Clay Flavored Markdown](https://clay-doc.github.io/clay-example-repo/writing/markdown.html) (CFM): GitHub-flavored Markdown plus alerts and components. [Clay](https://clay-doc.github.io/clay-example-repo/) builds them into the documentation site (see [the site](#the-site)). Components stay readable as plain text, so every page still reads well on GitHub.
 
 - Headings: one `#` per page, then `##` and `###`. Do not skip levels. Sentence case ("Before you start").
-- Links between pages are relative and include the `.md` extension: `[risk tiers](../reference/risk-tiers.md)`. Link to a heading with `#anchor`. Link to files outside `docs/` (`CONTRIBUTING.md`, `STYLE_GUIDE.md`) by their full GitHub URL; the site does not contain them.
+- Links between pages are relative and include the `.md` extension: `[risk tiers](../reference/risk-tiers.md)`. Link to a heading with `#anchor`. Link to files outside `docs/latest/` (`CONTRIBUTING.md`, `STYLE_GUIDE.md`) by their full GitHub URL; the site does not contain them.
 - Callouts use GitHub alerts, sparingly:
   - `> [!NOTE]` extra context
   - `> [!TIP]` a better way
@@ -108,7 +108,7 @@ The pages are written in [Clay Flavored Markdown](https://clay-doc.github.io/cla
 - Shell examples use `sh` and no prompt character. Replace values the reader must change with `<angle-brackets>`.
 - YAML examples must be valid and must match the real schema. Never put a secret value in a YAML example; reference a secret name, as `/config` requires.
 - Tables for keys, flags, events and tools. Prose for everything else.
-- Images go in `docs/images/` and need meaningful alt text. Diagrams are `mermaid` snippets in `docs/_diagrams/`, included by the page that explains them, never images; keep each one small ([maintaining the diagrams](../diagrams/README.md)).
+- Images go in `docs/latest/images/` and need meaningful alt text. Diagrams are `mermaid` snippets in `docs/latest/_diagrams/`, included by the page that explains them, never images; keep each one small ([maintaining the diagrams](../diagrams/README.md)).
 - File names: lowercase, hyphen-separated, `.md`.
 
 ### Components
@@ -142,7 +142,7 @@ Every page starts with front matter:
 
 ## Translations
 
-The site is in English and German (`languages` in `clay.yaml`). English is the original. A German page sits next to its original with `.de` before `.md`: `docs/guides/memory.de.md` translates `docs/guides/memory.md`, and `index.de.md` translates a folder's page. A page without a translation shows the English text in the German navigation, with a note.
+The site is in English and German (`languages` in `clay.yaml`). English is the original. A German page sits next to its original with `.de` before `.md`: `docs/latest/guides/memory.de.md` translates `docs/latest/guides/memory.md`, and `index.de.md` translates a folder's page. A page without a translation shows the English text in the German navigation, with a note.
 
 - A change to an English page updates its German translation in the same commit. If you cannot translate it, delete the German file instead of leaving it outdated: the English fallback is better than a wrong translation.
 - Start a new translation with `npx clay-doc@5 edit translate <page> --lang de`. It copies the original; then translate the text.
@@ -177,7 +177,7 @@ The site is in English and German (`languages` in `clay.yaml`). English is the o
 
 ## The site
 
-`clay.yaml` at the repository root configures the site; the [Deploy Docs workflow](https://github.com/lGruenzweilHTL/marshal/blob/master/.github/workflows/docs.yaml) builds it with `npx clay-doc@5 build --strict` and publishes it on GitHub Pages when `docs/`, `clay.yaml` or the OpenAPI document change on `master`.
+`clay.yaml` at the repository root configures the site; the [Deploy Docs workflow](https://github.com/lGruenzweilHTL/marshal/blob/master/.github/workflows/docs.yaml) builds it with `npx clay-doc@5 build --strict` and publishes it on GitHub Pages when `docs/latest/`, `clay.yaml` or the OpenAPI document change on `master`.
 
 Before you push, check the docs. It takes a few seconds and catches broken links, anchors and request cells:
 
