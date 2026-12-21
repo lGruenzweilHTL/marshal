@@ -5,7 +5,7 @@ description: "Wie ein Release von Marshal gebaut und veröffentlicht wird und we
 
 # Release-Ablauf
 
-Wie ein Release von Marshal gebaut und veröffentlicht wird. Es gibt zwei Workflows: `.github/workflows/docs.yaml` veröffentlicht die Doku-Website, und `.github/workflows/ci.yaml` prüft jeden Push auf `master` und jeden Pull Request. Images veröffentlicht noch nichts; Releases werden von Hand getaggt.
+Wie ein Release von Marshal gebaut und veröffentlicht wird. Es gibt drei Workflows: `.github/workflows/ci.yaml` prüft jeden Push auf `master` und jeden Pull Request, `.github/workflows/docs.yaml` veröffentlicht die Doku-Website (siehe [Die Doku-Seite](#die-doku-seite)), und `.github/workflows/release.yaml` veröffentlicht ein Release, wenn `release` gepusht wird (siehe [Release durchführen](#release-durchführen)).
 
 ## Versionen
 
@@ -59,14 +59,27 @@ Eine inkompatible Änderung an einer veröffentlichten API-Version braucht statt
 
 Pull Requests brechen ihre eigenen älteren Läufe ab. Die Jobs haben nur Lesezugriff auf das Repository und veröffentlichen nichts.
 
-## Checkliste für ein Release
+## Release durchführen
+
+Ein Push auf den Branch `release` veröffentlicht die Version aus `<Version>` in `Directory.Build.props`. Versionen und Changelog ändern Menschen; der Workflow pusht nie einen Commit.
 
 ::: steps
-1. **Prüfen.** Jede Änderung ist archiviert. Alle .NET-Testprojekte, `npm test` und `npm run build` laufen durch. Diagramme und Doku passen zum Code.
-2. **Version.** Setz die App-Version.
-3. **Changelog.** Verschieb die Einträge unter `[Unreleased]` in `CHANGELOG.md` (Keep a Changelog) unter die neue Version. Nenn Migrationen, neue API-Versionen und Konfigurationsänderungen; die [Anleitung zum Aktualisieren](../installation/upgrading.md) muss sie erwähnen.
-4. **Bauen und taggen.** `docker build -t marshal:<version> .`, `git tag v<version>`, beides pushen.
+1. **Prüfen.** Jede Änderung ist archiviert. Diagramme und Doku passen zum Code. `master` ist grün.
+2. **Version.** Setz `<Version>` in `Directory.Build.props` auf das neue `x.y.z`.
+3. **Changelog.** Benenn `[Unreleased]` in `CHANGELOG.md` (Keep a Changelog) in `[x.y.z] - <Datum>` um und leg darüber ein neues, leeres `[Unreleased]` an. Nenn Migrationen, neue API-Versionen und Konfigurationsänderungen; die [Anleitung zum Aktualisieren](../installation/upgrading.md) muss sie erwähnen.
+4. **Mergen und pushen.** Auf `master` committen, dann `git switch release && git merge master && git push origin release`.
 :::
+
+Der Workflow `.github/workflows/release.yaml` führt danach diese Jobs aus, immer nur ein Release gleichzeitig (`concurrency: release`, nie abgebrochen):
+
+| Job | Macht |
+|---|---|
+| `preflight` | Führt `scripts/release-preflight.mjs` aus. Bricht ab, wenn `<Version>` nicht `x.y.z` ist, der Tag `v<version>` existiert oder der Changelog keinen Abschnitt `## [<version>]` hat. Gibt Version und Abschnitt weiter. |
+| `checks` | Ruft `ci.yaml` auf: jedes .NET-Testprojekt, die Web-Tests und den Build sowie die [Prüfungen](#prüfungen). |
+| `publish` | Pusht `ghcr.io/lgruenzweilhtl/marshal` als `<x.y.z>`, `<x.y>` und `latest` (linux/amd64, OCI-Labels, Build-Argumente `VERSION` und `REVISION`). Danach pusht es den Tag `v<version>` und legt das GitHub Release an, mit dem Changelog-Abschnitt als Notizen und den Dateien `install.sh` und `update.sh` (Version eingetragen) sowie `compose.yaml` (`deploy/docker-compose.yml`, auf das Image `<x.y.z>` festgelegt). |
+| `docs` | Ruft `docs.yaml` auf, sodass das neue Release unter `/` liegt und die alten API-Versionen eingefroren bleiben. |
+
+Ein fehlgeschlagener Job stoppt alles danach, ein Release ohne grüne Prüfungen veröffentlicht also nichts. Beim ersten Release muss außerdem das GHCR-Paket einmalig von Hand auf öffentlich gestellt werden.
 
 ## Prüfen, ob es funktioniert
 

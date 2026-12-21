@@ -5,7 +5,7 @@ description: "How a Marshal release is built and published, and the checks that 
 
 # Release process
 
-How a Marshal release is built and published. Two workflows exist: `.github/workflows/docs.yaml` deploys the docs site (see [the docs site](#the-docs-site)), and `.github/workflows/ci.yaml` checks every push to `master` and every pull request. Nothing publishes images yet; releases are tagged by hand.
+How a Marshal release is built and published. Three workflows exist: `.github/workflows/ci.yaml` checks every push to `master` and every pull request, `.github/workflows/docs.yaml` deploys the docs site (see [the docs site](#the-docs-site)), and `.github/workflows/release.yaml` publishes a release when `release` is pushed (see [Releasing](#releasing)).
 
 ## Versions
 
@@ -59,14 +59,27 @@ A breaking change to a published API version needs a new API version instead ([A
 
 Pull requests cancel their own older runs. The jobs have read-only repository access and publish nothing.
 
-## Release checklist
+## Releasing
+
+A push to the `release` branch releases the version in `<Version>` of `Directory.Build.props`. People change versions and the changelog; the workflow never pushes a commit.
 
 ::: steps
-1. **Verify.** Every change is archived. All .NET test projects, `npm test`, and `npm run build` pass. Diagrams and docs match the code.
-2. **Version.** Set the app version.
-3. **Changelog.** Move the `[Unreleased]` entries of `CHANGELOG.md` (Keep a Changelog) under the new version. Call out migrations, new API versions and config changes; the [upgrading guide](../installation/upgrading.md) must mention them.
-4. **Build and tag.** `docker build -t marshal:<version> .`, `git tag v<version>`, push both.
+1. **Verify.** Every change is archived. Diagrams and docs match the code. `master` is green.
+2. **Version.** Set `<Version>` in `Directory.Build.props` to the new `x.y.z`.
+3. **Changelog.** Rename `[Unreleased]` in `CHANGELOG.md` (Keep a Changelog) to `[x.y.z] - <date>` and add a fresh empty `[Unreleased]` above it. Call out migrations, new API versions and config changes; the [upgrading guide](../installation/upgrading.md) must mention them.
+4. **Merge and push.** Commit on `master`, then `git switch release && git merge master && git push origin release`.
 :::
+
+The workflow `.github/workflows/release.yaml` then runs these jobs, one release at a time (`concurrency: release`, never cancelled):
+
+| Job | Does |
+|---|---|
+| `preflight` | Runs `scripts/release-preflight.mjs`. Stops when `<Version>` is not `x.y.z`, tag `v<version>` exists, or the changelog has no `## [<version>]` section. Passes the version and the section on. |
+| `checks` | Calls `ci.yaml`: every .NET test project, the web tests and build, and the [gates](#gates). |
+| `publish` | Pushes `ghcr.io/lgruenzweilhtl/marshal` as `<x.y.z>`, `<x.y>` and `latest` (linux/amd64, OCI labels, `VERSION` and `REVISION` build arguments). Then it pushes the tag `v<version>` and creates the GitHub Release with the changelog section as notes and the assets `install.sh` and `update.sh` (version filled in) and `compose.yaml` (`deploy/docker-compose.yml` pinned to the `<x.y.z>` image). |
+| `docs` | Calls `docs.yaml`, so the new release is at `/` and the old API versions stay frozen. |
+
+A failing job stops everything after it, so a release without green checks publishes nothing. The first release also needs the GHCR package set to public, once, by hand.
 
 ## Check that it works
 

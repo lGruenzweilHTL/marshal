@@ -121,7 +121,8 @@ jobs:
         run: dotnet publish src/Marshal.Api/Marshal.Api.csproj --configuration Release --output "$RUNNER_TEMP/app"
 
       - name: Export the API documents
-        run: $RUNNER_TEMP/app/marshal --export-openapi-dir "$RUNNER_TEMP/openapi"
+        run: |
+          "$RUNNER_TEMP/app/marshal" --export-openapi-dir "$RUNNER_TEMP/openapi"
 
       - name: Contract gate
         run: node scripts/check-contract.mjs --current "$RUNNER_TEMP/openapi"
@@ -140,7 +141,7 @@ jobs:
         run: |
           files=$(git ls-files '*.sh')
           if [ -n "$files" ]; then
-            # shellcheck is preinstalled on the hosted runner; word splitting of the file list is intended
+            # The hosted runner has it preinstalled; splitting the file list into arguments is intended
             # shellcheck disable=SC2086
             shellcheck $files
           fi
