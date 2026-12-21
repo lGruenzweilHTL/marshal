@@ -34,16 +34,16 @@
 
 ## 6. `marshal init`
 
-- [ ] 6.1 Add `ISetupPrompter`, `ISetupWriter` and `ITerminal` with a scripted fake prompter, an in-memory writer and a recording fake terminal in `Marshal.Testing`
-- [ ] 6.2 Write failing `TerminalRenderer` tests against the fake terminal: title, gutter, open and collapsed questions, arrow-key selection, hidden secret input, warning, error and summary lines; 24-bit and 256-color codes by `COLORTERM`; plain numbered prompts and no escape codes with `NO_COLOR` or without a TTY
-- [ ] 6.3 Implement `TerminalRenderer` and `ConsolePrompter` (design D7, Look); verify 6.2 passes, and look at a real run in a terminal next to `npx clay-doc@5 check` to compare the style
+- [x] 6.1 Add `ISetupPrompter`, `ISetupWriter` and `ITerminal` with a scripted fake prompter, an in-memory writer and a recording fake terminal in `Marshal.Testing`
+- [x] 6.2 Write failing `TerminalRenderer` tests against the fake terminal: title, gutter, open and collapsed questions, arrow-key selection, hidden secret input, warning, error and summary lines; 24-bit and 256-color codes by `COLORTERM`; plain numbered prompts and no escape codes with `NO_COLOR` or without a TTY
+- [x] 6.3 Implement `TerminalRenderer` and `ConsolePrompter` (design D7, Look); verify 6.2 passes, and look at a real run in a terminal next to `npx clay-doc@5 check` to compare the style
 - [ ] 6.4 Write failing wizard tests: question order and defaults, input re-asked on invalid values (URL, proxy address or CIDR, model names), demo-only path, OIDC and local paths, `--non-interactive` with an answers file and the missing-answer list, secrets never accepted as option values
 - [ ] 6.5 Implement `SetupWizard` and `AnswersPrompter`; verify 6.4 passes
 - [ ] 6.6 Write failing `SetupRenderer` tests: `marshal.yaml` from the embedded example with comments kept (through `IYamlPatcher`), secret names only in `config/`, one secret file per secret with mode 600 and the image's `app` owner, `compose.yaml` pinned to the version with Docker secrets wired, existing files kept unless confirmed or `--force`
 - [ ] 6.7 Implement `SetupRenderer` and `FileSetupWriter`; verify 6.6 passes
 - [ ] 6.8 Write failing tests that `SetupValidator` reports the same errors as `ConfigurationStage.Check` for a broken written config (key named, non-zero exit) and passes for every wizard path in 6.4
 - [ ] 6.9 Implement `SetupValidator` and `InitCommand` (also writing `update.sh`), and dispatch `init` in `MarshalCli`; verify 6.8 passes and `docker run --rm -it -v ./tmp:/out <image> init --out /out` produces a folder where `docker compose up` starts Marshal and `/health` answers
-- [ ] 6.10 Document `marshal init` in `docs/reference/cli.md` and the quick start (English and German); verify `clay check`
+- [x] 6.10 Document `marshal init` in `docs/reference/cli.md` and the quick start (English and German); verify `clay check`
 
 ## 7. `install.sh`
 
