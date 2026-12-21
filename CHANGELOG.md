@@ -6,6 +6,14 @@ All notable changes to Marshal are documented here. The format follows [Keep a C
 
 ### Added
 
+- Published image `ghcr.io/lgruenzweilhtl/marshal` (tags `x.y.z`, `x.y`, `latest`) and a release workflow: pushing the `release` branch checks, publishes the image, tags `v<version>`, creates the GitHub Release from the changelog section and deploys the docs.
+- Checks on every push to `master` and every pull request (build, all test projects, web tests and build, docs check, script tests, `shellcheck`, Docker build), and gates that fail on a breaking change to a published API version or a docs version that is not the API version.
+- Docs for `master` at `/marshal/next/` with an "unreleased" banner; docs versions follow the API version and are frozen automatically from release tags.
+- `marshal init` sets up a new instance: a wizard (or `--non-interactive` with an answers file) that writes `config/`, secret files and a `compose.yaml` pinned to the image version, and validates the result.
+- `install.sh`, a one-line installer that checks Docker and runs `marshal init` from the image.
+- `update.sh` updates an installation to a release: backup, config migration, new image, health check and rollback.
+- `marshal backup [--label <name>]` writes a backup that is never pruned; `marshal migrate-config` applies config migrations between two versions while keeping comments.
+- `marshal --export-openapi-dir <dir>` exports every API version, and `marshal --print-api-version` prints the newest one.
 - Plugins: folders in `/config/plugins/<id>/` with a `plugin.yaml`, a JavaScript file and optional skills add tools to Marshal. Scripts run in a sandbox without file, process or direct network access and reach only the servers the plugin declares. A plugin is inactive until an admin approves its exact files under System > Configuration; any change needs a new approval.
 - `/config/plugins.yaml` with server URLs, secret names and settings of plugins, editable in the config editor.
 - `marshal plugins validate <dir>` checks a plugin folder without starting Marshal.
@@ -14,6 +22,7 @@ All notable changes to Marshal are documented here. The format follows [Keep a C
 
 ### Changed
 
+- `deploy/docker-compose.yml` uses the published image instead of building from source (the build stays as a commented alternative).
 - The Proxmox integration is now a plugin that is part of Marshal. Its configuration, tools and tiers are unchanged and it needs no approval.
 - Messages of rejected skills name the full path (`skills/<name>/SKILL.md`).
 - YAML files in `/config` nested deeper than 100 levels are rejected.
@@ -33,6 +42,7 @@ All notable changes to Marshal are documented here. The format follows [Keep a C
 
 ### Fixed
 
+- The docs stylesheet link no longer returns 404 on the published site.
 - The web app reconnects live events after a lost connection and shows when it is offline, reloads once on a stale code chunk, and shows stream errors, failed loads and failed printer controls instead of hiding them.
 - Tool timeouts and unavailable tools have their own codes (`tool.timeout`, `tool.unavailable`); only transport errors drop an MCP connection.
 - Audit writes after an approved action no longer turn a successful action into an error, and MCP and widget runs always complete.

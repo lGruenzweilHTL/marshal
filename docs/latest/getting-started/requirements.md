@@ -13,8 +13,7 @@ What you need before you install Marshal.
 | Item | Requirement |
 |---|---|
 | Operating system | Linux host with Docker Engine and the Compose plugin (`docker compose`) |
-| Source | A clone of the Marshal repository. There is no published image; you build it |
-| Build resources | The image build compiles .NET and the web app. Plan for 4 vCPUs and 8 GB RAM |
+| Image | The published image `ghcr.io/lgruenzweilhtl/marshal`; no clone of the repository is needed. Building from source is optional and needs about 4 vCPUs and 8 GB RAM |
 | Port | 8080 for Marshal (HTTP) |
 | Storage | Space for `/data`. Artifacts default to a quota of 5120 MB per user (`artifacts.quotaMb`) |
 

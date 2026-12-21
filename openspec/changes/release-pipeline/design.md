@@ -81,7 +81,7 @@ This happens after the one-time move of master's docs into `docs/latest/` (`clay
 
 New interfaces, each with one v1 implementation:
 
-- `ISetupPrompter` (`Ask(Question<T>)`, `Confirm`, `AskSecret`, `Info`). v1 implementations: `ConsolePrompter` (reads from the console, hides secret input) and `AnswersPrompter` (non-interactive: options plus `--answers <file.yaml>`, secrets from `--secret <name>=@<file>` or `-` for stdin). Tests use a scripted fake from `Marshal.Testing`.
+- `ISetupPrompter` (`Ask(SetupQuestion)`, which returns the answer as a string, plus `Confirm`, `AskSecret`, `Info`). The setup interfaces live in `Marshal.Abstractions/Setup`. v1 implementations: `ConsolePrompter` (reads from the console, hides secret input) and `AnswersPrompter` (non-interactive: options plus `--answers <file.yaml>`, secrets from `--secret <name>=@<file>` or `-` for stdin). Tests use a scripted fake from `Marshal.Testing`.
 - `ISetupWriter` (writes files, honours keep or overwrite, sets mode and owner). v1: `FileSetupWriter`. Tests: an in-memory fake.
 - `ITerminal` (write, read a key, read a line, is-interactive, supports-color, width). v1: `SystemTerminal` over `Console`. Tests: a fake that records the output and plays back keys.
 
@@ -93,7 +93,7 @@ New interfaces, each with one v1 implementation:
 
 ### D8. `install.sh`
 
-POSIX `sh`, no bashisms, checked with `shellcheck` in CI. The release replaces a `MARSHAL_VERSION=__VERSION__` placeholder with the version (asset copy only, the repository file keeps the placeholder and defaults to `latest`). Prompts read from `/dev/tty`, and `docker run -it ... </dev/tty` keeps the wizard interactive under `curl | sh`. The script refuses to run as root unless `--allow-root` is given, prints every Docker command before running it, and finally asks whether to run `docker compose up -d`. `install.sh` and `update.sh` source the same small style block (copied into both at release, from `scripts/style.sh`) that prints the gutter, markers and colors with `printf`, following `NO_COLOR` and `[ -t 1 ]` like the renderer.
+POSIX `sh`, no bashisms, checked with `shellcheck` in CI. The release replaces a `MARSHAL_VERSION=__VERSION__` placeholder with the version (asset copy only, the repository file keeps the placeholder and defaults to `latest`). Prompts read from `/dev/tty`, and `docker run -it ... </dev/tty` keeps the wizard interactive under `curl | sh`. The script refuses to run as root unless `--allow-root` is given, prints every Docker command before running it, and finally asks whether to run `docker compose up -d`. `install.sh` and `update.sh` carry the same small style block inline (they run alone, so nothing is copied at release). `scripts/style.test.mjs` checks that both copies match `scripts/style.sh`. The block prints the gutter, markers and colors with `printf`, following `NO_COLOR` and `[ -t 1 ]` like the renderer.
 
 ### D9. `update.sh`, `marshal backup` and config migrations
 
@@ -102,17 +102,17 @@ POSIX `sh`, no bashisms, checked with `shellcheck` in CI. The release replaces a
 2. Lists releases with `curl` from the public GitHub REST API (`/repos/lGruenzweilHTL/marshal/releases`, no token). It picks the newest non-prerelease with the same major, or `--to`; a higher major needs `--major`.
 3. Downloads the target's `update.sh`; if it differs, `exec`s it with the same arguments plus `--resumed`.
 4. Prints the changelog sections in between (taken from each release body) and asks.
-5. Backs up: `docker compose exec -T marshal marshal backup --label pre-<target>`, then copies `compose.yaml` and `config/` to `backups/<stamp>/`. Secret files stay where they are, because the update never touches them.
+5. Pulls the target image first, so a failed pull stops before anything changes. Then backs up: `docker compose exec -T marshal marshal backup --label pre-<target>`, then copies `compose.yaml` and `config/` to `backups/<stamp>/`. Secret files stay where they are, because the update never touches them.
 6. Runs `docker run --rm --user 0 -v "$PWD:/out" <target image> migrate-config --from <current> --dir /out/config --host-uid <uid>`.
-7. Rewrites the tag on that `image:` line with `sed` (only that line, with a check that exactly one line changed), then runs `docker compose pull marshal` and `docker compose up -d`.
-8. Polls `GET /health` through `docker compose exec -T marshal` for up to 3 minutes; it does not depend on the published port.
+7. Rewrites the tag on that `image:` line with `sed` (only that line, with a check that exactly one line changed), then runs `docker compose up -d` (the image is already pulled).
+8. Polls `GET /health` for up to 3 minutes with bash's `/dev/tcp` inside the container (`docker compose exec -T marshal`), because the runtime image has no `curl`; it does not depend on the published port. After success, the installed `update.sh` is replaced with the target's copy.
 9. On failure: restores the copied files, then runs `docker compose up -d` with the old tag. If the log of the failed start contains "Applied N pending database migrations", it prints the restore steps from the backups guide.
 
 **`marshal backup`** (`BackupCommand`): runs the existing backup job (the same code as `system-backup`) through the CLI dispatch, with a folder suffix `-manual` or `-<label>`. That suffix doesn't match the dated pattern, so `backupCopies` pruning never deletes it.
 
 **Config migrations** (new in `Marshal.Core/Configuration/Migrations`):
-- `IConfigMigration` (`From` and `To` versions, `Apply(ConfigFolder, IYamlPatcher) → Result<IReadOnlyList<string>>`, with the changes listed). v1 implementations: none needed yet, so the first release ships an empty list plus a test-only sample migration that proves the runner.
-- `ConfigMigrationRunner` orders migrations by `To`, applies those with `From >= current` and `To <= target`, writes atomically through the existing config file store, then validates like `SetupValidator`. The runner is idempotent: a second run lists no changes.
+- `IConfigMigration` (a `To` version only, `Apply(ConfigFolder, IYamlPatcher) → Result<IReadOnlyList<string>>`, with the changes listed). v1 implementations: none needed yet, so the first release ships an empty list plus a test-only sample migration that proves the runner.
+- `ConfigMigrationRunner` orders migrations by `To`, applies those with `current < To <= target`, writes atomically through the existing config file store, then validates like `SetupValidator`. The runner is idempotent: a second run lists no changes.
 
 A breaking config change in a future release then means a migration class with tests, and the update applies it for the operator. That is what makes major upgrades manageable.
 

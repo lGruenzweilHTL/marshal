@@ -63,7 +63,7 @@
 
 ## 9. Release workflow
 
-- [ ] 9.1 Write `.github/workflows/release.yaml` (design D1, D2, D6): `preflight`, `checks` via `ci.yaml`, `publish` (buildx push of three tags with `VERSION`/`REVISION`, `git tag`, GitHub Release with the changelog section, `install.sh` and `update.sh` with the version filled in, and `compose.yaml` pinned to `x.y.z`), and `docs` via `docs.yaml`; `concurrency: release`
+- [x] 9.1 Write `.github/workflows/release.yaml` (design D1, D2, D6): `preflight`, `checks` via `ci.yaml`, `publish` (buildx push of three tags with `VERSION`/`REVISION`, `git tag`, GitHub Release with the changelog section, `install.sh` and `update.sh` with the version filled in, and `compose.yaml` pinned to `x.y.z`), and `docs` via `docs.yaml`; `concurrency: release`
 - [ ] 9.2 Rehearse on a fork or with a throwaway version `0.1.1-rc.1` pushed to a test branch wired like `release`: verify image tags and labels on GHCR, the tag, the release notes and assets, then delete the rehearsal tag, release and image
 - [ ] 9.3 Create the `release` branch from master; describe the release steps (bump `<Version>`, date the changelog section, merge into `release`, push) in `release-process.md` (English and German) in place of the hand-made checklist; verify `clay check`
 
