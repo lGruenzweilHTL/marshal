@@ -8,6 +8,27 @@ description: "Build the Marshal image and run it with Docker Compose."
 
 Run the published Marshal image with Docker Compose. You need no clone of the repository: the compose file is one download, and the image carries the example configuration.
 
+## Install script
+
+The quickest way is `install.sh`. It checks Docker and the Compose plugin, runs the setup wizard of the Marshal image in a one-shot container (the same as [`marshal init`](../reference/cli.md#marshal-init)), and asks whether to run `docker compose up -d`. It prints every Docker command before it runs it.
+
+```sh
+curl -fsSL https://github.com/lGruenzweilHTL/marshal/releases/latest/download/install.sh | sh
+```
+
+The questions are read from the terminal, so the pipe works. Run it as your own user (in the `docker` group), not as root.
+
+| Option | Effect |
+|---|---|
+| `--dir <folder>` | The install folder. Without it the script asks and suggests `./marshal`. |
+| `--version <x.y.z>` | The image version to install. The script of a release installs that release; without it a copy from the repository installs `latest`. |
+| `--allow-root` | Run as root. Refused by default, because the installed files would belong to root. |
+| `--yes` | Do not ask for the folder (use `./marshal`). |
+| `--start`, `--no-start` | Start Marshal at the end without asking, or never. Without a terminal the script does not start it. |
+| `-- <options>` | Everything after `--` goes to `marshal init`, for example `-- --non-interactive --answers answers.yaml`. |
+
+Without Docker the script stops with a link to the [requirements](../getting-started/requirements.md) and writes nothing. The folder it creates holds `compose.yaml`, `config/`, `secrets/` and [`update.sh`](upgrading.md). The steps below do the same by hand.
+
 ## Before you start
 
 - The [requirements](../getting-started/requirements.md).

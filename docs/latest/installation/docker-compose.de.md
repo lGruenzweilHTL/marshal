@@ -8,6 +8,27 @@ description: "Baue das Marshal-Image und betreibe es mit Docker Compose."
 
 Betreibe das veröffentlichte Marshal-Image mit Docker Compose. Du brauchst keinen Klon des Repositorys: Die Compose-Datei ist ein Download, und das Image enthält die Beispielkonfiguration.
 
+## Installationsskript
+
+Am schnellsten geht es mit `install.sh`. Das Skript prüft Docker und das Compose-Plugin, startet den Einrichtungsassistenten des Marshal-Images in einem Einmal-Container (derselbe wie [`marshal init`](../reference/cli.md#marshal-init)) und fragt, ob es `docker compose up -d` ausführen soll. Jeden Docker-Befehl zeigt es an, bevor es ihn ausführt.
+
+```sh
+curl -fsSL https://github.com/lGruenzweilHTL/marshal/releases/latest/download/install.sh | sh
+```
+
+Die Fragen liest es vom Terminal, daher funktioniert die Pipe. Starte es als dein eigener Benutzer (in der Gruppe `docker`), nicht als root.
+
+| Option | Wirkung |
+|---|---|
+| `--dir <Ordner>` | Der Installationsordner. Ohne die Option fragt das Skript und schlägt `./marshal` vor. |
+| `--version <x.y.z>` | Die zu installierende Image-Version. Das Skript eines Releases installiert dieses Release; eine Kopie aus dem Repository installiert ohne die Option `latest`. |
+| `--allow-root` | Als root ausführen. Standardmäßig abgelehnt, weil die installierten Dateien sonst root gehören. |
+| `--yes` | Nicht nach dem Ordner fragen (`./marshal` verwenden). |
+| `--start`, `--no-start` | Marshal am Ende ohne Nachfrage starten oder nie. Ohne Terminal startet das Skript es nicht. |
+| `-- <Optionen>` | Alles nach `--` geht an `marshal init`, zum Beispiel `-- --non-interactive --answers answers.yaml`. |
+
+Ohne Docker bricht das Skript mit einem Link zu den [Voraussetzungen](../getting-started/requirements.md) ab und schreibt nichts. Der Ordner, den es anlegt, enthält `compose.yaml`, `config/`, `secrets/` und [`update.sh`](upgrading.md). Die folgenden Schritte machen dasselbe von Hand.
+
 ## Bevor du anfängst
 
 - Die [Voraussetzungen](../getting-started/requirements.md).

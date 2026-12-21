@@ -102,7 +102,13 @@ Marshal understands and answers in both **English** and **German**.
 
 ## Getting started
 
-There is no published image yet; Marshal is built from this repository with Docker. The [quick start](docs/latest/getting-started/quick-start.md) walks you through configuring, starting and connecting Marshal to Home Assistant.
+Install Marshal with one command (it needs Docker with Compose; run it as your own user):
+
+```sh
+curl -fsSL https://github.com/lGruenzweilHTL/marshal/releases/latest/download/install.sh | sh
+```
+
+The script asks a few questions, writes `compose.yaml`, `config/` and `secrets/` from the published image and offers to start it. Update later with the `update.sh` it leaves next to `compose.yaml`. The [quick start](docs/latest/getting-started/quick-start.md) walks you through configuring, starting and connecting Marshal to Home Assistant.
 
 - Everything Marshal stores lives in `/data`; `/config` holds no secrets and can live in git.
 - The full list of settings is in the [configuration reference](docs/latest/configuration/index.md).

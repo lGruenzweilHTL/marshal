@@ -16,7 +16,16 @@ Richte Marshal mit einem Befehl ein, starte es mit Ollama und HTTPS und melde di
 ## Schritte
 
 ::: steps
-1. **Starte den Einrichtungsassistenten**
+1. **Starte das Installationsskript**
+
+   ```sh
+   curl -fsSL https://github.com/lGruenzweilHTL/marshal/releases/latest/download/install.sh | sh
+   cd marshal
+   ```
+
+   Das Skript prüft, ob Docker und Compose vorhanden sind, fragt nach dem Installationsordner (nimm `./marshal`), startet den Einrichtungsassistenten des Marshal-Images (den Befehl zeigt es vorher an) und fragt, ob Marshal starten soll. Antworte mit Nein: Die nächsten Schritte richten zuerst HTTPS ein. Starte es als dein eigener Benutzer, nicht als root. Siehe [`install.sh`](../installation/docker-compose.md#installationsskript).
+
+   Willst du nur den Assistenten ohne das Skript starten:
 
    ```sh
    docker run --rm -it --user 0 -v "$PWD/marshal:/out" ghcr.io/lgruenzweilhtl/marshal:latest init --out /out --host-uid "$(id -u)"
