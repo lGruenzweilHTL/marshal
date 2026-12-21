@@ -20,6 +20,8 @@ Ohne Argumente startet das Programm den Webserver. Das erste Argument wählt ein
 | `marshal demo <command>` | Entfernt die Demo-Daten oder legt sie an. |
 | `marshal plugins validate <dir>` | Prüft einen Plugin-Ordner. |
 | `marshal --export-openapi <file>` | Schreibt das OpenAPI-Dokument und beendet sich. |
+| `marshal --export-openapi-dir <dir>` | Schreibt das OpenAPI-Dokument jeder unterstützten API-Version und beendet sich. |
+| `marshal --print-api-version` | Gibt die neueste API-Version aus und beendet sich. |
 
 Alle anderen Argumente gehen als Konfigurationsargumente an den ASP.NET-Core-Host. Marshal definiert keine weiteren Flags.
 
@@ -160,7 +162,23 @@ Ein ungültiges Plugin gibt jeden Fehler als `file:line:column: message` auf der
 marshal --export-openapi <file>
 ```
 
-Schreibt das OpenAPI-Dokument v1 nach `<file>`, ohne den Server zu starten, und legt fehlende Elternverzeichnisse an. Die Liste `servers` fehlt, weil die Weboberfläche die API auf ihrem eigenen Ursprung aufruft. Der Web-Build nutzt das, um seine API-Typen zu erzeugen (`npm run gen:api`). Ohne Dateiargument gibt es `Usage: marshal --export-openapi <file>` aus und endet mit `2`. Siehe [OpenAPI](../api/openapi.md).
+Schreibt das OpenAPI-Dokument v1 nach `<file>`, ohne den Server zu starten, und legt fehlende Elternverzeichnisse an. Die Liste `servers` fehlt, weil die Weboberfläche die API auf ihrem eigenen Ursprung aufruft. Der Web-Build nutzt das, um seine API-Typen zu erzeugen (`npm run gen:api`). Ohne Dateiargument gibt es eine Hilfezeile aus und endet mit `2`. Siehe [OpenAPI](../api/openapi.md).
+
+## `marshal --export-openapi-dir`
+
+```sh
+marshal --export-openapi-dir <dir>
+```
+
+Schreibt pro unterstützter API-Version eine Datei `v<major>.json` (zum Beispiel `v1.json`) nach `<dir>` und legt das Verzeichnis bei Bedarf an. Jede Datei hat denselben Inhalt wie die Ausgabe von `marshal --export-openapi`. Die Release-Prüfungen vergleichen damit jede veröffentlichte Version mit dem letzten Release. Ohne Verzeichnisargument gibt es eine Hilfezeile aus und endet mit `2`.
+
+## `marshal --print-api-version`
+
+```sh
+marshal --print-api-version
+```
+
+Gibt die neueste unterstützte API-Version als `major.minor` aus (zum Beispiel `1.0`) und endet mit `0`. Es startet nichts und liest keine Konfiguration. Die Release-Prüfungen vergleichen sie mit der Docs-Version in `clay.yaml`.
 
 ## Umgebung
 

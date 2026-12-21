@@ -20,6 +20,8 @@ With no arguments the executable starts the web server. The first argument selec
 | `marshal demo <command>` | Removes or seeds the demo data. |
 | `marshal plugins validate <dir>` | Checks a plugin folder. |
 | `marshal --export-openapi <file>` | Writes the OpenAPI document and exits. |
+| `marshal --export-openapi-dir <dir>` | Writes the OpenAPI document of every supported API version and exits. |
+| `marshal --print-api-version` | Prints the newest API version and exits. |
 
 Any other arguments go to the ASP.NET Core host as configuration arguments. Marshal does not define further flags.
 
@@ -160,7 +162,23 @@ An invalid plugin prints every error as `file:line:column: message` to standard 
 marshal --export-openapi <file>
 ```
 
-Writes the v1 OpenAPI document to `<file>` without starting the server, and creates missing parent directories. The `servers` list is left out because the web UI calls the API on its own origin. The web build uses this to generate its API types (`npm run gen:api`). Without a file argument it prints `Usage: marshal --export-openapi <file>` and exits with `2`. See [OpenAPI](../api/openapi.md).
+Writes the v1 OpenAPI document to `<file>` without starting the server, and creates missing parent directories. The `servers` list is left out because the web UI calls the API on its own origin. The web build uses this to generate its API types (`npm run gen:api`). Without a file argument it prints a usage line and exits with `2`. See [OpenAPI](../api/openapi.md).
+
+## `marshal --export-openapi-dir`
+
+```sh
+marshal --export-openapi-dir <dir>
+```
+
+Writes one `v<major>.json` per supported API version into `<dir>` (for example `v1.json`) and creates the directory if needed. Each file has the same content as `marshal --export-openapi` writes. The release checks use this to compare every published version with the last release. Without a directory argument it prints a usage line and exits with `2`.
+
+## `marshal --print-api-version`
+
+```sh
+marshal --print-api-version
+```
+
+Prints the newest supported API version as `major.minor` (for example `1.0`) and exits with `0`. It starts nothing and reads no configuration. The release checks compare it with the docs version in `clay.yaml`.
 
 ## Environment
 

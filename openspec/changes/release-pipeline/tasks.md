@@ -2,8 +2,8 @@
 
 ## 1. Export flags for CI
 
-- [ ] 1.1 Write failing tests in `Marshal.Api.Tests` for `--export-openapi-dir <dir>` (one `v<major>.json` per supported version, same content as `--export-openapi`) and `--print-api-version` (prints the newest version as `major.minor`, no server started)
-- [ ] 1.2 Implement both in `OpenApiExport`, and document them in `docs/reference/cli.md` (English and German); verify 1.1 passes and `clay check` is clean
+- [x] 1.1 Write failing tests in `Marshal.Api.Tests` for `--export-openapi-dir <dir>` (one `v<major>.json` per supported version, same content as `--export-openapi`) and `--print-api-version` (prints the newest version as `major.minor`, no server started)
+- [x] 1.2 Implement both in `OpenApiExport`, and document them in `docs/reference/cli.md` (English and German); verify 1.1 passes and `clay check` is clean
 
 ## 2. Gate scripts
 
