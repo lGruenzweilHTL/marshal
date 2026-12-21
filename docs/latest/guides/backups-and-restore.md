@@ -49,7 +49,13 @@ The backup does not contain `/config` (keep it in git), the artifact store, prin
 
 3. **Run a backup now**
 
-   Ask Marshal to run the `system-backup` task (`tasks_run_now`), or wait for the schedule.
+   Run the command. It writes the same backup as the nightly task and prints the folder:
+
+   ```sh
+   docker compose exec marshal marshal backup
+   ```
+
+   The folder is `/data/backups/<yyyyMMdd-HHmmss>-manual`. Add `--label <name>` to name it (`...-<name>`). The nightly rotation never deletes such a folder, so delete it yourself when you no longer need it. You can also ask Marshal to run the `system-backup` task (`tasks_run_now`), or wait for the schedule. [`update.sh`](../installation/upgrading.md) runs this command before every update. See [`marshal backup`](../reference/cli.md#marshal-backup).
 
 4. **Restore into a new or broken instance**
 

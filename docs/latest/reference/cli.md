@@ -17,6 +17,8 @@ With no arguments the executable starts the web server. The first argument selec
 |---|---|
 | `marshal` | Starts the web server. |
 | `marshal init` | Sets up an installation folder with a wizard. |
+| `marshal backup` | Writes a backup now, next to the nightly ones. |
+| `marshal migrate-config` | Applies the config changes a release needs. |
 | `marshal tokens <command>` | Manages API tokens without a web login. |
 | `marshal demo <command>` | Removes or seeds the demo data. |
 | `marshal plugins validate <dir>` | Checks a plugin folder. |
@@ -99,6 +101,48 @@ On a terminal the wizard draws a gutter with a marker per question, collapses an
 | `1` | Answers are missing or invalid, or the result is not valid. |
 | `2` | The arguments were wrong. |
 | `130` | You cancelled the wizard; nothing was written. |
+
+## `marshal backup`
+
+```sh
+marshal backup [--label <name>]
+```
+
+Writes the nightly backup (the `system-backup` task) now: an online copy of the database, the Data Protection keys and the memory export of every owner, in `/data/backups/<yyyyMMdd-HHmmss>-<name>`. Without `--label` the name is `manual`. The command prints the folder as its last line. It works while Marshal runs and does not migrate or change the database.
+
+```sh
+docker compose exec marshal marshal backup --label before-experiment
+```
+
+The folder name does not match the dated pattern of the nightly backups, so the rotation (`maintenance.backupCopies`) never deletes it; delete it yourself when you no longer need it. A label holds letters, digits, `.`, `_` and `-` and starts with a letter or digit. [`update.sh`](../installation/upgrading.md) uses the label `pre-<version>`.
+
+| Code | Meaning |
+|---|---|
+| `0` | The backup is written; the folder is on standard output. |
+| `1` | The backup failed (an invalid label, a folder that exists already, a path that cannot be written). The reason goes to standard error. |
+| `2` | The arguments were wrong. |
+
+## `marshal migrate-config`
+
+```sh
+marshal migrate-config --from <version> --dir <config dir> [--host-uid <uid>]
+```
+
+Applies the config changes that a release needs to the files of an installation: every [config migration](../development/config-migrations.md) between `<version>` (the version the config was written for) and the version of the running image. It keeps comments and your other edits, lists each change, and checks the result with the same rules as startup and [`marshal init`](#marshal-init). It reads and writes files only: no database, no network. Files it changes go to `--host-uid`.
+
+`update.sh` runs it in a one-shot container of the new image, as the user that owns the files:
+
+```sh
+docker run --rm --user 0 -v "$PWD:/out" ghcr.io/lgruenzweilhtl/marshal:<new version> migrate-config --from <old version> --dir /out/config --host-uid "$(id -u)"
+```
+
+The `secrets/` folder next to `--dir` is read for secret names only. If a migrated file would be invalid, the command prints each key and writes nothing. A second run changes nothing.
+
+| Code | Meaning |
+|---|---|
+| `0` | Done, or no change was needed. |
+| `1` | The migration or the check failed; nothing was written. |
+| `2` | The arguments were wrong. |
 
 ## `marshal tokens`
 

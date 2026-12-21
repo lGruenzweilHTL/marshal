@@ -21,6 +21,7 @@ Read [`CLAUDE.md`](https://github.com/lGruenzweilHTL/marshal/blob/master/CLAUDE.
 - [Adding a tool](adding-a-tool.md)
 - [Web frontend](web-frontend.md)
 - [Database migrations](database-migrations.md)
+- [Config migrations](config-migrations.md)
 - [API versioning](api-versioning.md)
 - [Release process](release-process.md)
 - [Documentation style](docs-style.md)

@@ -49,7 +49,13 @@ Das Backup enthält nicht `/config` (halte es in git), den Artefaktspeicher, Dru
 
 3. **Mach jetzt ein Backup**
 
-   Bitte Marshal, die Aufgabe `system-backup` auszuführen (`tasks_run_now`), oder warte auf den Zeitplan.
+   Führe den Befehl aus. Er schreibt dasselbe Backup wie die nächtliche Aufgabe und gibt den Ordner aus:
+
+   ```sh
+   docker compose exec marshal marshal backup
+   ```
+
+   Der Ordner heißt `/data/backups/<yyyyMMdd-HHmmss>-manual`. Mit `--label <Name>` bekommt er einen eigenen Namen (`...-<Name>`). Die nächtliche Rotation löscht so einen Ordner nie; lösche ihn selbst, wenn du ihn nicht mehr brauchst. Du kannst auch Marshal bitten, die Aufgabe `system-backup` auszuführen (`tasks_run_now`), oder auf den Zeitplan warten. [`update.sh`](../installation/upgrading.md) führt diesen Befehl vor jedem Update aus. Siehe [`marshal backup`](../reference/cli.md#marshal-backup).
 
 4. **Stell in eine neue oder kaputte Instanz wieder her**
 

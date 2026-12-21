@@ -21,6 +21,7 @@ Lies zuerst [`CLAUDE.md`](https://github.com/lGruenzweilHTL/marshal/blob/master/
 - [Ein Werkzeug hinzufügen](adding-a-tool.md)
 - [Weboberfläche](web-frontend.md)
 - [Datenbankmigrationen](database-migrations.md)
+- [Konfigurationsmigrationen](config-migrations.md)
 - [API-Versionierung](api-versioning.md)
 - [Release-Ablauf](release-process.md)
 - [Stil der Dokumentation](docs-style.md)

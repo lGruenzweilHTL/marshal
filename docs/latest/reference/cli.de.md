@@ -17,6 +17,8 @@ Ohne Argumente startet das Programm den Webserver. Das erste Argument wählt ein
 |---|---|
 | `marshal` | Startet den Webserver. |
 | `marshal init` | Richtet einen Installationsordner mit einem Assistenten ein. |
+| `marshal backup` | Schreibt jetzt ein Backup neben den nächtlichen. |
+| `marshal migrate-config` | Wendet die Konfigurationsänderungen an, die ein Release braucht. |
 | `marshal tokens <command>` | Verwaltet API-Tokens ohne Web-Anmeldung. |
 | `marshal demo <command>` | Entfernt die Demo-Daten oder legt sie an. |
 | `marshal plugins validate <dir>` | Prüft einen Plugin-Ordner. |
@@ -99,6 +101,48 @@ In einem Terminal zeichnet der Assistent eine Leiste mit einer Markierung pro Fr
 | `1` | Antworten fehlen oder sind ungültig, oder das Ergebnis ist nicht gültig. |
 | `2` | Die Argumente waren falsch. |
 | `130` | Du hast den Assistenten abgebrochen; es wurde nichts geschrieben. |
+
+## `marshal backup`
+
+```sh
+marshal backup [--label <Name>]
+```
+
+Schreibt jetzt das nächtliche Backup (die Aufgabe `system-backup`): eine Online-Kopie der Datenbank, die Data-Protection-Schlüssel und den Gedächtnis-Export jedes Eigentümers, nach `/data/backups/<yyyyMMdd-HHmmss>-<Name>`. Ohne `--label` heißt der Name `manual`. Der Befehl gibt den Ordner als letzte Zeile aus. Er funktioniert, während Marshal läuft, und migriert oder ändert die Datenbank nicht.
+
+```sh
+docker compose exec marshal marshal backup --label before-experiment
+```
+
+Der Ordnername passt nicht zum Datumsmuster der nächtlichen Backups, daher löscht die Rotation (`maintenance.backupCopies`) ihn nie; lösche ihn selbst, wenn du ihn nicht mehr brauchst. Ein Label besteht aus Buchstaben, Ziffern, `.`, `_` und `-` und beginnt mit einem Buchstaben oder einer Ziffer. [`update.sh`](../installation/upgrading.md) verwendet das Label `pre-<Version>`.
+
+| Code | Bedeutung |
+|---|---|
+| `0` | Das Backup ist geschrieben; der Ordner steht auf der Standardausgabe. |
+| `1` | Das Backup ist fehlgeschlagen (ungültiges Label, Ordner existiert schon, Pfad nicht beschreibbar). Der Grund steht auf der Standardfehlerausgabe. |
+| `2` | Die Argumente waren falsch. |
+
+## `marshal migrate-config`
+
+```sh
+marshal migrate-config --from <Version> --dir <Config-Ordner> [--host-uid <uid>]
+```
+
+Wendet die Konfigurationsänderungen, die ein Release braucht, auf die Dateien einer Installation an: jede [Konfigurationsmigration](../development/config-migrations.md) zwischen `<Version>` (der Version, für die die Konfiguration geschrieben wurde) und der Version des laufenden Images. Der Befehl behält Kommentare und deine anderen Änderungen, listet jede Änderung auf und prüft das Ergebnis mit denselben Regeln wie der Start und [`marshal init`](#marshal-init). Er liest und schreibt nur Dateien: keine Datenbank, kein Netzwerk. Dateien, die er ändert, gehen an `--host-uid`.
+
+`update.sh` startet ihn in einem Einmal-Container des neuen Images, als der Benutzer, dem die Dateien gehören:
+
+```sh
+docker run --rm --user 0 -v "$PWD:/out" ghcr.io/lgruenzweilhtl/marshal:<neue Version> migrate-config --from <alte Version> --dir /out/config --host-uid "$(id -u)"
+```
+
+Der Ordner `secrets/` neben `--dir` wird nur für Secret-Namen gelesen. Wäre eine migrierte Datei ungültig, gibt der Befehl jeden Schlüssel aus und schreibt nichts. Ein zweiter Lauf ändert nichts.
+
+| Code | Bedeutung |
+|---|---|
+| `0` | Fertig, oder es war keine Änderung nötig. |
+| `1` | Die Migration oder die Prüfung ist fehlgeschlagen; es wurde nichts geschrieben. |
+| `2` | Die Argumente waren falsch. |
 
 ## `marshal tokens`
 

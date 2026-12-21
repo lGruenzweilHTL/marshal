@@ -47,7 +47,8 @@ src/                         .NET projects
                              context builder, model router, sessions, AI task runner + structured output shaper,
                              calendar tools over the composite calendar provider (HA and CalDAV sources),
                              config editing (comment-preserving YAML patcher, config file kinds, atomic file store,
-                             history, editor save pipeline, form schemas)
+                             history, editor save pipeline, form schemas), config migrations (IConfigMigration, runner;
+                             `marshal migrate-config` applies them during an update)
   Marshal.Memory/            memory chunks, versions and edges, hybrid retrieval, project activation,
                              consolidation (entities and migrations live in Marshal.Data)
   Marshal.Tasks/             durable tasks, scheduler + worker pool, event bus, trigger matcher, deliveries,
@@ -98,7 +99,11 @@ docs/latest/                 user and contributor documentation (Clay Flavored M
                              (clay.yaml at repo root, .github/workflows/docs.yaml, check with `npx clay-doc@5 check`)
 scripts/                     docs-openapi.mjs: copies web/openapi/v1.json for the docs' API v1 reference (Clay `generate`);
                              build-docs-site.mjs: builds released docs, frozen API versions and /next/; CI gate scripts
-                             (check-contract, check-docs-version, release-preflight) with `node --test` tests
+                             (check-contract, check-docs-version, release-preflight) with `node --test` tests; style.sh is the
+                             terminal look that install.sh and update.sh carry a checked copy of (style.test.mjs)
+install.sh, update.sh        host scripts (POSIX sh, shellcheck clean): install.sh runs the setup wizard image and starts Marshal;
+                             update.sh updates an install (backup, config migration, tag switch, health check, rollback);
+                             both are release assets and update.sh is copied into installs by `marshal init`
 openspec/                    specifications and changes
 ```
 
