@@ -80,7 +80,7 @@ internal sealed class MigrateConfigCommand(
 
         if (result.Value.Changes.Count == 0 && result.Value.WrittenFiles.Count == 0)
         {
-            await output.WriteLineAsync($"No config changes needed between {from} and {version}.");
+            await output.WriteLineAsync($"No config changes needed between {from} and {version.Split('+')[0]}.");
             return 0;
         }
 

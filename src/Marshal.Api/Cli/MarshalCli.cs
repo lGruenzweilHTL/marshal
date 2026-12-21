@@ -106,7 +106,12 @@ internal static class MarshalCli
     /// </summary>
     private static async Task<int> RunBackupAsync(string[] args, IDictionary environment)
     {
-        await using WebApplication app = MarshalApp.Create([], environment);
+        // The command prints the folder as its last line; the host's information logs (every SQL command) would bury it.
+        var quiet = new Hashtable();
+        foreach (DictionaryEntry entry in environment)
+            quiet[entry.Key] = entry.Value;
+        quiet["MARSHAL__Logging__LogLevel__Default"] = "Warning";
+        await using WebApplication app = MarshalApp.Create([], quiet);
         var command = new BackupCommand(app.Services.GetRequiredService<IManualBackup>(), Console.Out, Console.Error);
         return await command.RunAsync(args, CancellationToken.None);
     }

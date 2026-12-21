@@ -47,18 +47,18 @@
 
 ## 7. `install.sh`
 
-- [ ] 7.1 Write `install.sh` (design D8), with the shared `scripts/style.sh` printing the same gutter and markers: Docker and Compose checks, install folder, `MARSHAL_VERSION` placeholder, prompts from `/dev/tty`, commands printed before running, no root unless `--allow-root`, start only on confirmation; verify `shellcheck` is clean
-- [ ] 7.2 Verify on a clean Debian container with Docker: `curl -fsSL file://…/install.sh | sh` runs the wizard interactively, a host without Docker gets the error with the docs link and no files written, and the resulting folder starts with `docker compose up -d`
+- [x] 7.1 Write `install.sh` (design D8), with the shared `scripts/style.sh` printing the same gutter and markers: Docker and Compose checks, install folder, `MARSHAL_VERSION` placeholder, prompts from `/dev/tty`, commands printed before running, no root unless `--allow-root`, start only on confirmation; verify `shellcheck` is clean
+- [x] 7.2 Verify on a clean Debian container with Docker: `curl -fsSL file://…/install.sh | sh` runs the wizard interactively, a host without Docker gets the error with the docs link and no files written, and the resulting folder starts with `docker compose up -d`
 - [ ] 7.3 Put `install.sh` first in the installation docs and the README quick start (English and German); verify `clay check`
 
 ## 8. Updates
 
-- [ ] 8.1 Write failing tests for `marshal backup`: the same contents as `system-backup`, the `-manual` or `-<label>` suffix, the folder printed, not pruned by `backupCopies`, works while the host runs
+- [x] 8.1 Write failing tests for `marshal backup`: the same contents as `system-backup`, the `-manual` or `-<label>` suffix, the folder printed, not pruned by `backupCopies`, works while the host runs
 - [ ] 8.2 Implement `BackupCommand` on the existing backup job and document it in `docs/reference/cli.md` and the backups guide (English and German); verify 8.1 passes and `clay check`
-- [ ] 8.3 Write failing tests for `ConfigMigrationRunner` with a test-only sample migration: order by version, range selection, comments and other edits kept, change list, idempotent second run, validation failure returns the key, nothing written on failure
+- [x] 8.3 Write failing tests for `ConfigMigrationRunner` with a test-only sample migration: order by version, range selection, comments and other edits kept, change list, idempotent second run, validation failure returns the key, nothing written on failure
 - [ ] 8.4 Implement `IConfigMigration`, the runner and `MigrateConfigCommand` (`--from`, `--dir`, `--host-uid`); verify 8.3 passes; add a "how to write a config migration" section to `docs/development/` (English and German) and verify `clay check`
-- [ ] 8.5 Write `update.sh` (design D9) with `scripts/style.sh`, `--to`, `--major`, `--yes`, `--rollback`, self-update with `--resumed`, and an `INT`/`TERM` trap; verify `shellcheck` is clean
-- [ ] 8.6 Verify on a clean Debian container with Docker and two locally built images tagged as releases (a fake release list served from a file via an override variable): an update succeeds and changes only the image tag; a target image that fails its health check rolls back to the old version and prints the database restore steps; a failing backup stops with nothing changed; a higher major needs `--major`
+- [x] 8.5 Write `update.sh` (design D9) with `scripts/style.sh`, `--to`, `--major`, `--yes`, `--rollback`, self-update with `--resumed`, and an `INT`/`TERM` trap; verify `shellcheck` is clean
+- [x] 8.6 Verify on a clean Debian container with Docker and two locally built images tagged as releases (a fake release list served from a file via an override variable): an update succeeds and changes only the image tag; a target image that fails its health check rolls back to the old version and prints the database restore steps; a failing backup stops with nothing changed; a higher major needs `--major`
 - [ ] 8.7 Write the updating guide around `update.sh` in `docs/installation/upgrading.md` (English and German), keeping the manual steps as a fallback; verify `clay check`
 
 ## 9. Release workflow
