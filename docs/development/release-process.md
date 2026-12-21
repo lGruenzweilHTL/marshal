@@ -1,11 +1,11 @@
 ---
 icon: fa-solid fa-tag
-description: "How a Marshal release is built and published; there is no release automation yet."
+description: "How a Marshal release is built and published, and the checks that run on every change."
 ---
 
 # Release process
 
-How a Marshal release is built and published. There is no release automation yet: the only workflow, `.github/workflows/docs.yaml`, deploys the docs site. No CI runs tests or publishes images; releases are tagged by hand.
+How a Marshal release is built and published. Two workflows exist: `.github/workflows/docs.yaml` deploys the docs site, and `.github/workflows/ci.yaml` checks every push to `master` and every pull request. Nothing publishes images yet; releases are tagged by hand.
 
 ## Versions
 
@@ -36,6 +36,18 @@ The gates are Node scripts in `scripts/` without dependencies, so they run the s
 | Release preflight | `node scripts/release-preflight.mjs` | `<Version>` in `Directory.Build.props` is not `x.y.z`, tag `v<version>` exists locally or on `origin`, or `CHANGELOG.md` has no non-empty `## [<version>]` section. `--notes <file>` writes that section; `--no-remote` skips the check on `origin`. |
 
 A breaking change to a published API version needs a new API version instead ([API versioning](api-versioning.md)). To compare every supported version with the committed documents, export them with [`marshal --export-openapi-dir`](../reference/cli.md) and pass the folder as `--current`.
+
+## CI
+
+`ci.yaml` runs on pushes to `master`, on pull requests against it, and can be called by other workflows. It has three jobs:
+
+| Job | Runs |
+|---|---|
+| `dotnet` | Builds `Marshal.sln` in Release and runs every project under `tests/*.Tests`. A failing project is named in the run's annotations; the other projects still run. |
+| `web` | Exports the OpenAPI document of the commit, then `npm ci`, `npm test` and `npm run build` in `web/`. |
+| `gates` | The contract and docs-version [gates](#gates), `npx clay-doc@5 check`, `node --test 'scripts/*.test.mjs'`, `shellcheck` on every tracked `*.sh`, and a Docker build that is not pushed. |
+
+Pull requests cancel their own older runs. The jobs have read-only repository access and publish nothing.
 
 ## Release checklist
 

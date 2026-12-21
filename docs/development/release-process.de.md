@@ -1,11 +1,11 @@
 ---
 icon: fa-solid fa-tag
-description: "Wie ein Release von Marshal gebaut und veröffentlicht wird; eine Automatisierung gibt es noch nicht."
+description: "Wie ein Release von Marshal gebaut und veröffentlicht wird und welche Prüfungen bei jeder Änderung laufen."
 ---
 
 # Release-Ablauf
 
-Wie ein Release von Marshal gebaut und veröffentlicht wird. Eine Automatisierung gibt es noch nicht: Der einzige Workflow, `.github/workflows/docs.yaml`, veröffentlicht die Doku-Website. Kein CI führt Tests aus oder veröffentlicht Images; Releases werden von Hand getaggt.
+Wie ein Release von Marshal gebaut und veröffentlicht wird. Es gibt zwei Workflows: `.github/workflows/docs.yaml` veröffentlicht die Doku-Website, und `.github/workflows/ci.yaml` prüft jeden Push auf `master` und jeden Pull Request. Images veröffentlicht noch nichts; Releases werden von Hand getaggt.
 
 ## Versionen
 
@@ -36,6 +36,18 @@ Die Prüfungen sind Node-Skripte in `scripts/` ohne Abhängigkeiten, sie laufen 
 | Release-Vorprüfung | `node scripts/release-preflight.mjs` | `<Version>` in `Directory.Build.props` nicht `x.y.z` ist, das Tag `v<version>` lokal oder auf `origin` existiert oder `CHANGELOG.md` keinen nicht leeren Abschnitt `## [<version>]` hat. `--notes <file>` schreibt diesen Abschnitt; `--no-remote` überspringt die Prüfung auf `origin`. |
 
 Eine inkompatible Änderung an einer veröffentlichten API-Version braucht stattdessen eine neue API-Version ([API-Versionierung](api-versioning.md)). Um jede unterstützte Version mit den eingecheckten Dokumenten zu vergleichen, exportier sie mit [`marshal --export-openapi-dir`](../reference/cli.md) und gib den Ordner als `--current` an.
+
+## CI
+
+`ci.yaml` läuft bei Pushes auf `master`, bei Pull Requests dagegen und kann von anderen Workflows aufgerufen werden. Er hat drei Jobs:
+
+| Job | Macht |
+|---|---|
+| `dotnet` | Baut `Marshal.sln` in Release und führt jedes Projekt unter `tests/*.Tests` aus. Ein scheiterndes Projekt steht in den Annotationen des Laufs; die übrigen Projekte laufen weiter. |
+| `web` | Exportiert das OpenAPI-Dokument des Commits, dann `npm ci`, `npm test` und `npm run build` in `web/`. |
+| `gates` | Die Prüfungen zu [Vertrag und Doku-Version](#prüfungen), `npx clay-doc@5 check`, `node --test 'scripts/*.test.mjs'`, `shellcheck` für jede versionierte `*.sh` und einen Docker-Build, der nicht gepusht wird. |
+
+Pull Requests brechen ihre eigenen älteren Läufe ab. Die Jobs haben nur Lesezugriff auf das Repository und veröffentlichen nichts.
 
 ## Checkliste für ein Release
 
