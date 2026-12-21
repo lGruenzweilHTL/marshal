@@ -19,6 +19,24 @@ All notable changes to Marshal are documented here. The format follows [Keep a C
 - YAML files in `/config` nested deeper than 100 levels are rejected.
 - The webhook rate limit is released when the host stops. Limit and responses are unchanged.
 - API tests start from a database migrated once per run, and stopped test hosts no longer stay in memory.
+- **Breaking:** forwarded headers (`X-Forwarded-For`, `-Proto`, `-Host`) are trusted only from loopback and from the new `http.trustedProxies` (addresses or CIDR ranges). A reverse proxy in another container or on another host needs an entry, or login fails with `auth.https_required`. The health warning `http.forwarded_headers_unconfigured` names the proxy's address once such a request arrives.
+- **Breaking:** anonymous `GET /health` returns only the status, with the same HTTP codes. Checks and warnings are at `GET /api/v1/system/health`.
+- Error responses name their cause: empty 400, 401, 403, 405 and 415 answers get coded problem bodies, bad request bodies return 400 or 413 instead of 500, and antiforgery, OIDC and passkey failures have their own codes (`auth.antiforgery_token_missing`, `_cookie_insecure`, `_cookie_missing`, `_invalid`, `auth.passkey_failed`; OIDC `cookie_blocked`, `access_denied`, `provider_error`).
+- Startup errors in `marshal.yaml` name the config key without a stack trace or the value. New health warnings for a missing login provider and a missing `fast` or `standard` model.
+- Integration errors tell timeout, unreachable, rejected credentials and non-JSON answers apart (Home Assistant, Moonraker, SearXNG, CalDAV, mail, FreshRSS, GitHub, Seerr, Sonarr, Radarr, git notes, executor host). Git errors no longer show credentials from the remote URL.
+- The setup page asks for passwords of at least 12 characters. `npm run dev` serves https.
+
+### Security
+
+- Local login is rate limited per IP address (`429 auth.rate_limited` with `Retry-After`); locked accounts get `429 auth.locked_out`. Unknown user names take as long as known ones.
+- Signed-in sessions re-check the user, lockout and roles every 30 seconds and end when they no longer hold.
+
+### Fixed
+
+- The web app reconnects live events after a lost connection and shows when it is offline, reloads once on a stale code chunk, and shows stream errors, failed loads and failed printer controls instead of hiding them.
+- Tool timeouts and unavailable tools have their own codes (`tool.timeout`, `tool.unavailable`); only transport errors drop an MCP connection.
+- Audit writes after an approved action no longer turn a successful action into an error, and MCP and widget runs always complete.
+- Memory edits with `validTo` before `validFrom` are refused before anything is written.
 
 ## [0.1.0] - 2026-12-17
 

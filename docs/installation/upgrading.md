@@ -27,6 +27,14 @@ If the database has pending EF Core migrations, Marshal first copies the databas
 
 The `marshal tokens` command runs the same migration step.
 
+## Notes for specific versions
+
+### After 0.1.0
+
+- **Reverse proxy:** Marshal trusts forwarded headers only from loopback and from `http.trustedProxies`. A proxy in another container or on another host needs an entry before the upgrade, or login fails with `auth.https_required`. See [Trust the proxy](reverse-proxy.md#trust-the-proxy).
+- **Monitoring:** anonymous `GET /health` returns only the status (same HTTP codes). Monitors that read checks or warnings from it read them, signed in, from `GET /api/v1/system/health`. See [health endpoints](../reference/health-endpoints.md).
+- **Login:** local logins are rate limited per IP address and answer `429` when the limit or an account lockout applies.
+
 ## Roll back
 
 1. Stop Marshal.

@@ -27,6 +27,14 @@ Hat die Datenbank ausstehende EF-Core-Migrationen, kopiert Marshal zuerst die Da
 
 Der Befehl `marshal tokens` führt denselben Migrationsschritt aus.
 
+## Hinweise zu bestimmten Versionen
+
+### Nach 0.1.0
+
+- **Reverse Proxy:** Marshal vertraut weitergeleiteten Headern nur noch von Loopback und von den Adressen in `http.trustedProxies`. Ein Proxy in einem anderen Container oder auf einem anderen Host braucht vor dem Upgrade einen Eintrag, sonst scheitert die Anmeldung mit `auth.https_required`. Siehe [Dem Proxy vertrauen](reverse-proxy.md#dem-proxy-vertrauen).
+- **Monitoring:** Das anonyme `GET /health` liefert nur noch den Status (dieselben HTTP-Codes). Monitore, die Prüfungen oder Warnungen daraus gelesen haben, lesen sie angemeldet aus `GET /api/v1/system/health`. Siehe [Health-Endpunkte](../reference/health-endpoints.md).
+- **Anmeldung:** Lokale Anmeldungen sind pro IP-Adresse begrenzt und antworten mit `429`, wenn das Limit oder eine Kontosperre greift.
+
 ## Zurückrollen
 
 1. Stoppe Marshal.
