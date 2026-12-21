@@ -69,8 +69,8 @@
 
 ## 10. Integration checks
 
-- [ ] 10.1 Run all .NET test suites (with the resource caps on the devbox), `npm test`, `npm run build`, `node --test 'scripts/*.test.mjs'`, `shellcheck install.sh update.sh` and `clay check`; verify everything passes and `openspec validate release-pipeline --strict` is clean
-- [ ] 10.2 Add the CHANGELOG entries (published image, `marshal init`, `install.sh`, `update.sh`, `marshal backup`, docs under `/next/`) and update the package diagrams if project references changed
+- [x] 10.1 Run all .NET test suites (with the resource caps on the devbox), `npm test`, `npm run build`, `node --test 'scripts/*.test.mjs'`, `shellcheck install.sh update.sh` and `clay check`; verify everything passes and `openspec validate release-pipeline --strict` is clean
+- [x] 10.2 Add the CHANGELOG entries (published image, `marshal init`, `install.sh`, `update.sh`, `marshal backup`, docs under `/next/`) and update the package diagrams if project references changed
 
 ## Workflow follow-up
 
