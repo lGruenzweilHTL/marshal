@@ -13,12 +13,15 @@ namespace Marshal.Api.Cli.Setup;
 /// </summary>
 internal sealed class SetupValidator
 {
-    public IReadOnlyList<StartupError> Validate(string folder)
+    public IReadOnlyList<StartupError> Validate(string folder) => Validate(Path.Combine(folder, "config"), Path.Combine(folder, "secrets"));
+
+    /// <summary>The same check for a config directory and a secrets directory that do not share a parent.</summary>
+    public IReadOnlyList<StartupError> Validate(string configDirectory, string secretsDirectory)
     {
         var environment = new Hashtable
         {
-            [MarshalApp.ConfigDirectoryVariable] = Path.Combine(folder, "config"),
-            ["MARSHAL__Paths__Secrets"] = Path.Combine(folder, "secrets"),
+            [MarshalApp.ConfigDirectoryVariable] = configDirectory,
+            ["MARSHAL__Paths__Secrets"] = secretsDirectory,
             ["MARSHAL__Paths__Data"] = Path.Combine(Path.GetTempPath(), "marshal-init-data"),
             // Building the services logs warnings meant for a running instance (Data Protection keys not persisted).
             ["MARSHAL__Logging__LogLevel__Default"] = "None",

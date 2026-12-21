@@ -336,6 +336,50 @@ public sealed class YamlTextPatcherTests
         AssertFailure("a:\n  b: 1\n", YamlPatchErrorCodes.InvalidPath, new YamlAppendOperation("a", "x"));
     }
 
+    // ---- rename ------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void Rename_Key_KeepsValueAndComments()
+    {
+        const string Text = "# head\na:\n  # about old\n  old: 5   # beside\n  other: 1\n# tail\n";
+
+        string result = Apply(Text, new YamlRenameKeyOperation("a.old", "fresh"));
+
+        Assert.Equal("# head\na:\n  # about old\n  fresh: 5   # beside\n  other: 1\n# tail\n", result);
+    }
+
+    [Fact]
+    public void Rename_KeyWithBlockValue_KeepsTheBlock()
+    {
+        string result = Apply("old:\n  x: 1\n  y: [1, 2]\nz: 3\n", new YamlRenameKeyOperation("old", "new"));
+
+        Assert.Equal("new:\n  x: 1\n  y: [1, 2]\nz: 3\n", result);
+    }
+
+    [Fact]
+    public void Rename_QuotedKey_ReplacesTheWholeKey()
+    {
+        string result = Apply("\"old\": 1\n", new YamlRenameKeyOperation("old", "new"));
+
+        Assert.Equal("new: 1\n", result);
+    }
+
+    [Fact]
+    public void Rename_MissingKey_Fails() =>
+        AssertFailure("a: 1\n", YamlPatchErrorCodes.PathNotFound, new YamlRenameKeyOperation("b", "c"));
+
+    [Fact]
+    public void Rename_ToAnExistingKey_Fails() =>
+        AssertFailure("a: 1\nb: 2\n", YamlPatchErrorCodes.InvalidPath, new YamlRenameKeyOperation("a", "b"));
+
+    [Fact]
+    public void Rename_ToAnUnsafeKey_Fails() =>
+        AssertFailure("a: 1\n", YamlPatchErrorCodes.InvalidPath, new YamlRenameKeyOperation("a", "x: y"));
+
+    [Fact]
+    public void Rename_SequenceItem_Fails() =>
+        AssertFailure("a:\n  - 1\n", YamlPatchErrorCodes.InvalidPath, new YamlRenameKeyOperation("a[0]", "b"));
+
     // ---- remove ------------------------------------------------------------------------------------------------
 
     [Fact]
