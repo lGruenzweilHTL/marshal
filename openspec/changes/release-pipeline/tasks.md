@@ -42,7 +42,7 @@
 - [x] 6.6 Write failing `SetupRenderer` tests: `marshal.yaml` from the embedded example with comments kept (through `IYamlPatcher`), secret names only in `config/`, one secret file per secret with mode 600 and the image's `app` owner, `compose.yaml` pinned to the version with Docker secrets wired, existing files kept unless confirmed or `--force`
 - [x] 6.7 Implement `SetupRenderer` and `FileSetupWriter`; verify 6.6 passes
 - [x] 6.8 Write failing tests that `SetupValidator` reports the same errors as `ConfigurationStage.Check` for a broken written config (key named, non-zero exit) and passes for every wizard path in 6.4
-- [ ] 6.9 Implement `SetupValidator` and `InitCommand` (also writing `update.sh`), and dispatch `init` in `MarshalCli`; verify 6.8 passes and `docker run --rm -it -v ./tmp:/out <image> init --out /out` produces a folder where `docker compose up` starts Marshal and `/health` answers
+- [x] 6.9 Implement `SetupValidator` and `InitCommand` (also writing `update.sh`), and dispatch `init` in `MarshalCli`; verify 6.8 passes and `docker run --rm -it -v ./tmp:/out <image> init --out /out` produces a folder where `docker compose up` starts Marshal and `/health` answers
 - [x] 6.10 Document `marshal init` in `docs/reference/cli.md` and the quick start (English and German); verify `clay check`
 
 ## 7. `install.sh`

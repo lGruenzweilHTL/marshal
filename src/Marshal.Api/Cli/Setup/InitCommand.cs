@@ -110,7 +110,7 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
 
         reporter.Note(SetupNoteKind.Info, "Next steps:");
         int step = 1;
-        reporter.Note(SetupNoteKind.Info, $"  {step++}. Start it: cd {options.Out} && docker compose up -d");
+        reporter.Note(SetupNoteKind.Info, $"  {step++}. Start it from the install folder: docker compose up -d");
         if (answers.ModelEndpoint.Contains("//ollama:", StringComparison.Ordinal) || answers.EmbeddingEndpoint.Contains("//ollama:", StringComparison.Ordinal))
         {
             string[] models = [.. new[] { answers.Provider == "ollama" ? answers.FastModel : "", answers.Provider == "ollama" ? answers.StandardModel : "", answers.EmbeddingModel }.Where(model => model.Length > 0).Distinct()];

@@ -20,6 +20,8 @@ internal sealed class SetupValidator
             [MarshalApp.ConfigDirectoryVariable] = Path.Combine(folder, "config"),
             ["MARSHAL__Paths__Secrets"] = Path.Combine(folder, "secrets"),
             ["MARSHAL__Paths__Data"] = Path.Combine(Path.GetTempPath(), "marshal-init-data"),
+            // Building the services logs warnings meant for a running instance (Data Protection keys not persisted).
+            ["MARSHAL__Logging__LogLevel__Default"] = "None",
         };
 
         try
