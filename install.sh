@@ -139,6 +139,7 @@ on_signal() {
     prepare) ui_summary "Nothing was changed." ;;
     wizard) ui_summary "Cancelled during the setup. Files that were already written stay; run the installer again to continue." ;;
     written) ui_summary "Cancelled before Marshal was started. The files are written; run the installer again to start it." ;;
+    pulling) ui_summary "Cancelled while downloading images. The files are written and nothing was started; run the installer again: it downloads what is missing." ;;
     *) ui_summary "Cancelled before it finished: Marshal may be only partly started and nothing was checked. Run the installer again; it continues where it stopped." ;;
   esac
   exit 130
@@ -693,7 +694,9 @@ start_marshal() {
   ui_gap
   ui_open "Start"
   refuse_foreign_project
+  phase=pulling
   pull_images
+  phase=start
   existed=no
   [ -z "$(marshal_container_state)" ] || existed=yes
   running=$(docker compose ps --status running --services 2>/dev/null </dev/null) || running=

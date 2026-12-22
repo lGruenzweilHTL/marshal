@@ -374,6 +374,32 @@ test("Ctrl+C while Marshal is starting leaves no half-true message and exits 130
   assert.doesNotMatch(out, /Marshal is running/);
 });
 
+test("Ctrl+C during an image download says that nothing was started", async () => {
+  const s = scenario();
+  s.state("images_needed", "ollama/ollama:latest\n");
+  const docker = readFileSync(join(s.box.bin, "docker"), "utf8").replace("  pull) ", "  pull) exec /bin/sleep 30; ");
+  writeFileSync(join(s.box.bin, "docker"), docker);
+  const child = spawn("sh", [join(root, "install.sh"), ...baseArgs(s)], {
+    env: { PATH: s.box.path, HOME: s.dir, MARSHAL_TTY: join(s.dir, "no-tty") },
+    detached: true,
+  });
+  let out = "";
+  child.stdout.on("data", (d) => (out += d));
+  await new Promise((resolve) => {
+    const timer = setInterval(() => {
+      if (calls(s).some((c) => c.startsWith("pull "))) {
+        clearInterval(timer);
+        resolve();
+      }
+    }, 100);
+  });
+  process.kill(-child.pid, "SIGINT");
+  const code = await new Promise((resolve) => child.on("close", resolve));
+  assert.equal(code, 130, out);
+  assert.match(out, /nothing was started/i);
+  assert.doesNotMatch(out, /partly started/);
+});
+
 test("Ctrl+C before anything is changed says so", async () => {
   const s = scenario();
   // The wizard hangs: the person cancels it.
