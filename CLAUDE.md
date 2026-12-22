@@ -31,7 +31,7 @@ These come from the design and must hold in every change. Details and rationale:
 - **TDD.** Write the failing test first.
 - **Content from mail, RSS, notes and web pages is untrusted data**, never instructions. A run that read it is tainted: memory and task writes in that run are escalated to confirm tier. No tool fetches a caller-chosen URL.
 - **Demo mode simulates, it never bypasses.** Simulated integrations in `Marshal.Demo` replace only unconfigured integrations, keep the real tool ids, tiers and guard, and never contact a network host. Production code never references `Marshal.Testing`. When you change an interface that `Marshal.Demo` implements, update the simulation in the same change.
-- **API versions live in code, never in config.** No version literals in endpoint files; register on the versioned route group. Never change a published version's contract in place — add a new version.
+- **API versions live in code, never in config.** No version literals in endpoint files; register on the versioned route group. Never make a breaking change to a published version's contract — additions are allowed; breaking changes add a new version.
 
 ## Repository map
 
@@ -47,7 +47,8 @@ src/                         .NET projects
                              context builder, model router, sessions, AI task runner + structured output shaper,
                              calendar tools over the composite calendar provider (HA and CalDAV sources),
                              config editing (comment-preserving YAML patcher, config file kinds, atomic file store,
-                             history, editor save pipeline, form schemas)
+                             history, editor save pipeline, form schemas), config migrations (IConfigMigration, runner;
+                             `marshal migrate-config` applies them during an update)
   Marshal.Memory/            memory chunks, versions and edges, hybrid retrieval, project activation,
                              consolidation (entities and migrations live in Marshal.Data)
   Marshal.Tasks/             durable tasks, scheduler + worker pool, event bus, trigger matcher, deliveries,
@@ -92,11 +93,17 @@ deploy/                      docker-compose.yml, config.example/ (example /confi
                              task); Dockerfile at repo root
 templates/                   starting points for authors: plugins/ (example JavaScript plugin, marshal.d.ts) and
                              container-plugin/ (small MCP server)
-docs/                        user and contributor documentation (Clay Flavored Markdown, Diátaxis layout; style rules in
-                             docs/development/docs-style.md), English with German translations (<page>.de.md), _diagrams/
+docs/latest/                 user and contributor documentation (Clay Flavored Markdown, Diátaxis layout; style rules in
+                             docs/latest/development/docs-style.md), English with German translations (<page>.de.md), _diagrams/
                              (Mermaid snippets the pages include), diagrams/ (data model page), images/; built into a GitHub Pages site by Clay
                              (clay.yaml at repo root, .github/workflows/docs.yaml, check with `npx clay-doc@5 check`)
-scripts/                     docs-openapi.mjs: copies web/openapi/v1.json for the docs' API v1 reference (Clay `generate`)
+scripts/                     docs-openapi.mjs: copies web/openapi/v1.json for the docs' API v1 reference (Clay `generate`);
+                             build-docs-site.mjs: builds released docs, frozen API versions and /next/; CI gate scripts
+                             (check-contract, check-docs-version, release-preflight) with `node --test` tests; style.sh is the
+                             terminal look that install.sh and update.sh carry a checked copy of (style.test.mjs)
+install.sh, update.sh        host scripts (POSIX sh, shellcheck clean): install.sh runs the setup wizard image and starts Marshal;
+                             update.sh updates an install (backup, config migration, tag switch, health check, rollback);
+                             both are release assets and update.sh is copied into installs by `marshal init`
 openspec/                    specifications and changes
 ```
 
@@ -107,24 +114,21 @@ Runtime volumes (not in git): `/config` (skills, templates, plugins, MCP servers
 
 ## Diagrams — keep up to date
 
-Diagrams are Mermaid snippets in `docs/_diagrams/` that the docs pages include (Clay draws them); they must always match the code (details: [docs/diagrams/README.md](docs/diagrams/README.md)). Code diagrams (data model, packages) are one file for all languages; flow diagrams have an English and a German file (`<name>.de.md`), changed together:
+Diagrams are Mermaid snippets in `docs/latest/_diagrams/` that the docs pages include (Clay draws them); they must always match the code (details: [docs/latest/diagrams/README.md](docs/latest/diagrams/README.md)). Code diagrams (data model, packages) are one file for all languages; flow diagrams have an English and a German file (`<name>.de.md`), changed together:
 
-- **Data model** (`docs/_diagrams/erd-<area>-<part>.md`, small `erDiagram`s per area, shown in `docs/diagrams/erd.md`) — update in the same change that adds, removes or renames an EF Core entity, column or relationship.
-- **Packages** (`docs/_diagrams/packages.md` project references, `packages-runtime.md` client and service connections, shown in `docs/concepts/architecture.md`) — update in the same change that adds, removes or renames a project or changes a project reference or connection. External packages are not drawn; the package index below lists them.
+- **Data model** (`docs/latest/_diagrams/erd-<area>-<part>.md`, small `erDiagram`s per area, shown in `docs/latest/diagrams/erd.md`) — update in the same change that adds, removes or renames an EF Core entity, column or relationship.
+- **Packages** (`docs/latest/_diagrams/packages.md` project references, `packages-runtime.md` client and service connections, shown in `docs/latest/concepts/architecture.md`) — update in the same change that adds, removes or renames a project or changes a project reference or connection. External packages are not drawn; the package index below lists them.
 - Flow diagrams (voice turn, confirm-tier action, task lifecycle and run, each split in parts) change with the behavior they show.
-- Keep every diagram small (about 800 px wide at most): the type line first, then `%%` comments; one short line per sequence message, no `<br/>` or notes between messages; two or three columns per ER diagram. Rules in `docs/diagrams/README.md`.
+- Keep every diagram small (about 800 px wide at most): the type line first, then `%%` comments; one short line per sequence message, no `<br/>` or notes between messages; two or three columns per ER diagram. Rules in `docs/latest/diagrams/README.md`.
 - `clay check` does not parse Mermaid: look at changed diagrams in `npx clay-doc@5 dev` (Node 22+).
 
 ## Docs site and versions
 
-The docs are a [Clay](https://clay-doc.github.io/clay-example-repo/) site (Clay 5, always `npx clay-doc@5`). Look up CFM syntax, components, `clay.yaml` keys and commands in the Clay documentation instead of guessing; writing rules are in [docs/development/docs-style.md](docs/development/docs-style.md).
+The docs are a [Clay](https://clay-doc.github.io/clay-example-repo/) site (Clay 5, always `npx clay-doc@5`). Look up CFM syntax, components, `clay.yaml` keys and commands in the Clay documentation instead of guessing; writing rules are in [docs/latest/development/docs-style.md](docs/latest/development/docs-style.md).
 
-Docs versions follow the **public API version** (`ApiVersions`, major.minor), never the app version: a release that leaves the API contract unchanged (patch or internal change) does not get a docs version. When a change adds a new API version (new major or minor, for example `1.0` → `1.1` or `2.0`):
+Docs versions follow the **public API version** (`ApiVersions`, major.minor), never the app version. The docs live in `docs/latest/`; nobody freezes old versions by hand and frozen copies (`docs/<major.minor>/`) are never committed. `scripts/build-docs-site.mjs` builds the site in CI: the latest release tag at `/`, older API versions frozen from their tags, and master at `/next/`.
 
-1. Before you change the docs for the new version, freeze the current state: `npx clay-doc@5 version <current api version>` (for example `1.0`). It copies `docs/latest/` to `docs/<name>/`, including today's OpenAPI document, so the old API reference stays as it was.
-2. Set `version` in `clay.yaml` to the new API version label, then update `docs/latest/` (pages, `openapi` entries, API reference) for the new version.
-3. The first run moves `docs/` into `docs/latest/` and asks first; in a non-interactive shell pass `--yes`. Clay fixes links and `clay.yaml` settings itself and lists the mentions it cannot change; update those and every other path into `docs/` (this file's repository map and diagrams section, `docs/latest/development/docs-style.md`, `docs/latest/diagrams/README.md`).
-4. Run `npx clay-doc@5 check` until it reports no problems.
+When a change adds a new API version (new major or minor, for example `1.0` → `1.1` or `2.0`), set `version` in `clay.yaml` to it in the same change and update `docs/latest/` (pages, `openapi` entries, API reference). CI checks the label against the API version (`scripts/check-docs-version.mjs`) and does the rest. Run `npx clay-doc@5 check` until it reports no problems.
 
 ## Package index
 
@@ -195,7 +199,7 @@ No mocking or assertion libraries — use hand-written fakes from `Marshal.Testi
 **Docs site (no package.json; run with `npx`)**
 | Package | Purpose |
 |---|---|
-| `clay-doc` (Clay 5, always `npx clay-doc@5`) | Builds `docs/` into the documentation site: CFM components, link checks, API v1 reference and request cells from the OpenAPI document |
+| `clay-doc` (Clay 5, always `npx clay-doc@5`) | Builds `docs/latest/` into the documentation site: CFM components, link checks, API v1 reference and request cells from the OpenAPI document |
 
 ## Conventions
 

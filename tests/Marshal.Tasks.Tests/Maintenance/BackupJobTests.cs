@@ -3,6 +3,7 @@ using Marshal.Abstractions;
 using Marshal.Abstractions.Execution;
 using Marshal.Abstractions.Identity;
 using Marshal.Abstractions.Memory;
+using Marshal.Abstractions.Tasks;
 using Marshal.Core.Configuration;
 using Marshal.Tasks.Maintenance;
 using Marshal.Testing;
@@ -84,6 +85,78 @@ public sealed class BackupJobTests : IAsyncLifetime
 
         Assert.True(result.IsSuccess);
         Assert.True(File.Exists(Path.Combine(Backups, "20260930-030000", "marshal.db")));
+    }
+
+    [Fact]
+    public async Task Backup_NoLabel_UsesTheManualSuffixAndReturnsTheFolder()
+    {
+        Result<BackupOutcome> result = await Job().BackupAsync(null, Ct);
+
+        string folder = Path.Combine(Backups, "20260930-030000-manual");
+        Assert.True(result.IsSuccess);
+        Assert.Equal(folder, result.Value.Folder);
+        Assert.True(File.Exists(Path.Combine(folder, "marshal.db")));
+        Assert.True(File.Exists(Path.Combine(folder, "keys", "key-1.xml")));
+        Assert.True(File.Exists(Path.Combine(folder, $"memory-{OwnerA}.ndjson")));
+    }
+
+    [Fact]
+    public async Task Backup_Label_UsesItAsSuffix()
+    {
+        Result<BackupOutcome> result = await Job().BackupAsync("pre-0.2.1", Ct);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(Path.Combine(Backups, "20260930-030000-pre-0.2.1"), result.Value.Folder);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("../x")]
+    [InlineData("a b")]
+    [InlineData("a/b")]
+    [InlineData("-x")]
+    public async Task Backup_InvalidLabel_FailsWithoutWriting(string label)
+    {
+        Result<BackupOutcome> result = await Job().BackupAsync(label, Ct);
+
+        Assert.True(result.IsFailure);
+        Assert.False(Directory.Exists(Backups));
+    }
+
+    [Fact]
+    public async Task Backup_Labeled_IsNeverPrunedByLaterNightlyRuns()
+    {
+        await Job(copies: 1).BackupAsync("pre-0.2.1", Ct);
+        foreach (string name in (string[])["20260901-030000", "20260902-030000"])
+            Directory.CreateDirectory(Path.Combine(Backups, name));
+
+        await Job(copies: 1).RunAsync(Ct);
+        _time.Advance(TimeSpan.FromDays(1));
+        await Job(copies: 1).RunAsync(Ct);
+
+        Assert.Equal(["20260930-030000-pre-0.2.1", "20261001-030000"],
+            Directory.GetDirectories(Backups).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task Backup_Labeled_DoesNotPruneNightlyBackups()
+    {
+        Directory.CreateDirectory(Path.Combine(Backups, "20260901-030000"));
+        Directory.CreateDirectory(Path.Combine(Backups, "20260902-030000"));
+
+        await Job(copies: 1).BackupAsync(null, Ct);
+
+        Assert.Equal(3, Directory.GetDirectories(Backups).Length);
+    }
+
+    [Fact]
+    public async Task Backup_SameLabelTwiceInOneSecond_FailsInsteadOfOverwriting()
+    {
+        await Job().BackupAsync("x", Ct);
+
+        Result<BackupOutcome> second = await Job().BackupAsync("x", Ct);
+
+        Assert.True(second.IsFailure);
     }
 
     private BackupJob Job(int copies = 7) => new(

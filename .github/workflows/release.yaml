@@ -1,0 +1,148 @@
+name: Release
+
+# A push to the `release` branch releases the version in Directory.Build.props: checks, image, tag, GitHub Release, docs.
+# Nothing here pushes a commit; the only new refs are the image tags and the tag v<version>.
+on:
+  push:
+    branches: [release]
+
+# Releases never run side by side and are never cancelled half way
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/lgruenzweilhtl/marshal
+
+jobs:
+  # Stops before anything is published: bad version, existing tag, missing changelog section
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.preflight.outputs.version }}
+      minor: ${{ steps.preflight.outputs.minor }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - id: preflight
+        run: node scripts/release-preflight.mjs --notes "$RUNNER_TEMP/release-notes.md"
+
+      # The notes (the changelog section) travel to the publish job as a file
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/release-notes.md
+          retention-days: 1
+
+  checks:
+    needs: preflight
+    uses: ./.github/workflows/ci.yaml
+    permissions:
+      contents: read
+
+  publish:
+    needs: [preflight, checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      # contents: the tag and the GitHub Release; packages: the image on GHCR
+      contents: write
+      packages: write
+    env:
+      VERSION: ${{ needs.preflight.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/notes
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=semver,pattern={{version}},value=${{ needs.preflight.outputs.version }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ needs.preflight.outputs.version }}
+            type=raw,value=latest
+          labels: |
+            org.opencontainers.image.version=${{ needs.preflight.outputs.version }}
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ needs.preflight.outputs.version }}
+            REVISION=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Only after the image is pushed: the tag on the released commit (and nothing else is pushed)
+      - name: Tag the release
+        run: |
+          git tag "v$VERSION" "$GITHUB_SHA"
+          git push origin "refs/tags/v$VERSION"
+
+      # The assets: the scripts with the version filled in, and the example compose file pinned to the image.
+      # compose.yaml comes from deploy/docker-compose.yml (the file the docs and CI already keep working), so there
+      # is no third copy to maintain; `marshal init` and install.sh write their own, wizard-specific compose.yaml.
+      - name: Build the release assets
+        run: |
+          mkdir -p "$RUNNER_TEMP/assets"
+          for script in install.sh update.sh; do
+            sed "s/__VERSION__/$VERSION/g" "$script" > "$RUNNER_TEMP/assets/$script"
+            if grep -q '__VERSION__' "$RUNNER_TEMP/assets/$script"; then
+              echo "::error::$script still has a __VERSION__ placeholder"
+              exit 1
+            fi
+          done
+          sed "s|^\( *image: \)$IMAGE:latest\$|\1$IMAGE:$VERSION|" deploy/docker-compose.yml > "$RUNNER_TEMP/assets/compose.yaml"
+          if [ "$(grep -c "image: $IMAGE:$VERSION\$" "$RUNNER_TEMP/assets/compose.yaml")" != 1 ]; then
+            echo "::error::compose.yaml does not have exactly one image line pinned to $VERSION"
+            exit 1
+          fi
+
+      - name: Create the GitHub Release
+        run: |
+          release_id=$(gh api --method POST "repos/$GITHUB_REPOSITORY/releases" \
+            -f tag_name="v$VERSION" \
+            -f name="v$VERSION" \
+            -F body=@"$RUNNER_TEMP/notes/release-notes.md" \
+            -F draft=false -F prerelease=false \
+            --jq .id)
+          for asset in install.sh update.sh compose.yaml; do
+            gh api --method POST "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$release_id/assets?name=$asset" \
+              -H "Content-Type: text/plain" \
+              --input "$RUNNER_TEMP/assets/$asset" > /dev/null
+          done
+
+  docs:
+    needs: [preflight, publish]
+    uses: ./.github/workflows/docs.yaml
+    # docs.yaml deploys to Pages; a called workflow gets at most what the caller grants
+    permissions:
+      contents: read
+      pages: write
+      id-token: write

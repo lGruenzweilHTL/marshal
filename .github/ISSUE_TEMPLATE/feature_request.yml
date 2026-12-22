@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Check the roadmap in docs/roadmap.md first. Marshal's design rules apply: no mail send path, no raw device commands, no secrets in `/config`.
+        Check the roadmap in docs/latest/roadmap.md first. Marshal's design rules apply: no mail send path, no raw device commands, no secrets in `/config`.
   - type: textarea
     id: problem
     attributes:

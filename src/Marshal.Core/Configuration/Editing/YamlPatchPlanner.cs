@@ -4,7 +4,7 @@ using YamlDotNet.Core;
 namespace Marshal.Core.Configuration.Editing;
 
 /// <summary>Turns one operation into candidate text edits for a parsed text. Never throws for expected failures.</summary>
-internal sealed class YamlPatchPlanner(YamlSyntaxTree tree)
+internal sealed partial class YamlPatchPlanner(YamlSyntaxTree tree)
 {
     private readonly string _text = tree.Text;
     private readonly string _newLine = tree.Text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
@@ -31,6 +31,7 @@ internal sealed class YamlPatchPlanner(YamlSyntaxTree tree)
         {
             YamlSetOperation set => PlanSet(set.Path, segments, value!.Value),
             YamlRemoveOperation remove => PlanRemove(remove.Path, segments),
+            YamlRenameKeyOperation rename => PlanRename(rename.Path, segments, rename.NewKey),
             YamlAppendOperation append => PlanAppend(append.Path, segments, value!.Value),
             YamlAddOperation add => PlanAdd(add.Path, segments, add.Key, value!.Value),
             _ => new Error(YamlPatchErrorCodes.PatchFailed, "Unknown patch operation.", ErrorType.Failure),
@@ -306,6 +307,31 @@ internal sealed class YamlPatchPlanner(YamlSyntaxTree tree)
 
         return Single(new YamlPatchPlan([edit], containerPath, null, expected));
     }
+
+    private Result<IReadOnlyList<YamlPatchPlan>> PlanRename(string path, IReadOnlyList<YamlPathSegment> segments, string newKey)
+    {
+        if (segments[^1].IsIndex || !SafeKey().IsMatch(newKey))
+            return InvalidPath(path, "cannot be renamed to this key (only a mapping key to letters, digits, '_' and '-')");
+
+        Result<Resolution> resolved = Resolve(tree.Root, segments, path);
+        if (resolved.IsFailure)
+            return resolved.Error;
+
+        YamlNode? node = resolved.Value.Node;
+        if (node is null)
+            return NotFound(path);
+        if (node.ContainsRawOnly() || node.Parent is not { Kind: YamlNodeKind.Mapping } parent || node.Entry is not { } entry)
+            return RawOnly(path);
+        if (parent.Entries.Any(other => other != entry && other.Key.IsScalar && other.Key.Text == newKey))
+            return InvalidPath(path, $"cannot be renamed to '{newKey}': the key exists");
+
+        List<string> expected = [.. YamlCanonical.ChildrenOf(parent)!];
+        expected[parent.Entries.IndexOf(entry)] = YamlMapping.EntryCanonical(newKey, YamlCanonical.Of(node));
+        return Single(new YamlPatchPlan([new YamlTextEdit(entry.Key.Start, entry.Key.End, newKey)], Prefix(segments, segments.Count - 1), null, expected));
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex("^[A-Za-z_][A-Za-z0-9_-]*$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex SafeKey();
 
     private YamlTextEdit DeleteLines(int firstIndex, int contentEnd)
     {

@@ -1,0 +1,313 @@
+---
+icon: fa-solid fa-terminal
+description: "Jeder Befehl und jedes Flag des Programms marshal."
+---
+
+# Kommandozeile
+
+Jeder Befehl und jedes Flag des Programms `marshal`. Der Container liefert `/app/marshal` mit und verlinkt es als `marshal` im `PATH`, du kannst es also im laufenden Container ausführen.
+
+```sh
+docker compose exec marshal marshal tokens list
+```
+
+Ohne Argumente startet das Programm den Webserver. Das erste Argument wählt einen Modus.
+
+| Aufruf | Modus |
+|---|---|
+| `marshal` | Startet den Webserver. |
+| `marshal init` | Richtet einen Installationsordner mit einem Assistenten ein. |
+| `marshal backup` | Schreibt jetzt ein Backup neben den nächtlichen. |
+| `marshal migrate-config` | Wendet die Konfigurationsänderungen an, die ein Release braucht. |
+| `marshal tokens <command>` | Verwaltet API-Tokens ohne Web-Anmeldung. |
+| `marshal demo <command>` | Entfernt die Demo-Daten oder legt sie an. |
+| `marshal plugins validate <dir>` | Prüft einen Plugin-Ordner. |
+| `marshal --export-openapi <file>` | Schreibt das OpenAPI-Dokument und beendet sich. |
+| `marshal --export-openapi-dir <dir>` | Schreibt das OpenAPI-Dokument jeder unterstützten API-Version und beendet sich. |
+| `marshal --print-api-version` | Gibt die neueste API-Version aus und beendet sich. |
+
+Alle anderen Argumente gehen als Konfigurationsargumente an den ASP.NET-Core-Host. Marshal definiert keine weiteren Flags.
+
+## `marshal init`
+
+```sh
+marshal init [--out <dir>] [--force] [--host-uid <uid>]
+marshal init --non-interactive [--out <dir>] [--answers <file.yaml>] [--<answer> <value>]... [--secret <name>=@<file>|-]...
+```
+
+Richtet eine Installation ein: Der Befehl stellt ein paar Fragen und schreibt `compose.yaml`, `config/`, `secrets/` und `update.sh` nach `--out` (Standard: der aktuelle Ordner). Er braucht keine Konfiguration, keine Datenbank und kein Netzwerk und läuft in einem Einmal-Container, in den nur dieser Ordner eingehängt ist, nie in einer laufenden Instanz:
+
+```sh
+docker run --rm -it --user 0 -v "$PWD/marshal:/out" ghcr.io/lgruenzweilhtl/marshal:latest init --out /out --host-uid "$(id -u)"
+```
+
+Mit `--user 0` kann der Assistent die Secret-Dateien dem Benutzer geben, unter dem Marshal im Image läuft (siehe unten). Ohne funktioniert der Assistent auch, aber die Secret-Dateien bleiben beim Aufrufer, und er gibt den `chown`-Befehl aus, den du ausführen musst.
+
+### Fragen
+
+Der Assistent fragt in dieser Reihenfolge, und jede Frage hat einen Vorschlag. Eine Antwort wird beim Eingeben geprüft, und bei einer ungültigen fragt der Assistent erneut. Der Name in der ersten Spalte ist der Schlüssel der Antwortdatei und die Option für `--non-interactive`.
+
+| Antwort | Gefragt | Vorschlag | Hinweise |
+|---|---|---|---|
+| `language` | immer | `en` | `en` oder `de`; die Sprache des Eigentümers. |
+| `provider` | immer | `ollama` | `ollama`, `anthropic` oder `openai-compatible` (llama.cpp, vLLM, LM Studio). |
+| `modelEndpoint` | nicht bei `anthropic` | `http://ollama:11434` bei Ollama | Die URL des Modellservers. Beim Ollama-Vorschlag startet die geschriebene `compose.yaml` auch einen Ollama-Container. Pflicht bei `openai-compatible`. |
+| `fastModel`, `standardModel` | immer | `qwen3:8b`, `qwen3:30b` (Anthropic: `claude-haiku-5-5`, `claude-sonnet-5-5`) | Modellnamen für die schnelle und die Standard-Stufe. |
+| `embeddingEndpoint` | nur `anthropic` | `http://ollama:11434` | Anthropic hat keine Embeddings, das Gedächtnis nutzt daher ein mehrsprachiges Modell auf Ollama. Andere Anbieter nutzen `modelEndpoint`. |
+| `embeddingModel` | immer | `bge-m3` | Ein mehrsprachiges Embedding-Modell. |
+| `haUrl` | immer | keiner (übersprungen) | Die URL von Home Assistant. |
+| `publicDomain` | immer | keiner (übersprungen) | Der Hostname, unter dem Marshal erreichbar ist, ohne Schema. Setzt `notifications.publicUrl` und bei lokaler Anmeldung die Passkey-Domain. |
+| `trustedProxies` | mit Domain | keiner | Adressen oder CIDR-Netze von Reverse-Proxys, durch Kommas getrennt. |
+| `loginProvider` | immer | `local` | `local` (Passkeys und Passwort) oder `oidc`. |
+| `oidcAuthority`, `oidcClientId`, `oidcAdminGroup` | bei `oidc` | Client-ID `marshal`, Gruppe `marshal-admins` | Die Aussteller-URL, die Client-ID und die Gruppe, deren Mitglieder Administratoren sind. |
+| `demo` | immer | `no` | Schaltet den [Demo-Modus](../guides/demo-mode.md) ein. Home Assistant und die Integrationen können leer bleiben. |
+| `searxngUrl` | immer | keiner (übersprungen) | Die URL deines SearXNG für die Websuche. Weitere Integrationen richtest du in `config/marshal.yaml` ein. |
+
+Secrets werden getrennt gefragt und verdeckt eingegeben: `anthropic_key` (Anthropic-API-Schlüssel, Pflicht bei `anthropic`), `openai_key` (optional bei `openai-compatible`), `ha_token` (Pflicht, wenn `haUrl` gesetzt ist) und `oidc_client` (Pflicht bei `oidc`).
+
+### Dateien
+
+| Datei | Inhalt |
+|---|---|
+| `compose.yaml` | Marshal auf die Version des Images festgelegt, das den Assistenten ausgeführt hat, `./config` schreibgeschützt eingehängt, das Datenvolume und die Secrets als Docker-Secrets. Ein Ollama-Dienst, wenn die Endpunkte auf `ollama` zeigen. |
+| `config/` | Die Beispielkonfiguration des Images mit deinen Antworten und ihren Kommentaren. Sie enthält nur Secret-Namen (zum Beispiel `tokenSecret: ha_token`), nie Werte. `config/mcp/ha.yaml` wird nur geschrieben, wenn Home Assistant gesetzt ist. |
+| `secrets/<name>` | Eine Datei pro Secret, Modus `600`, im Besitz des Benutzers, unter dem Marshal im Image läuft. |
+| `update.sh` | Das Update-Skript derselben Version, ausführbar. |
+
+Dateien in deinem Besitz: `config/`, `compose.yaml` und `update.sh` bekommen die Benutzer-ID aus `--host-uid`, damit du sie bearbeiten kannst. Der Assistent überschreibt eine vorhandene `compose.yaml`, `update.sh`, `config/marshal.yaml` oder Secret-Datei nie, außer du bestätigst diese Datei (oder gibst `--force` an); andere vorhandene Beispieldateien bleiben erhalten und werden aufgelistet.
+
+Wenn die Dateien geschrieben sind, prüft der Assistent sie mit denselben Regeln, die Marshal beim Start anwendet. Ein Fehler erscheint mit dem Konfigurationsschlüssel, zum Beispiel `marshal.yaml: agent.maxSteps must be between 1 and 50.`, und der Befehl endet mit `1`.
+
+### Nicht interaktiver Modus
+
+`--non-interactive` fragt nichts. Die Antworten kommen aus den Optionen und aus einer Antwortdatei (eine YAML-Zuordnung von Antwort zu Wert; Optionen gewinnen). Fehlende Antworten nehmen den Vorschlag. Antworten ohne Vorschlag (ein Anthropic-Schlüssel, der Endpunkt eines OpenAI-kompatiblen Servers) werden aufgelistet, und der Befehl endet mit `1`, ohne etwas zu schreiben.
+
+```sh
+marshal init --non-interactive --out /out --provider anthropic --ha-url http://homeassistant.local:8123 \
+  --secret anthropic_key=@/run/keys/anthropic --secret ha_token=-  < ha-token.txt
+```
+
+Secret-Werte kommen nie aus Optionen oder der Antwortdatei: `--secret <name>=@<file>` liest eine Datei, `--secret <name>=-` liest die Standardeingabe (für ein Secret), und `--secret <name>=<value>` wird abgelehnt.
+
+### Darstellung
+
+In einem Terminal zeichnet der Assistent eine Leiste mit einer Markierung pro Frage, faltet beantwortete Fragen auf eine Zeile zusammen und lässt dich Auswahlen mit den Pfeiltasten treffen. Er nutzt 24-Bit-Farben, wenn `COLORTERM` `truecolor` oder `24bit` sagt, sonst 256 Farben. Mit gesetztem `NO_COLOR` oder ohne Terminal gibt er dieselben Zeilen als reinen Text mit nummerierten Auswahlen und ohne Escape-Codes aus.
+
+### Exit-Codes
+
+| Code | Bedeutung |
+|---|---|
+| `0` | Die Dateien sind geschrieben und gültig. |
+| `1` | Antworten fehlen oder sind ungültig, oder das Ergebnis ist nicht gültig. |
+| `2` | Die Argumente waren falsch. |
+| `130` | Du hast den Assistenten abgebrochen; es wurde nichts geschrieben. |
+
+## `marshal backup`
+
+```sh
+marshal backup [--label <Name>]
+```
+
+Schreibt jetzt das nächtliche Backup (die Aufgabe `system-backup`): eine Online-Kopie der Datenbank, die Data-Protection-Schlüssel und den Gedächtnis-Export jedes Eigentümers, nach `/data/backups/<yyyyMMdd-HHmmss>-<Name>`. Ohne `--label` heißt der Name `manual`. Der Befehl gibt den Ordner als letzte Zeile aus. Er funktioniert, während Marshal läuft, und migriert oder ändert die Datenbank nicht.
+
+```sh
+docker compose exec marshal marshal backup --label before-experiment
+```
+
+Der Ordnername passt nicht zum Datumsmuster der nächtlichen Backups, daher löscht die Rotation (`maintenance.backupCopies`) ihn nie; lösche ihn selbst, wenn du ihn nicht mehr brauchst. Ein Label besteht aus Buchstaben, Ziffern, `.`, `_` und `-` und beginnt mit einem Buchstaben oder einer Ziffer. [`update.sh`](../installation/upgrading.md) verwendet das Label `pre-<Version>`.
+
+| Code | Bedeutung |
+|---|---|
+| `0` | Das Backup ist geschrieben; der Ordner steht auf der Standardausgabe. |
+| `1` | Das Backup ist fehlgeschlagen (ungültiges Label, Ordner existiert schon, Pfad nicht beschreibbar). Der Grund steht auf der Standardfehlerausgabe. |
+| `2` | Die Argumente waren falsch. |
+
+## `marshal migrate-config`
+
+```sh
+marshal migrate-config --from <Version> --dir <Config-Ordner> [--host-uid <uid>]
+```
+
+Wendet die Konfigurationsänderungen, die ein Release braucht, auf die Dateien einer Installation an: jede [Konfigurationsmigration](../development/config-migrations.md) zwischen `<Version>` (der Version, für die die Konfiguration geschrieben wurde) und der Version des laufenden Images. Der Befehl behält Kommentare und deine anderen Änderungen, listet jede Änderung auf und prüft das Ergebnis mit denselben Regeln wie der Start und [`marshal init`](#marshal-init). Er liest und schreibt nur Dateien: keine Datenbank, kein Netzwerk. Dateien, die er ändert, gehen an `--host-uid`.
+
+`update.sh` startet ihn in einem Einmal-Container des neuen Images, als der Benutzer, dem die Dateien gehören:
+
+```sh
+docker run --rm --user 0 -v "$PWD:/out" ghcr.io/lgruenzweilhtl/marshal:<neue Version> migrate-config --from <alte Version> --dir /out/config --host-uid "$(id -u)"
+```
+
+Der Ordner `secrets/` neben `--dir` wird nur für Secret-Namen gelesen. Wäre eine migrierte Datei ungültig, gibt der Befehl jeden Schlüssel aus und schreibt nichts. Ein zweiter Lauf ändert nichts.
+
+| Code | Bedeutung |
+|---|---|
+| `0` | Fertig, oder es war keine Änderung nötig. |
+| `1` | Die Migration oder die Prüfung ist fehlgeschlagen; es wurde nichts geschrieben. |
+| `2` | Die Argumente waren falsch. |
+
+## `marshal tokens`
+
+Verwaltet API-Tokens für Maschinen-Clients. Die Befehle lesen `/config/marshal.yaml` und die Umgebung wie der Server, öffnen die Datenbank in `/data` und legen das Datenbankschema an, falls es noch nicht existiert. Tokens gehören dem Eigentümer der Instanz. Jedes Erstellen und Widerrufen wird mit der Akteursart `system` und dem Akteur `cli` ins Audit-Log geschrieben.
+
+> [!NOTE]
+> Führe diese Befehle gegen dasselbe `/config` und `/data` aus wie den Server. Im Container tun sie das standardmäßig.
+
+### `marshal tokens create`
+
+Erstellt ein Token und gibt seinen Klartext einmal aus.
+
+```sh
+marshal tokens create --name <name> --scope <scope|group|preset> [--scope ...] [--expires-in-days <days>]
+```
+
+| Flag | Pflicht | Beschreibung |
+|---|---|---|
+| `--name <name>` | ja | Eine Bezeichnung für das Token. |
+| `--scope <name>` | ja, wiederholbar | Ein zu vergebender Scope, eine Scope-Gruppe oder eine Voreinstellung. Mindestens einer ist Pflicht. |
+| `--expires-in-days <days>` | nein | Tage, bis das Token abläuft. Eine positive ganze Zahl. Ohne läuft das Token nicht ab. |
+
+Bekannte Scopes:
+
+| Scope | Erlaubt |
+|---|---|
+| `conversation:write` | Anfragen an die Unterhaltung schicken (die Home-Assistant-Komponente). |
+| `tasks:read` | Aufgaben lesen. |
+| `tasks:write` | Aufgaben anlegen und ändern. |
+| `stats:cost` | Den Abschnitt `cost` von `GET /api/v1/stats` lesen. |
+| `stats:attention` | Den Abschnitt `attention` von `GET /api/v1/stats` lesen. |
+| `stats:tasks` | Den Abschnitt `tasks` von `GET /api/v1/stats` und das Live-Thema `health` lesen. |
+| `stats:schedule` | `GET /api/v1/stats/schedule` lesen. |
+| `admin` | Administrative Endpunkte. |
+| `hooks:uptime-kuma` | Webhooks von Uptime Kuma posten. |
+| `hooks:proxmox` | Webhooks von Proxmox VE posten. |
+| `hooks:seerr` | Webhooks von Seerr posten. |
+
+Gruppen und Voreinstellungen werden vor dem Anlegen des Tokens in einzelne Scopes aufgelöst:
+
+| Name | Art | Scopes |
+|---|---|---|
+| `stats` | Gruppe | `stats:cost`, `stats:attention`, `stats:tasks`, `stats:schedule` |
+| `tasks` | Gruppe | `tasks:read`, `tasks:write` |
+| `mcp` | Gruppe | `mcp:read`, `mcp:write` |
+| `hooks` | Gruppe | `hooks:uptime-kuma`, `hooks:proxmox`, `hooks:seerr` |
+| `home-assistant` | Voreinstellung | `conversation:write`, `aitasks:write` und die Gruppe `stats` |
+
+Das Token speichert und gibt die einzelnen Scopes aus. Keine Gruppe und keine Voreinstellung enthält `admin`. Ein unbekannter Scope scheitert mit `token.invalid_scope` und der Liste der bekannten Scopes.
+
+Ausgabe bei Erfolg:
+
+```text
+Created token '<name>' (<token-id>) with scopes: <scopes>
+<plaintext token>
+Store it now; it is not shown again.
+```
+
+Marshal speichert nur einen Hash des Tokens. Nutze den Klartext in einem Header `Authorization: Bearer <token>`. Siehe [API-Authentifizierung](../api/authentication.md).
+
+### `marshal tokens list`
+
+```sh
+marshal tokens list
+```
+
+Gibt eine Zeile pro Token aus: ID, Name, Scopes, Erstellungszeit und einen Zustand, der `active`, `expires <time>` oder `revoked` ist.
+
+### `marshal tokens revoke`
+
+```sh
+marshal tokens revoke <token-id>
+```
+
+Widerruft ein Token über seine ID (aus `marshal tokens list`). Gibt `Revoked token <token-id>.` aus.
+
+### Exit-Codes
+
+| Code | Bedeutung |
+|---|---|
+| `0` | Erfolg. |
+| `1` | Die Operation ist gescheitert. Die Fehlermeldung geht auf die Standardfehlerausgabe. |
+| `2` | Die Argumente waren falsch. Der Hilfetext geht auf die Standardfehlerausgabe. |
+
+## `marshal demo`
+
+Entfernt die Beispieldaten des [Demo-Modus](../guides/demo-mode.md) für den Eigentümer der Instanz oder legt sie an. Die Befehle lesen `/config` und die Umgebung wie der Server, bauen die Dienste des Servers, ohne ihn zu starten, und migrieren die Datenbank, falls nötig. Jeder Befehl wird mit der Akteursart `system` und dem Akteur `demo` ins Audit-Log geschrieben.
+
+### `marshal demo reset`
+
+```sh
+marshal demo reset
+```
+
+Löscht genau die Zeilen, die der Seeder aufgezeichnet hat, mit ihren Schritten und Gedächtniskanten. Zeilen, die du oder der Agent während der Demo angelegt haben, bleiben. Eine angelegte Unterhaltung, die du fortgesetzt hast, bleibt ebenfalls, weil deine Turns auf sie verweisen. Funktioniert mit ein- oder ausgeschaltetem Demo-Modus. Gibt `Removed <count> seeded demo rows.` aus.
+
+Ein Neustart legt nach einem Reset nicht erneut an. Nutze dafür `marshal demo seed`.
+
+### `marshal demo seed`
+
+```sh
+marshal demo seed
+```
+
+Legt die Beispieldaten erneut an, mit Zeiten relativ zu jetzt. Braucht `demo.enabled: true` und keine angelegten Daten (führe zuerst `marshal demo reset` aus). Das Anlegen des Gedächtnisses braucht das Embedding-Modell; ist es nicht erreichbar, wird das Gedächtnis übersprungen und der Rest angelegt. Gibt `Seeded <count> demo rows.` aus.
+
+Die Exit-Codes sind dieselben wie bei `marshal tokens`.
+
+## `marshal plugins validate`
+
+```sh
+marshal plugins validate <dir>
+```
+
+Prüft einen [Plugin](../configuration/plugins-format.md)-Ordner genauso, wie Marshal es beim Laden tut. Der Befehl braucht weder Konfiguration noch Datenbank oder Netzwerk und führt den Code des Plugins nicht aus. Der Ordnername muss der `id` des Plugins entsprechen.
+
+Ein gültiges Plugin gibt aus, was es darf:
+
+```text
+sunshade 1.0.0 is valid.
+
+Tools:
+  sunshade.status  safe, trusted output, GET
+  sunshade.set     confirm, untrusted output, GET POST, persists
+Connections:
+  api  URL set by the user, header Authorization
+Settings:
+  maxWind  default 40
+```
+
+Ein ungültiges Plugin gibt jeden Fehler als `file:line:column: message` auf der Standardfehlerausgabe aus und endet mit `1`. Falsche Argumente enden mit `2`.
+
+## `marshal --export-openapi`
+
+```sh
+marshal --export-openapi <file>
+```
+
+Schreibt das OpenAPI-Dokument v1 nach `<file>`, ohne den Server zu starten, und legt fehlende Elternverzeichnisse an. Die Liste `servers` fehlt, weil die Weboberfläche die API auf ihrem eigenen Ursprung aufruft. Der Web-Build nutzt das, um seine API-Typen zu erzeugen (`npm run gen:api`). Ohne Dateiargument gibt es eine Hilfezeile aus und endet mit `2`. Siehe [OpenAPI](../api/openapi.md).
+
+## `marshal --export-openapi-dir`
+
+```sh
+marshal --export-openapi-dir <dir>
+```
+
+Schreibt pro unterstützter API-Version eine Datei `v<major>.json` (zum Beispiel `v1.json`) nach `<dir>` und legt das Verzeichnis bei Bedarf an. Jede Datei hat denselben Inhalt wie die Ausgabe von `marshal --export-openapi`. Die Release-Prüfungen vergleichen damit jede veröffentlichte Version mit dem letzten Release. Ohne Verzeichnisargument gibt es eine Hilfezeile aus und endet mit `2`.
+
+## `marshal --print-api-version`
+
+```sh
+marshal --print-api-version
+```
+
+Gibt die neueste unterstützte API-Version als `major.minor` aus (zum Beispiel `1.0`) und endet mit `0`. Es startet nichts und liest keine Konfiguration. Die Release-Prüfungen vergleichen sie mit der Docs-Version in `clay.yaml`.
+
+## Umgebung
+
+Die CLI beachtet dieselben Umgebungsvariablen wie der Server, zum Beispiel `MARSHAL__Paths__Config`, `MARSHAL__Paths__Data` und `MARSHAL__Paths__Secrets`. Siehe [Umgebungsvariablen](../configuration/environment-variables.md).
+
+## Verwandte Seiten
+
+::: cards
+- [Machine-Tokens](../guides/authentication/machine-tokens.md)
+- [Demo-Modus](../guides/demo-mode.md)
+- [API-Authentifizierung](../api/authentication.md)
+- [Datenverzeichnis](data-directory.md)
+:::

@@ -7,7 +7,7 @@ Marshal is a self-hosted AI agent for Home Assistant. Talk to it through any Ass
 > **Status:** Marshal is in early development. All planned features are implemented and tested, but there is no release yet: you build the image yourself, and things may still change without notice.
 
 <!-- Screenshot: hero image — voice satellite + web dashboard -->
-![Marshal dashboard](docs/images/dashboard.png)
+![Marshal dashboard](docs/latest/images/dashboard.png)
 
 ---
 
@@ -29,7 +29,7 @@ Voice assistants are either locked into someone else's cloud or limited to switc
 Ask how your print is going, start the next job, or check a camera snapshot. Marshal can watch a print for you, pause it when something looks wrong, and tell you the moment it's finished.
 
 <!-- Screenshot: printer page -->
-![Printer page](docs/images/printer.png)
+![Printer page](docs/latest/images/printer.png)
 
 ### ☀️ Brief you every morning
 Walk into the kitchen and hear what matters today: your calendar, important mail, the news you actually care about, and what happened overnight. Want the details? Just ask, or open the full version on your phone.
@@ -56,7 +56,7 @@ Marshal hears from Uptime Kuma and Proxmox when something goes down, can tell yo
 Tell Marshal something once and it will remember it. It keeps track of your projects and recognizes what you're talking about, even when you don't say the name. You can see and edit everything it remembers.
 
 <!-- Screenshot: memory graph -->
-![Memory view](docs/images/memory.png)
+![Memory view](docs/latest/images/memory.png)
 
 ### ⏱️ Work in the background
 "Remind me about the filament order when I get home." "Ask me tomorrow if the fan is working." "Look into this and tell me tonight." Marshal schedules its own follow-ups and delivers results at the right moment, without waking you at night.
@@ -81,7 +81,7 @@ Marshal comes with its own web app, built for desktop and phone:
 - **Follow** your printer live
 
 <!-- Screenshot: web chat + approvals on mobile -->
-![Mobile approvals](docs/images/mobile.png)
+![Mobile approvals](docs/latest/images/mobile.png)
 
 ---
 
@@ -102,29 +102,35 @@ Marshal understands and answers in both **English** and **German**.
 
 ## Getting started
 
-There is no published image yet; Marshal is built from this repository with Docker. The [quick start](docs/getting-started/quick-start.md) walks you through configuring, starting and connecting Marshal to Home Assistant.
+Install Marshal with one command (it needs Docker with Compose; run it as your own user):
+
+```sh
+curl -fsSL https://github.com/lGruenzweilHTL/marshal/releases/latest/download/install.sh | sh
+```
+
+The script asks a few questions, writes `compose.yaml`, `config/` and `secrets/` from the published image and offers to start it. Update later with the `update.sh` it leaves next to `compose.yaml`. The [quick start](docs/latest/getting-started/quick-start.md) walks you through configuring, starting and connecting Marshal to Home Assistant.
 
 - Everything Marshal stores lives in `/data`; `/config` holds no secrets and can live in git.
-- The full list of settings is in the [configuration reference](docs/configuration/index.md).
-- Want to look around first? [Demo mode](docs/guides/demo-mode.md) simulates Home Assistant, a printer, mail, news and notes and fills every view with sample history. You only need a model.
-- If Marshal does not start, `docker compose logs marshal` lists every configuration problem with its file and key. See [troubleshooting](docs/guides/troubleshooting.md).
+- The full list of settings is in the [configuration reference](docs/latest/configuration/index.md).
+- Want to look around first? [Demo mode](docs/latest/guides/demo-mode.md) simulates Home Assistant, a printer, mail, news and notes and fills every view with sample history. You only need a model.
+- If Marshal does not start, `docker compose logs marshal` lists every configuration problem with its file and key. See [troubleshooting](docs/latest/guides/troubleshooting.md).
 
 ---
 
 ## Documentation
 
-- [Documentation home](docs/index.md): reading paths for new users, voice users, integrators and contributors
-- [Quick start](docs/getting-started/quick-start.md)
-- [Configuration](docs/configuration/index.md)
-- [Architecture](docs/concepts/architecture.md)
-- [FAQ](docs/faq.md) and [roadmap](docs/roadmap.md)
+- [Documentation home](docs/latest/index.md): reading paths for new users, voice users, integrators and contributors
+- [Quick start](docs/latest/getting-started/quick-start.md)
+- [Configuration](docs/latest/configuration/index.md)
+- [Architecture](docs/latest/concepts/architecture.md)
+- [FAQ](docs/latest/faq.md) and [roadmap](docs/latest/roadmap.md)
 - [Contributing](CONTRIBUTING.md), [security policy](SECURITY.md) and [support](SUPPORT.md)
 
 ---
 
 ## Architecture
 
-For the curious: how Marshal is put together, explained in [Architecture](docs/concepts/architecture.md). The diagrams are kept up to date with the code: the [package diagram](docs/concepts/architecture.md#the-parts), the [voice turn](docs/concepts/architecture.md#how-a-request-moves-through-it), the [confirm-tier flow](docs/concepts/risk-and-confirmation.md#frozen-pending-actions), the [task lifecycle](docs/concepts/tasks-and-scheduling.md#the-lifecycle-of-a-run) and the [data model](docs/diagrams/erd.md).
+For the curious: how Marshal is put together, explained in [Architecture](docs/latest/concepts/architecture.md). The diagrams are kept up to date with the code: the [package diagram](docs/latest/concepts/architecture.md#the-parts), the [voice turn](docs/latest/concepts/architecture.md#how-a-request-moves-through-it), the [confirm-tier flow](docs/latest/concepts/risk-and-confirmation.md#frozen-pending-actions), the [task lifecycle](docs/latest/concepts/tasks-and-scheduling.md#the-lifecycle-of-a-run) and the [data model](docs/latest/diagrams/erd.md).
 
 ---
 

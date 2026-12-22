@@ -1,0 +1,236 @@
+using Marshal.Api.Cli.Setup;
+using Marshal.Testing;
+
+namespace Marshal.Api.Tests.Cli.Setup;
+
+[System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+public sealed class InitCommandTests : IDisposable
+{
+    private static readonly string _example = Path.Combine(AppContext.BaseDirectory, "config.example");
+    private readonly string _root = Directory.CreateTempSubdirectory("marshal-init-cmd-").FullName;
+    private readonly string _out;
+    private readonly FakeTerminal _terminal = new() { IsInteractive = false };
+    private readonly List<(string Path, int Uid, int Gid)> _owners = [];
+
+    public InitCommandTests()
+    {
+        _out = Path.Combine(_root, "install");
+    }
+
+    public void Dispose() => Directory.Delete(_root, recursive: true);
+
+    private InitCommand Command(string? updateScript = "#!/bin/sh\nexit 1\n", string? example = null, string stdin = "")
+    {
+        string? scriptPath = null;
+        if (updateScript is not null)
+        {
+            scriptPath = Path.Combine(_root, "update.sh.source");
+            File.WriteAllText(scriptPath, updateScript);
+        }
+
+        return new InitCommand(
+            _terminal,
+            new StringReader(stdin),
+            new InitEnvironment(example ?? _example, scriptPath, "1.2.3", (path, uid, gid) =>
+            {
+                _owners.Add((Path.GetRelativePath(_out, path), uid, gid));
+                return true;
+            }, ImageUser.Fallback));
+    }
+
+    private string Secret(string name, string value)
+    {
+        string path = Path.Combine(_root, $"{name}.txt");
+        File.WriteAllText(path, value + "\n");
+        return path;
+    }
+
+    [Fact]
+    public void Interactive_WritesTheFilesAndPrintsTheNextSteps()
+    {
+        // language, provider, endpoint, fast, standard, embedding, HA url, domain, login, demo, searxng: all defaults
+        _terminal.Type("", "", "", "", "", "", "", "", "", "", "");
+
+        int exit = Command().Run(["--out", _out]);
+
+        Assert.Equal(0, exit);
+        Assert.True(File.Exists(Path.Combine(_out, "compose.yaml")));
+        Assert.True(File.Exists(Path.Combine(_out, "config", "marshal.yaml")));
+        Assert.Contains("docker compose up -d", _terminal.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("\u001b", _terminal.Output, StringComparison.Ordinal);
+        Assert.StartsWith("┌  Marshal setup\n", _terminal.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Interactive_AnswersAreUsed_AndSecretsStayOutOfTheOutput()
+    {
+        _terminal.Type("2", "2", "sk-ant-secret", "", "", "http://ollama:11434", "", "", "", "", "", "");
+
+        int exit = Command().Run(["--out", _out]);
+
+        Assert.Equal(0, exit);
+        Assert.Equal("sk-ant-secret", File.ReadAllText(Path.Combine(_out, "secrets", "anthropic_key")));
+        Assert.DoesNotContain("sk-ant-secret", _terminal.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NonInteractive_AnswersFileAndSecretFile_WriteEverything()
+    {
+        string answers = Path.Combine(_root, "answers.yaml");
+        File.WriteAllText(answers, "language: de\nprovider: anthropic\nhaUrl: http://ha.local:8123\ntrustedProxies: [10.0.0.0/8]\npublicDomain: marshal.example.com\n");
+
+        int exit = Command().Run(["--out", _out, "--non-interactive", "--answers", answers, "--secret", $"anthropic_key=@{Secret("anthropic_key", "sk-1")}", "--secret", $"ha_token=@{Secret("ha_token", "tok-2")}"]);
+
+        Assert.Equal(0, exit);
+        Assert.Equal("sk-1", File.ReadAllText(Path.Combine(_out, "secrets", "anthropic_key")));
+        Assert.Equal("tok-2", File.ReadAllText(Path.Combine(_out, "secrets", "ha_token")));
+        Assert.Contains("language: de", File.ReadAllText(Path.Combine(_out, "config", "marshal.yaml")), StringComparison.Ordinal);
+        Assert.DoesNotContain("\u001b", _terminal.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NonInteractive_OptionsOverrideTheAnswersFile()
+    {
+        string answers = Path.Combine(_root, "answers.yaml");
+        File.WriteAllText(answers, "language: de\n");
+
+        int exit = Command().Run(["--out", _out, "--non-interactive", "--answers", answers, "--language", "en", "--fast-model", "qwen3:4b"]);
+
+        Assert.Equal(0, exit);
+        string yaml = File.ReadAllText(Path.Combine(_out, "config", "marshal.yaml"));
+        Assert.Contains("language: en", yaml, StringComparison.Ordinal);
+        Assert.Contains("model: \"qwen3:4b\"", yaml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NonInteractive_SecretFromStandardInput()
+    {
+        int exit = Command(stdin: "sk-from-stdin\n").Run(["--out", _out, "--non-interactive", "--provider", "anthropic", "--secret", "anthropic_key=-"]);
+
+        Assert.Equal(0, exit);
+        Assert.Equal("sk-from-stdin", File.ReadAllText(Path.Combine(_out, "secrets", "anthropic_key")));
+    }
+
+    [Fact]
+    public void NonInteractive_MissingSecret_ListsItAndWritesNothing()
+    {
+        int exit = Command().Run(["--out", _out, "--non-interactive", "--provider", "anthropic"]);
+
+        Assert.NotEqual(0, exit);
+        Assert.Contains("anthropic_key", _terminal.Output, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(_out));
+    }
+
+    [Fact]
+    public void NonInteractive_InvalidAnswer_FailsNamingTheAnswer()
+    {
+        int exit = Command().Run(["--out", _out, "--non-interactive", "--trusted-proxies", "10.0.0.300", "--public-domain", "marshal.example.com"]);
+
+        Assert.NotEqual(0, exit);
+        Assert.Contains("trustedProxies", _terminal.Output, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(_out));
+    }
+
+    [Fact]
+    public void SecretAsAnOptionValue_IsRefusedAndNeverPrinted()
+    {
+        int exit = Command().Run(["--out", _out, "--non-interactive", "--provider", "anthropic", "--anthropic-key", "sk-literal"]);
+
+        Assert.Equal(2, exit);
+        Assert.DoesNotContain("sk-literal", _terminal.Output, StringComparison.Ordinal);
+        Assert.Contains("--secret", _terminal.Output, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(_out));
+    }
+
+    [Fact]
+    public void SecretWithALiteralValue_IsRefused()
+    {
+        int exit = Command().Run(["--out", _out, "--non-interactive", "--provider", "anthropic", "--secret", "anthropic_key=sk-literal"]);
+
+        Assert.Equal(2, exit);
+        Assert.DoesNotContain("sk-literal", _terminal.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void UnknownOption_IsAUsageError()
+    {
+        Assert.Equal(2, Command().Run(["--out", _out, "--non-interactive", "--frobnicate", "1"]));
+    }
+
+    [Fact]
+    public void UpdateScript_IsWrittenExecutable_AndSkippedWhenTheBuildHasNone()
+    {
+        Assert.Equal(0, Command().Run(["--out", _out, "--non-interactive"]));
+        string script = Path.Combine(_out, "update.sh");
+        Assert.Equal("#!/bin/sh\nexit 1\n", File.ReadAllText(script));
+        Assert.True(File.GetUnixFileMode(script).HasFlag(UnixFileMode.UserExecute));
+
+        string other = Path.Combine(_root, "other");
+        Assert.Equal(0, Command(updateScript: null).Run(["--out", other, "--non-interactive"]));
+        Assert.False(File.Exists(Path.Combine(other, "update.sh")));
+    }
+
+    [Fact]
+    public void HostUid_OwnsTheOperatorFiles_AndTheImageUserTheSecrets()
+    {
+        Assert.Equal(0, Command().Run(["--out", _out, "--non-interactive", "--provider", "anthropic", "--secret", $"anthropic_key=@{Secret("k", "sk")}", "--host-uid", "1000"]));
+
+        Assert.Contains(("compose.yaml", 1000, 1000), _owners);
+        Assert.Contains(("secrets/anthropic_key", 1654, 1654), _owners);
+    }
+
+    [Fact]
+    public void ExistingFiles_AreKeptAndNamed_UnlessForced()
+    {
+        Assert.Equal(0, Command().Run(["--out", _out, "--non-interactive"]));
+        string main = Path.Combine(_out, "config", "marshal.yaml");
+        File.AppendAllText(main, "# mine\n");
+
+        int exit = Command().Run(["--out", _out, "--non-interactive"]);
+
+        Assert.Equal(0, exit);
+        Assert.EndsWith("# mine\n", File.ReadAllText(main), StringComparison.Ordinal);
+        Assert.Contains("config/marshal.yaml", _terminal.Output, StringComparison.Ordinal);
+        Assert.Contains("kept", _terminal.Output, StringComparison.OrdinalIgnoreCase);
+
+        Assert.Equal(0, Command().Run(["--out", _out, "--non-interactive", "--force"]));
+        Assert.DoesNotContain("# mine", File.ReadAllText(main), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void InvalidResult_ShowsTheKeyAndFails()
+    {
+        string example = Path.Combine(_root, "example");
+        CopyDirectory(_example, example);
+        string main = Path.Combine(example, "marshal.yaml");
+        File.WriteAllText(main, File.ReadAllText(main).Replace("maxSteps: 8", "maxSteps: 0", StringComparison.Ordinal));
+
+        int exit = Command(example: example).Run(["--out", _out, "--non-interactive"]);
+
+        Assert.Equal(1, exit);
+        Assert.Contains("agent.maxSteps", _terminal.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("docker compose up -d", _terminal.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Prompter_NonInteractive_NeverReadsTheTerminal()
+    {
+        // No lines queued: reading one would end the input.
+        Assert.Equal(0, Command().Run(["--out", _out, "--non-interactive"]));
+    }
+
+    [Fact]
+    public void Init_IsDispatchedAsACommand()
+    {
+        Assert.True(Marshal.Api.Cli.MarshalCli.IsCommand(["init", "--out", "x"]));
+    }
+
+    private static void CopyDirectory(string source, string target)
+    {
+        foreach (string directory in Directory.EnumerateDirectories(source, "*", SearchOption.AllDirectories))
+            Directory.CreateDirectory(Path.Combine(target, Path.GetRelativePath(source, directory)));
+        Directory.CreateDirectory(target);
+        foreach (string file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+            File.Copy(file, Path.Combine(target, Path.GetRelativePath(source, file)));
+    }
+}

@@ -4,7 +4,7 @@ Where to find help with Marshal.
 
 ## Before you ask
 
-1. Check the [FAQ](docs/faq.md) and the [troubleshooting guide](docs/guides/troubleshooting.md).
+1. Check the [FAQ](docs/latest/faq.md) and the [troubleshooting guide](docs/latest/guides/troubleshooting.md).
 2. If Marshal does not start, run `docker compose logs marshal`. Startup lists every configuration problem with its file and key.
 3. Search existing issues.
 

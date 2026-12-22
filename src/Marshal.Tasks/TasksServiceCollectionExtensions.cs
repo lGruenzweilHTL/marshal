@@ -159,7 +159,9 @@ public static class TasksServiceCollectionExtensions
         services.AddSingleton<IToolSource, MaintenanceToolSource>();
         services.AddSingleton<ISuggestionDetector, MaintenanceCounterDetector>();
         services.AddSingleton<MemoryExportJob>();
-        services.AddSingleton<ISystemJob, BackupJob>();
+        services.AddSingleton<BackupJob>();
+        services.AddSingleton<ISystemJob>(provider => provider.GetRequiredService<BackupJob>());
+        services.AddSingleton<IManualBackup>(provider => provider.GetRequiredService<BackupJob>());
         services.AddSingleton<ISystemJob, RetentionPurgeJob>();
         services.AddSingleton<IWorkflowRunReader, EfWorkflowRunReader>();
         services.AddSingleton<ISkillProposalStore, EfSkillProposalStore>();

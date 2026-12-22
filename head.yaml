@@ -1,0 +1,6 @@
+# Marshal's display face for headings, like the web interface (font files in docs/latest/assets/fonts).
+# Clay does not rewrite these URLs: they are absolute under baseURL, and scripts/build-docs-site.mjs
+# changes the prefix for the /next/ build.
+link:
+  - rel: "stylesheet"
+    href: "/marshal/docs/assets/marshal.css"

@@ -18,6 +18,46 @@ public sealed class OpenApiExportTests : IDisposable
         Assert.True(OpenApiExport.IsRequested(["--export-openapi", "out.json"]));
         Assert.False(OpenApiExport.IsRequested(["tokens", "list"]));
         Assert.False(OpenApiExport.IsRequested([]));
+        Assert.True(OpenApiExport.IsRequested(["--export-openapi-dir", "out"]));
+        Assert.True(OpenApiExport.IsRequested(["--print-api-version"]));
+    }
+
+    [Fact]
+    public async Task ExportDir_WritesOneFilePerSupportedVersionWithTheSameContentAsTheFileExport()
+    {
+        string single = Path.Combine(_directory, "single.json");
+        string directory = Path.Combine(_directory, "out", "nested");
+        var environment = new Hashtable { ["MARSHAL__Paths__Config"] = Path.Combine(_directory, "config"), ["MARSHAL__Paths__Data"] = Path.Combine(_directory, "data") };
+        await OpenApiExport.RunAsync(["--export-openapi", single], environment);
+
+        int exit = await OpenApiExport.RunAsync(["--export-openapi-dir", directory], environment);
+
+        Assert.Equal(0, exit);
+        Assert.Equal(["v1.json"], Directory.GetFiles(directory).Select(Path.GetFileName).Order().ToArray());
+        Assert.Equal(await File.ReadAllTextAsync(single, Ct), await File.ReadAllTextAsync(Path.Combine(directory, "v1.json"), Ct));
+    }
+
+    [Fact]
+    public async Task ExportDir_WithoutDirectory_FailsWithUsage()
+    {
+        using var error = new StringWriter();
+
+        int exit = await OpenApiExport.RunAsync(["--export-openapi-dir"], new Hashtable(), error);
+
+        Assert.NotEqual(0, exit);
+        Assert.Contains("--export-openapi-dir <dir>", error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PrintApiVersion_PrintsTheNewestSupportedVersionWithoutStartingAnything()
+    {
+        using var output = new StringWriter();
+
+        // An empty environment would fail MarshalApp.Create's path setup if it were built; nothing may be.
+        int exit = await OpenApiExport.RunAsync(["--print-api-version"], new Hashtable(), output: output);
+
+        Assert.Equal(0, exit);
+        Assert.Equal("1.0", output.ToString().Trim());
     }
 
     [Fact]

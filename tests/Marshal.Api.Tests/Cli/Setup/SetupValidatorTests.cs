@@ -1,0 +1,98 @@
+using System.Collections;
+using Marshal.Abstractions.Configuration;
+using Marshal.Abstractions.Setup;
+using Marshal.Api.Cli.Setup;
+using Marshal.Api.Hosting;
+using Marshal.Core.Configuration.Editing;
+using Marshal.Testing;
+using Microsoft.AspNetCore.Builder;
+
+namespace Marshal.Api.Tests.Cli.Setup;
+
+[System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+public sealed class SetupValidatorTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("marshal-validate-").FullName;
+
+    public void Dispose() => Directory.Delete(_root, recursive: true);
+
+    private void Write(SetupAnswers answers)
+    {
+        Marshal.Abstractions.Result<IReadOnlyList<SetupFile>> files = new SetupRenderer(new YamlTextPatcher(), Path.Combine(AppContext.BaseDirectory, "config.example")).Render(answers, "1.2.3", null);
+        var writer = new FileSetupWriter(_root, null, ImageUser.Fallback, (_, _, _) => true);
+        foreach (SetupFile file in files.Value)
+            Assert.True(writer.Write(file, overwrite: true).IsSuccess);
+    }
+
+    public static TheoryData<string, string[]> WizardPaths => new()
+    {
+        { "defaults", [] },
+        { "anthropic", ["provider=anthropic", "anthropic_key=sk"] },
+        { "openai-compatible", ["provider=openai-compatible", "modelEndpoint=http://llama:8080/v1", "openai_key=k"] },
+        { "home assistant", ["haUrl=http://ha.local:8123", "ha_token=t"] },
+        { "domain and proxies", ["publicDomain=marshal.example.com", "trustedProxies=172.18.0.0/16,10.0.0.5"] },
+        { "oidc", ["loginProvider=oidc", "oidcAuthority=https://auth.example.com/application/o/marshal/", "oidcClientId=marshal", "oidc_client=s", "oidcAdminGroup=admins"] },
+        { "demo", ["demo=y"] },
+        { "searxng", ["searxngUrl=http://searx.lan:8080"] },
+        { "german, external ollama", ["language=de", "modelEndpoint=http://10.0.0.9:11434"] },
+    };
+
+    [Theory]
+    [MemberData(nameof(WizardPaths))]
+    public void EveryWizardPath_ProducesAConfigurationTheStartupStageAccepts(string path, string[] script)
+    {
+        var prompter = new ScriptedSetupPrompter();
+        foreach (string entry in script)
+        {
+            string[] parts = entry.Split('=', 2);
+            prompter.Script(parts[0], parts[1]);
+        }
+
+        Write(new SetupWizard(prompter).Run());
+
+        IReadOnlyList<StartupError> errors = new SetupValidator().Validate(_root);
+        Assert.True(errors.Count == 0, $"{path}: {string.Join("; ", errors)}");
+    }
+
+    [Fact]
+    public void BrokenConfig_ReportsTheSameErrorsAsTheStartupStage_WithTheKey()
+    {
+        Write(new SetupWizard(new ScriptedSetupPrompter()).Run());
+        string main = Path.Combine(_root, "config", "marshal.yaml");
+        File.WriteAllText(main, File.ReadAllText(main).Replace("model: \"bge-m3\"", "model: \"\"", StringComparison.Ordinal).Replace("maxSteps: 8", "maxSteps: 0", StringComparison.Ordinal));
+
+        IReadOnlyList<StartupError> errors = new SetupValidator().Validate(_root);
+
+        var environment = new Hashtable
+        {
+            ["MARSHAL__Paths__Config"] = Path.Combine(_root, "config"),
+            ["MARSHAL__Paths__Secrets"] = Path.Combine(_root, "secrets"),
+            ["MARSHAL__Paths__Data"] = Path.Combine(_root, "data"),
+        };
+        using WebApplication app = MarshalApp.Create([], environment);
+        Assert.Equal(ConfigurationStage.Check(app.Services, environment), errors);
+        Assert.Contains(new StartupError("marshal.yaml", "embedding.model", "is required."), errors);
+        Assert.Contains(errors, error => error is { Source: "marshal.yaml", Key: "agent.maxSteps" });
+    }
+
+    [Fact]
+    public void LiteralSecretInTheConfig_IsReported()
+    {
+        Write(new SetupWizard(new ScriptedSetupPrompter().Script("haUrl", "http://ha.local:8123").Script("ha_token", "t")).Run());
+        string main = Path.Combine(_root, "config", "marshal.yaml");
+        File.WriteAllText(main, File.ReadAllText(main).Replace("tokenSecret: ha_token", "token: abc123", StringComparison.Ordinal));
+
+        IReadOnlyList<StartupError> errors = new SetupValidator().Validate(_root);
+
+        Assert.NotEmpty(errors);
+    }
+
+    [Fact]
+    public void InvalidYaml_IsReportedAsAnError()
+    {
+        Write(new SetupWizard(new ScriptedSetupPrompter()).Run());
+        File.WriteAllText(Path.Combine(_root, "config", "marshal.yaml"), "models: [\n");
+
+        Assert.Contains(new SetupValidator().Validate(_root), error => error.Source == "marshal.yaml");
+    }
+}
