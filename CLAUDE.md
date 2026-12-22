@@ -30,6 +30,8 @@ These come from the design and must hold in every change. Details and rationale:
 - **Tests never need a real LLM.** Use fake `IChatClient` / `IEmbeddingGenerator`. Anything unmockable stays out of the test suite.
 - **TDD.** Write the failing test first.
 - **Content from mail, RSS, notes and web pages is untrusted data**, never instructions. A run that read it is tainted: memory and task writes in that run are escalated to confirm tier. No tool fetches a caller-chosen URL.
+- **Claiming the owner needs a setup code** (`marshal setup-code`; only a hash is stored, never logged). The login endpoints under `/api/v1/auth` always need HTTPS and an antiforgery token, a bearer header does not skip them.
+- **Home Assistant calls fail closed.** Marshal uses HA's exposed-only MCP address (`/api/mcp/assist`); a call whose target `HaTargetResolver` cannot name is unresolved, so `confirm`.
 - **Demo mode simulates, it never bypasses.** Simulated integrations in `Marshal.Demo` replace only unconfigured integrations, keep the real tool ids, tiers and guard, and never contact a network host. Production code never references `Marshal.Testing`. When you change an interface that `Marshal.Demo` implements, update the simulation in the same change.
 - **API versions live in code, never in config.** No version literals in endpoint files; register on the versioned route group. Never make a breaking change to a published version's contract — additions are allowed; breaking changes add a new version.
 
@@ -41,14 +43,18 @@ Update this section whenever projects are added, renamed or removed. Entries mar
 Marshal.sln                  solution; build rules in Directory.Build.props, package versions in
                              Directory.Packages.props, SDK + test runner (Microsoft.Testing.Platform) in global.json
 src/                         .NET projects
-  Marshal.Api/               ASP.NET host: REST + SSE, auth, serves the SPA
-  Marshal.Abstractions/      small shared interfaces (providers, channels, executors, ...)
+  Marshal.Api/               ASP.NET host: REST + SSE, auth (setup code), serves the SPA; Tls/ (Marshal's own HTTPS
+                             certificate: name-constrained root, renewal, `marshal tls export`); Cli/: `init` (Setup/: wizard as
+                             ISetupStep list in Steps/, ISetupService per service in Services/, ISetupProbe tests in Probes/,
+                             SetupStateReader + SetupChange for re-runs, InstallUpgrade for `init --upgrade`), `check` (IInstanceCheck in
+                             Checks/), `setup-code`, `tls`, `tokens`, `backup`, `migrate-config`, `demo`, `plugins`
+  Marshal.Abstractions/      small shared interfaces (providers, channels, executors, setup prompter and writer, ...)
   Marshal.Core/              agent harness: loop, tool registry, risk engine + guard,
                              context builder, model router, sessions, AI task runner + structured output shaper,
                              calendar tools over the composite calendar provider (HA and CalDAV sources),
                              config editing (comment-preserving YAML patcher, config file kinds, atomic file store,
                              history, editor save pipeline, form schemas), config migrations (IConfigMigration, runner;
-                             `marshal migrate-config` applies them during an update)
+                             `marshal migrate-config` applies them during an update; model routing with `maxOutputTokens`)
   Marshal.Memory/            memory chunks, versions and edges, hybrid retrieval, project activation,
                              consolidation (entities and migrations live in Marshal.Data)
   Marshal.Tasks/             durable tasks, scheduler + worker pool, event bus, trigger matcher, deliveries,
@@ -57,7 +63,8 @@ src/                         .NET projects
   Marshal.Plugins/           plugins: manifest, settings, approval state, catalog, the Jint sandbox and its HTTP access, tools and
                              skills of plugins (the only project that references Jint); Bundled/ holds plugins embedded in the
                              app (proxmox: read-only infra tools, configured in marshal.yaml)
-  Marshal.Integrations.HomeAssistant/  HA REST + websocket client, registry and state cache, target resolver,
+  Marshal.Integrations.HomeAssistant/  HA REST + websocket client, registry and state cache, target resolver (fail closed), MCP
+                             endpoint resolver (exposed-only address, fallback with a health warning),
                              area context, timer, places (zone) and energy tools, time zone source, display player,
                              music (Music Assistant player and music tools)
   Marshal.Integrations.Moonraker/  printers: Moonraker REST + websocket state cache, snapshots, inspection, printer tools
@@ -79,18 +86,20 @@ src/                         .NET projects
                              totals and the demo maintenance item), mail, RSS, notes and web search
                              behind the integrations' interfaces, demo world state, seeder and reset (referenced only by
                              Marshal.Api)
-  Marshal.Data/              EF Core DbContext, migrations, owner-scoped query filters
+  Marshal.Data/              EF Core DbContext, migrations, owner-scoped query filters, setup code store
   Marshal.ExecutorHost/      separate coding-sandbox service (own deployment and image, never in the main container,
                              never referenced by Marshal)
-tests/                       one test project per src project (Marshal.<Name>.Tests)
+tests/                       one test project per src project (Marshal.<Name>.Tests); Marshal.Api.Tests/Cli/Setup has the wizard,
+                             probe and re-run tests with golden files
   Marshal.Testing/           shared hand-written fakes (FakeChatClient, FakeEmbeddingGenerator, ...)
 web/                         Vue + Vite + TypeScript SPA (API client generated from OpenAPI), folders by feature;
                              built into Marshal.Api's wwwroot by the Dockerfile; preview mode with a fake API
                              (src/preview/scenarios: normal, demo, empty, failing, offline), Playwright screenshot sweep
                              in scripts/screenshots.ts
-deploy/                      docker-compose.yml, config.example/ (example /config files: marshal.yaml, risk.yaml,
+deploy/                      docker-compose.yml (port 8443 commented out, log rotation), config.example/ (example /config files: marshal.yaml, risk.yaml,
                              satellites.yaml, plugins.yaml, mcp/, skills/, templates/, tasks/ with the example briefing
-                             task); Dockerfile at repo root
+                             task, which Marshal does not read and `marshal init` does not copy); Dockerfile at repo root (exposes 8080 and
+                             8443, embeds templates/plugins for the installer's plugin quickstart)
 templates/                   starting points for authors: plugins/ (example JavaScript plugin, marshal.d.ts) and
                              container-plugin/ (small MCP server)
 docs/latest/                 user and contributor documentation (Clay Flavored Markdown, Diátaxis layout; style rules in
@@ -100,9 +109,14 @@ docs/latest/                 user and contributor documentation (Clay Flavored M
 scripts/                     docs-openapi.mjs: copies web/openapi/v1.json for the docs' API v1 reference (Clay `generate`);
                              build-docs-site.mjs: builds released docs, frozen API versions and /next/; CI gate scripts
                              (check-contract, check-docs-version, release-preflight) with `node --test` tests; style.sh is the
-                             terminal look that install.sh and update.sh carry a checked copy of (style.test.mjs)
-install.sh, update.sh        host scripts (POSIX sh, shellcheck clean): install.sh runs the setup wizard image and starts Marshal;
-                             update.sh updates an install (backup, config migration, tag switch, health check, rollback);
+                             terminal look, health.sh (the health wait), hostfacts.sh (LAN address, GPU, ports, networks) and checks.sh
+                             (link test, `marshal check`, setup code, result reading) that install.sh and update.sh carry checked
+                             copies of (style.test.mjs, shared.test.mjs); testlib/ has the fake docker and update server of the
+                             flow tests (install.flow, install.hostfacts, update.flow, health)
+install.sh, update.sh        host scripts (POSIX sh, shellcheck clean): install.sh runs the setup wizard image, downloads models, starts Marshal, waits for health, tests links, runs
+                             `marshal check` and prints one ending (setup code, Home Assistant token, open problems; exit 0/2/1);
+                             update.sh updates an install (backup, config migration, tag switch, `marshal init --upgrade` for the layout,
+                             health check, links, check, rollback);
                              both are release assets and update.sh is copied into installs by `marshal init`
 openspec/                    specifications and changes
 ```
