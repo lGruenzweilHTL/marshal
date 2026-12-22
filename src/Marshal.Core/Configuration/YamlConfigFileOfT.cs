@@ -14,6 +14,8 @@ namespace Marshal.Core.Configuration;
 public sealed partial class YamlConfigFile<T> : IOptionsMonitor<T>, IDisposable
     where T : class, new()
 {
+    private static readonly TimeSpan _settleTime = TimeSpan.FromMilliseconds(500);
+
     private readonly string _path;
     private readonly IConfigSecretScanner _scanner;
     private readonly Func<T, Result> _validate;
@@ -23,7 +25,12 @@ public sealed partial class YamlConfigFile<T> : IOptionsMonitor<T>, IDisposable
     private readonly IDisposable? _ownedWatcher;
     private readonly List<Action<T, string?>> _listeners = [];
     private readonly Lock _lock = new();
+    private readonly Lock _reloadLock = new();
+    private Timer? _settle;
+    private bool _hasContent;
     private IDisposable? _watch;
+    private bool _readHadContent;
+    private bool _readEmptyFile;
     private T _current = new();
 
     internal YamlConfigFile(string path, IConfigSecretScanner scanner, Func<T, Result> validate, ILogger logger, IConfigWatcher? watcher, string filter, IDisposable? ownedWatcher)
@@ -62,6 +69,7 @@ public sealed partial class YamlConfigFile<T> : IOptionsMonitor<T>, IDisposable
             return first;
 
         _current = first.Value;
+        _hasContent = _readHadContent;
         Watch();
         return Result.Success();
     }
@@ -87,40 +95,62 @@ public sealed partial class YamlConfigFile<T> : IOptionsMonitor<T>, IDisposable
     }
 
     /// <summary>Reads the file again. On failure the previous value stays active.</summary>
-    public Result Reload()
+    public Result Reload() => Reload(settleEmptyFile: false);
+
+    private Result Reload(bool settleEmptyFile)
     {
-        Result<T> result = Read();
-        if (result.IsFailure)
+        // One reload at a time, so a slow reader cannot apply its older text after a newer one.
+        lock (_reloadLock)
         {
-            LastError = result.Error.Message;
-            LogReloadFailed(_logger, FileName, result.Error.Message);
-            return result;
+            Result<T> result = Read();
+
+            // A writer that truncates first and writes after (File.WriteAllText, most editors) is seen as an empty
+            // file for a moment. Applying it would drop the previous values, and a broken text written right after
+            // could never bring them back. The write raises its own change, so wait for it; a file that stays empty
+            // is applied after the settle time. Decided on the text just read, not on a separate look at the file.
+            if (settleEmptyFile && _hasContent && _readEmptyFile)
+            {
+                _settle ??= new Timer(_ => Reload(), null, Timeout.Infinite, Timeout.Infinite);
+                _settle.Change(_settleTime, Timeout.InfiniteTimeSpan);
+                return Result.Success();
+            }
+
+            if (result.IsFailure)
+            {
+                LastError = result.Error.Message;
+                LogReloadFailed(_logger, FileName, result.Error.Message);
+                return result;
+            }
+
+            List<Action<T, string?>> listeners;
+            lock (_lock)
+            {
+                _current = result.Value;
+                _hasContent = _readHadContent;
+                listeners = [.. _listeners];
+            }
+
+            LastError = null;
+            LogReloaded(_logger, FileName);
+            foreach (Action<T, string?> listener in listeners)
+                listener(result.Value, Options.DefaultName);
+
+            return Result.Success();
         }
-
-        List<Action<T, string?>> listeners;
-        lock (_lock)
-        {
-            _current = result.Value;
-            listeners = [.. _listeners];
-        }
-
-        LastError = null;
-        LogReloaded(_logger, FileName);
-        foreach (Action<T, string?> listener in listeners)
-            listener(result.Value, Options.DefaultName);
-
-        return Result.Success();
     }
 
     /// <inheritdoc />
     public void Dispose()
     {
         _watch?.Dispose();
+        _settle?.Dispose();
         _ownedWatcher?.Dispose();
     }
 
     private Result<T> Read()
     {
+        _readHadContent = false;
+        _readEmptyFile = false;
         if (!File.Exists(_path))
             return new T();
 
@@ -134,6 +164,8 @@ public sealed partial class YamlConfigFile<T> : IOptionsMonitor<T>, IDisposable
             return new Error("config.unreadable", $"{FileName}: {exception.Message}", ErrorType.Failure);
         }
 
+        _readHadContent = yaml.Length > 0;
+        _readEmptyFile = yaml.Length == 0;
         ConfigTextValidation<T> validation = YamlConfigFile.ValidateText(FileName, yaml, _scanner, _validate);
         return validation.IsValid ? validation.Value! : validation.Failure!;
     }
@@ -155,7 +187,7 @@ public sealed partial class YamlConfigFile<T> : IOptionsMonitor<T>, IDisposable
     {
         _watch?.Dispose();
         Watch();
-        Reload();
+        Reload(settleEmptyFile: true);
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Reload of {File} failed, keeping the previous configuration: {Error}")]
