@@ -75,7 +75,7 @@ Browser brauchen HTTPS zum Anmelden. Diese Frage legt fest, woher das HTTPS komm
 Was der Browser zeigt:
 
 - **Only on my network:** `https://<Adresse>:8443/` zeigt einmal pro Gerät eine Zertifikatswarnung, weil Marshal das Zertifikat selbst erstellt hat. Akzeptiere sie, oder installiere Marshals Root-Zertifikat auf dem Gerät, dann entfällt die Warnung. Passkeys funktionieren auf einer IP-Adresse nicht; melde dich mit dem Passwort an. Der Assistent fragt nach der Adresse im Zertifikat (erkannt; ändere sie, wenn ein VPN gewonnen hat) und nach dem HTTPS-Port (der erste freie ab 8443). Eine feste Adresse für den Host vermeidet ein neues Zertifikat bei einer Änderung. Siehe [TLS und Domains](tls-and-domains.md#marshals-eigenes-zertifikat) und die [Sicherheitshinweise](../concepts/security-model.md#der-installer-und-die-erste-anmeldung).
-- **Through a domain:** `https://<Domain>/` zeigt ein normales Zertifikat, sobald Caddy es hat; das dauert eine Minute. Der Assistent warnt und bleibt stehen, wenn Port 80 oder 443 auf dem Host belegt ist. Marshal vertraut nur Caddys fester Adresse in einem Docker-Netzwerk, das der Installer festlegt.
+- **Through a domain:** `https://<Domain>/` zeigt ein normales Zertifikat, sobald Caddy es hat; das dauert eine Minute. Der Assistent warnt, wenn Port 80 oder 443 auf dem Host belegt ist. Marshal vertraut nur Caddys fester Adresse in einem Docker-Netzwerk, das der Installer festlegt.
 - **Hinter einem vorhandenen Proxy:** Der Browser zeigt, was dein Proxy ausliefert. Der Assistent fragt nach der Domain (oder einer vollständigen `https://`-URL mit Pfad) und danach, wo der Proxy läuft, und setzt die vertrauenswürdige Adresse:
 
   | Der Proxy läuft | Marshal vertraut |

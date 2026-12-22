@@ -75,7 +75,7 @@ Browsers need HTTPS to sign in. This question decides where the HTTPS comes from
 What a browser shows:
 
 - **Only on my network:** `https://<address>:8443/` shows a certificate warning once per device, because Marshal made the certificate itself. Accept it, or install Marshal's root certificate on the device to remove the warning. Passkeys do not work on an IP address; sign in with the password. The wizard asks for the address in the certificate (detected, change it if a VPN won) and the HTTPS port (first free port from 8443). A fixed address for the host avoids a new certificate when it changes. See [TLS and domains](tls-and-domains.md#marshals-own-certificate) and the [security notes](../concepts/security-model.md#the-installer-and-the-first-login).
-- **Through a domain:** `https://<domain>/` shows a normal certificate once Caddy has got it, which takes a minute. The wizard stops with a warning when port 80 or 443 is in use on the host. Marshal trusts only Caddy's fixed address on a Docker network the installer pins.
+- **Through a domain:** `https://<domain>/` shows a normal certificate once Caddy has got it, which takes a minute. The wizard warns when port 80 or 443 is in use on the host. Marshal trusts only Caddy's fixed address on a Docker network the installer pins.
 - **Behind an existing proxy:** the browser shows whatever your proxy serves. The wizard asks for the domain (or a full `https://` URL with a path) and where the proxy runs, and sets the trusted address:
 
   | The proxy runs | Marshal trusts |
