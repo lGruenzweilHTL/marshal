@@ -27,6 +27,9 @@ internal interface ISetupService
     /// <summary>Why it is set up later (shown in the list).</summary>
     string LaterReason => "";
 
+    /// <summary>The ids of services this one cannot work without (Sonarr needs Seerr): they are ticked with it.</summary>
+    IReadOnlyList<string> Requires => [];
+
     /// <summary>False when the answers so far make the service meaningless (single sign-on without a domain or proxy).</summary>
     bool Applies(SetupDraft draft) => true;
 

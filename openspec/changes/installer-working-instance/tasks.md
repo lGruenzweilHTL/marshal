@@ -40,7 +40,7 @@ Groups 1 to 3 change Marshal itself and can be merged one by one. Every group en
 - [x] 4.5 Write failing tests, then implement the model step: found models as choices, embedding server question and key, GPU block, warnings about speed and disk, `vision` and `price` for known Claude models
 - [x] 4.6 Write failing tests, then implement the config editor choice (group, modes, mount); keep group and mode in the editor's file store and in `migrate-config`; verify in a container that both the web UI and the host user can save
 - [x] 4.7 Write failing tests, then implement `ISetupService` with 3D printers, SearXNG, FreshRSS and single sign-on (next to the local login, redirect address, issuer check)
-- [ ] 4.8 Add CalDAV, notes, Seerr, Sonarr, Radarr, Jellyfin, GitHub and Proxmox the same way, the links for services that come later, and the test that compares the list with the config schema
+- [x] 4.8 Add CalDAV, notes, Seerr, Sonarr, Radarr, Jellyfin, GitHub and Proxmox the same way, the links for services that come later, and the test that compares the list with the config schema
 - [ ] 4.9 Write failing tests, then implement the custom MCP server and the plugin quickstart (template embedded in the image); verify that the copied plugin can be approved and used
 - [ ] 4.10 Write failing tests, then implement `SetupStateReader` and the change-settings mode: defaults, only changed keys, secrets kept, backup, edited `compose.yaml`
 

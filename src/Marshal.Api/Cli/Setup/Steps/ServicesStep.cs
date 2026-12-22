@@ -46,7 +46,8 @@ internal sealed class ServicesStep(SetupProbes probes) : ISetupStep
     {
         ISetupService[] offered = [.. SetupServices.Offered(draft)];
         ISetupService[] later = [.. offered.Where(service => service.Later)];
-        prompter.Note(SetupNoteKind.Info, LaterNote + string.Join("; ", later.Select(service => $"{service.Name} ({service.LaterReason}) {service.DocsUrl}")));
+        if (later.Length > 0)
+            prompter.Note(SetupNoteKind.Info, LaterNote + string.Join("; ", later.Select(service => $"{service.Name} ({service.LaterReason}) {service.DocsUrl}")));
 
         SetupReply<IReadOnlyList<string>> reply = prompter.AskMany(new SetupMultiQuestion("services", "Connect more services?")
         {
@@ -57,9 +58,16 @@ internal sealed class ServicesStep(SetupProbes probes) : ISetupStep
         if (reply.IsBack)
             return SetupPart.Back;
 
-        foreach (ISetupService service in SetupServices.All.Where(service => !reply.Value.Contains(service.Id)))
+        HashSet<string> ticked = [.. reply.Value];
+        foreach (ISetupService service in SetupServices.All.Where(service => ticked.Contains(service.Id)))
+        {
+            foreach (string required in service.Requires.Where(id => ticked.Add(id)))
+                prompter.Note(SetupNoteKind.Info, $"{service.Name} needs {SetupServices.All.Single(other => other.Id == required).Name}, so it is added.");
+        }
+
+        foreach (ISetupService service in SetupServices.All.Where(service => !ticked.Contains(service.Id)))
             SetupServices.Clear(draft, service);
-        draft.Services = [.. SetupServices.All.Where(service => reply.Value.Contains(service.Id)).Select(service => service.Id)];
+        draft.Services = [.. SetupServices.All.Where(service => ticked.Contains(service.Id)).Select(service => service.Id)];
         return SetupPart.Next;
     }
 
@@ -98,14 +106,16 @@ internal sealed class ServicesStep(SetupProbes probes) : ISetupStep
         ServiceQuestion[] questions = [.. service.Questions];
         var parts = new List<Func<SetupPart>>();
         foreach (ServiceQuestion question in questions)
-            parts.Add(() => Ask(draft, prompter, answers, question));
+            parts.Add(() => Ask(draft, prompter, service, answers, question));
         parts.Add(() => Test(draft, prompter, service, answers));
         return SetupFlow.Run(false, [.. parts]) == SetupStepResult.Done;
     }
 
-    private static SetupPart Ask(SetupDraft draft, ISetupPrompter prompter, ServiceAnswers answers, ServiceQuestion question)
+    private static SetupPart Ask(SetupDraft draft, ISetupPrompter prompter, ISetupService service, ServiceAnswers answers, ServiceQuestion question)
     {
         if (question.When is { } when && !when(answers))
+            return SetupPart.Skip;
+        if (question.FirstItemOnly && draft.Data(service.Id).Items is { Count: > 0 } items && items[0] != answers)
             return SetupPart.Skip;
 
         if (question.Kind == ServiceQuestionKind.Secret)
@@ -120,7 +130,10 @@ internal sealed class ServicesStep(SetupProbes probes) : ISetupStep
             Default = answers.Get(question.Id).Length > 0 ? answers.Get(question.Id) : question.Default,
             Required = question.Required,
             Hint = question.Hint ?? (question.Required ? null : "empty to skip"),
-            Validate = question.Kind == ServiceQuestionKind.Url ? value => Validation.Url(value) ?? question.Validate?.Invoke(value) : question.Validate,
+            Validate = value =>
+                (question.Kind == ServiceQuestionKind.Url ? Validation.Url(value) : null)
+                ?? question.Validate?.Invoke(value)
+                ?? question.ValidateAmong?.Invoke(value, [.. draft.Data(service.Id).Items.Where(other => other != answers)]),
         };
         return question.Kind == ServiceQuestionKind.Url
             ? UrlAnswers.Ask(prompter, ask, value => answers.Set(question.Id, value))

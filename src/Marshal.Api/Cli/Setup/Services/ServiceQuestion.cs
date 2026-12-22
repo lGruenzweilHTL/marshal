@@ -33,6 +33,12 @@ internal sealed record ServiceQuestion(string Id, string Text)
 
     public Func<string, string?>? Validate { get; init; }
 
+    /// <summary>Checks the value against the other items of a repeating service (the id of an account must be unique).</summary>
+    public Func<string, IReadOnlyList<ServiceAnswers>, string?>? ValidateAmong { get; init; }
+
+    /// <summary>Asked for the first item of a repeating service only (one GitHub token for every repository).</summary>
+    public bool FirstItemOnly { get; init; }
+
     /// <summary>The question applies only when this is true for the answers so far.</summary>
     public Func<ServiceAnswers, bool>? When { get; init; }
 

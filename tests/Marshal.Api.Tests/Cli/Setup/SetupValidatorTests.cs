@@ -47,6 +47,13 @@ public sealed class SetupValidatorTests : IDisposable
         { "searxng with an auth header", ["services=searxng", "searxngUrl=http://localhost:8080", "searxng_auth=Bearer x"] },
         { "freshrss", ["services=freshrss", "freshrssUrl=http://freshrss.lan", "freshrssUser=lukas", "freshrss_api=pw"] },
         { "two printers", ["services=printers", "printerName=voron", "printerUrl=http://voron.lan:7125", "moonraker_voron=k", "printersMore=y", "printerName=ender", "printerUrl=http://ender.lan:7125", "printersMore=n"] },
+        { "caldav, two accounts", ["services=caldav", "caldavAccount=home", "caldavUrl=https://cloud.example.org/remote.php/dav/", "caldavUser=me", "caldav_home=pw", "caldavMore=y", "caldavAccount=work", "caldavUrl=http://nas.lan/dav/", "caldavUser=me", "caldav_work=pw2", "caldavMore=n"] },
+        { "notes", ["services=notes", "notesRemote=https://git.example.com/me/notes.git", "notesBranch=main", "notes_token=tok"] },
+        { "notes without a token", ["services=notes", "notesRemote=https://git.example.com/me/notes.git", "notesBranch=main"] },
+        { "media", ["services=seerr,sonarr,radarr,jellyfin", "seerrUrl=https://seerr.lan/", "seerr_api_key=a", "sonarrUrl=http://sonarr.lan", "sonarr_api_key=b", "radarrUrl=http://radarr.lan", "radarr_api_key=c", "jellyfinUrl=http://jf.lan:8096"] },
+        { "github, two repositories", ["services=github", "githubRepo=me/homelab", "githubId=homelab", "github_pat=ghp", "githubMore=y", "githubRepo=me/marshal", "githubId=marshal", "githubMore=n"] },
+        { "proxmox with a fingerprint", ["services=proxmox", "proxmoxUrl=https://pve.lan:8006/", "proxmoxTokenId=marshal@pve!marshal", "proxmox_token=uuid", $"proxmoxFingerprint={new string('A', 64)}"] },
+        { "services that come later", ["services=mail,music,displays,webhooks,executors"] },
         { "german, external ollama", ["language=de", "modelEndpoint=http://10.0.0.9:11434"] },
     };
 

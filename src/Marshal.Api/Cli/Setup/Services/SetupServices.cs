@@ -11,7 +11,16 @@ internal static class SetupServices
         new PrintersService(),
         new SearxngService(),
         new FreshRssService(),
+        new CalDavService(),
+        new NotesService(),
+        new SeerrService(),
+        new SonarrService(),
+        new RadarrService(),
+        new JellyfinService(),
+        new GitHubService(),
+        new ProxmoxService(),
         new SsoService(),
+        .. LaterService.All,
     ];
 
     /// <summary>The services of the list that apply to the answers so far.</summary>

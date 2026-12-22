@@ -16,19 +16,43 @@ internal sealed class SetupHttp(HttpMessageHandler handler)
 
     public HttpMessageHandler Handler => handler;
 
+    /// <summary>
+    /// The same access for a server whose certificate is pinned by its SHA-256 fingerprint (64 hex digits): the Proxmox node's
+    /// self-signed certificate. Tests leave it empty and every connection goes to <see cref="Handler"/>.
+    /// </summary>
+    public SetupHttp Pinned(string fingerprint) => PinnedHandler is null ? this : new SetupHttp(PinnedHandler(fingerprint)) { Timeout = Timeout };
+
+    /// <summary>Builds the handler of <see cref="Pinned"/>.</summary>
+    public Func<string, HttpMessageHandler>? PinnedHandler { get; init; }
+
     /// <summary>The handler of a real run.</summary>
-    public static SetupHttp Create() => new(new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(5) });
+    public static SetupHttp Create() => new(new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(5) })
+    {
+        PinnedHandler = fingerprint => new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            ConnectTimeout = TimeSpan.FromSeconds(5),
+            SslOptions = { RemoteCertificateValidationCallback = (_, certificate, _, _) => certificate is not null && Convert.ToHexString(certificate.GetCertHash(System.Security.Cryptography.HashAlgorithmName.SHA256)).Equals(fingerprint, StringComparison.OrdinalIgnoreCase) },
+        },
+    };
 
     /// <summary>
     /// A GET request. Throws <see cref="HttpRequestException"/> when the server cannot be reached (or its certificate is not
     /// trusted) and <see cref="OperationCanceledException"/> after <see cref="Timeout"/>.
     /// </summary>
-    public async Task<HttpReply> GetAsync(Uri uri, Action<HttpRequestMessage>? configure, CancellationToken cancellationToken)
+    public Task<HttpReply> GetAsync(Uri uri, Action<HttpRequestMessage>? configure, CancellationToken cancellationToken) =>
+        SendAsync(HttpMethod.Get, uri, configure, cancellationToken);
+
+    /// <summary>
+    /// The same with another method (a CalDAV probe sends PROPFIND). Only the status and a JSON body are returned: a body
+    /// that is no JSON (XML) is not parsed.
+    /// </summary>
+    public async Task<HttpReply> SendAsync(HttpMethod method, Uri uri, Action<HttpRequestMessage>? configure, CancellationToken cancellationToken)
     {
         using var invoker = new HttpMessageInvoker(handler, disposeHandler: false);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(Timeout);
-        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+        using var request = new HttpRequestMessage(method, uri);
         configure?.Invoke(request);
         using HttpResponseMessage response = await invoker.SendAsync(request, timeout.Token);
         if (!response.IsSuccessStatusCode)
