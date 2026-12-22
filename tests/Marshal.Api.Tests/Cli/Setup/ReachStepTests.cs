@@ -99,8 +99,8 @@ public sealed class ReachStepTests
 
         Assert.Equal("marshal.example.com", draft.CaddyDomain);
         Assert.Equal("172.29.77.0/24", draft.PinnedSubnet);
-        Assert.Equal("172.29.77.2", draft.CaddyAddress);
-        Assert.Equal(["172.29.77.2"], draft.TrustedProxies);
+        Assert.Equal("172.29.77.129", draft.CaddyAddress);
+        Assert.Equal(["172.29.77.129"], draft.TrustedProxies);
         Assert.Equal("https://marshal.example.com/", draft.PublicUrl);
         Assert.Equal("marshal.example.com", draft.ServerDomain);
         Assert.False(draft.LocalCertificate);

@@ -132,10 +132,24 @@ internal sealed record HostFacts
     /// <summary>The gateway Docker gives a network: its first address.</summary>
     public static string Gateway(string subnet) => Offset(subnet, 1);
 
-    /// <summary>The fixed address of the bundled proxy: the second address of the network.</summary>
-    public static string ProxyAddress(string subnet) => Offset(subnet, 2);
+    /// <summary>
+    /// The part of the network Docker hands out dynamic addresses from (<c>ip_range</c>): the lower half. Marshal starts before
+    /// Caddy, so a fixed address must lie outside it, or Marshal usually takes it first.
+    /// </summary>
+    public static string DynamicRange(string subnet)
+    {
+        string[] parts = subnet.Split('/');
+        return $"{parts[0]}/{int.Parse(parts[1], CultureInfo.InvariantCulture) + 1}";
+    }
 
-    private static string Offset(string subnet, int offset)
+    /// <summary>The fixed address of the bundled proxy: the first usable address of the upper half, outside <see cref="DynamicRange"/>.</summary>
+    public static string ProxyAddress(string subnet)
+    {
+        int prefix = int.Parse(subnet.Split('/')[1], CultureInfo.InvariantCulture);
+        return Offset(subnet, (1L << (31 - prefix)) + 1);
+    }
+
+    private static string Offset(string subnet, long offset)
     {
         byte[] bytes = IPAddress.Parse(subnet.Split('/')[0]).GetAddressBytes();
         uint value = (uint)(bytes[0] << 24 | bytes[1] << 16 | bytes[2] << 8 | bytes[3]) + (uint)offset;

@@ -107,13 +107,13 @@ public sealed class SetupReachRenderTests
         Assert.StartsWith("caddy:", ((YamlScalarNode)caddy["image"]).Value, StringComparison.Ordinal);
         Assert.Equal(["80:80", "443:443", "443:443/udp"], Texts(Child(caddy, "ports")));
         Assert.Equal(["./caddy:/etc/caddy:ro", "caddy-data:/data", "caddy-config:/config"], Texts(Child(caddy, "volumes")));
-        Assert.Equal("172.29.77.2", ((YamlScalarNode)Map(Map(caddy, "networks"), "default")["ipv4_address"]).Value);
+        Assert.Equal("172.29.77.129", ((YamlScalarNode)Map(Map(caddy, "networks"), "default")["ipv4_address"]).Value);
         YamlMappingNode network = Map(Map(result.Compose, "networks"), "default");
         YamlNode pool = ((YamlSequenceNode)Map(network, "ipam")["config"]).Children[0];
-        Assert.Equal(("172.29.77.0/24", "172.29.77.1"), (((YamlScalarNode)((YamlMappingNode)pool)["subnet"]).Value, ((YamlScalarNode)((YamlMappingNode)pool)["gateway"]).Value));
+        Assert.Equal(("172.29.77.0/24", "172.29.77.1", "172.29.77.0/25"), (((YamlScalarNode)((YamlMappingNode)pool)["subnet"]).Value, ((YamlScalarNode)((YamlMappingNode)pool)["gateway"]).Value, ((YamlScalarNode)((YamlMappingNode)pool)["ip_range"]).Value));
         Assert.Contains("caddy-data", Map(result.Compose, "volumes").Children.Keys.Select(key => ((YamlScalarNode)key).Value));
         Assert.Contains("caddy-config", Map(result.Compose, "volumes").Children.Keys.Select(key => ((YamlScalarNode)key).Value));
-        Assert.Equal("172.29.77.2", result.Config["http:trustedProxies:0"]);
+        Assert.Equal("172.29.77.129", result.Config["http:trustedProxies:0"]);
         Assert.Null(result.Config["http:trustedProxies:1"]);
         Assert.Equal("https://marshal.example.com/", result.Config["notifications:publicUrl"]);
         Assert.Equal("marshal.example.com", result.Config["auth:providers:0:serverDomain"]);

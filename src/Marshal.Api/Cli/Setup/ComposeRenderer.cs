@@ -125,11 +125,13 @@ internal static class ComposeRenderer
             if (a.PinnedSubnet.Length > 0)
             {
                 text.Append(CultureInfo.InvariantCulture, $"""
-                      # Pinned, so the address of the proxy that Marshal trusts does not change.
+                      # Pinned, so the address of the proxy that Marshal trusts does not change. Docker hands out its own
+                      # addresses from ip_range (the lower half); the proxy's fixed address is in the upper half.
                       default:
                         ipam:
                           config:
                             - subnet: {a.PinnedSubnet}
+                              ip_range: {HostFacts.DynamicRange(a.PinnedSubnet)}
                               gateway: {HostFacts.Gateway(a.PinnedSubnet)}
 
                     """);

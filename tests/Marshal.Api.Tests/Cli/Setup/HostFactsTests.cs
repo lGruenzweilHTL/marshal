@@ -51,10 +51,11 @@ public sealed class HostFactsTests
     }
 
     [Theory]
-    [InlineData("172.29.77.0/24", "172.29.77.1", "172.29.77.2")]
-    [InlineData("10.99.0.0/16", "10.99.0.1", "10.99.0.2")]
-    public void Subnet_HasTheGatewayFirstAndTheBundledProxySecond(string subnet, string gateway, string proxy)
+    [InlineData("172.29.77.0/24", "172.29.77.1", "172.29.77.0/25", "172.29.77.129")]
+    [InlineData("10.99.0.0/16", "10.99.0.1", "10.99.0.0/17", "10.99.128.1")]
+    [InlineData("10.99.0.0/29", "10.99.0.1", "10.99.0.0/30", "10.99.0.5")]
+    public void Subnet_HasTheGatewayFirst_DynamicAddressesInTheLowerHalf_AndTheBundledProxyInTheUpperHalf(string subnet, string gateway, string range, string proxy)
     {
-        Assert.Equal((gateway, proxy), (HostFacts.Gateway(subnet), HostFacts.ProxyAddress(subnet)));
+        Assert.Equal((gateway, range, proxy), (HostFacts.Gateway(subnet), HostFacts.DynamicRange(subnet), HostFacts.ProxyAddress(subnet)));
     }
 }
