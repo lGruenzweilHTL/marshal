@@ -18,10 +18,13 @@ Wohin du nach der ersten funktionierenden Einrichtung gehst.
 ## Dauerhaft machen
 
 ::: cards
+- [Die Fragen des Installers](../installation/installer-questions.md)
+  Starte ihn erneut, um Einstellungen zu ändern, etwa den Konfigurationseditor oder weitere Dienste.
 - [Reverse Proxy](../installation/reverse-proxy.md)
 - [TLS und Domains](../installation/tls-and-domains.md)
 - [Volumes und Aufbau](../installation/volumes-and-layout.md)
 - [Backups und Wiederherstellung](../guides/backups-and-restore.md)
+  Das nächtliche Backup liegt auf demselben Datenträger. Kopiere es vom Rechner weg.
 - [Secrets](../guides/secrets.md)
   Halte Secrets aus `/config` heraus.
 :::

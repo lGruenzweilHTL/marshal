@@ -19,10 +19,10 @@ Install the Marshal custom integration so Home Assistant sends Assist conversati
 ::: steps
 1. **Create an API token**
 
-   Create a token with only the scope `conversation:write`:
+   The installer prints a token named `home-assistant` once at its end. To create another one, use the preset `home-assistant` (conversation, AI tasks and the statistics scopes):
 
    ```sh
-   docker compose exec marshal marshal tokens create --name home-assistant --scope conversation:write
+   docker compose exec marshal marshal tokens create --name home-assistant-2 --scope home-assistant
    ```
 
    Or open **Security** in the Marshal web interface and create it there. Copy the token; it is shown once. See [authentication](../api/authentication.md).
@@ -38,7 +38,7 @@ Install the Marshal custom integration so Home Assistant sends Assist conversati
 3. **Add the integration**
 
    1. Open **Settings > Devices & services > Add integration** and choose **Marshal**.
-   2. Enter Marshal's address and the token. See [configuration](configuration.md).
+   2. Enter Marshal's plain HTTP address (`http://<host>:8080`) and the token. Not the HTTPS address with Marshal's own certificate: Home Assistant cannot trust it. See [configuration](configuration.md).
 
 4. **Use Marshal in a voice assistant**
 
