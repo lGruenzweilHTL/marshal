@@ -58,10 +58,10 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
 
         InitOptions options = parsed.Value;
         reporter.Begin("Marshal setup");
-        AnswersPrompter? answersPrompter = options.NonInteractive ? new AnswersPrompter(options.Answers, options.Secrets) : null;
+        AnswersPrompter? answersPrompter = options.NonInteractive ? new AnswersPrompter(options.Answers, options.Secrets, reporter) : null;
         ISetupPrompter prompter = answersPrompter is not null ? answersPrompter : reporter;
 
-        SetupAnswers answers = new SetupWizard(prompter).Run();
+        SetupDraft answers = new SetupWizard(prompter).Run();
         if (answersPrompter is not null && (answersPrompter.Problems.Count > 0 || answersPrompter.Missing.Count > 0))
         {
             foreach (string problem in answersPrompter.Problems)
@@ -72,6 +72,12 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
                 reporter.Note(SetupNoteKind.Error, $"  {missing}");
             reporter.End("Nothing was written.");
             return 1;
+        }
+
+        if (answersPrompter is not null)
+        {
+            foreach (string ignored in answersPrompter.Ignored)
+                reporter.Note(SetupNoteKind.Warning, $"{ignored} was given but does not apply to these answers, so it is not used.");
         }
 
         string? updateScript = environment.UpdateScriptPath is { } path ? File.ReadAllText(path) : null;
@@ -99,7 +105,7 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
         return 0;
     }
 
-    private static void Report(ConsolePrompter reporter, InitOptions options, SetupAnswers answers, SetupOutcome outcome)
+    private static void Report(ConsolePrompter reporter, InitOptions options, SetupDraft answers, SetupOutcome outcome)
     {
         string full = Path.GetFullPath(options.Out);
         reporter.Note(SetupNoteKind.Info, string.Create(CultureInfo.InvariantCulture, $"Wrote {outcome.Written.Count} files into {full}."));

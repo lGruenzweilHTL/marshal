@@ -6,17 +6,24 @@ namespace Marshal.Api.Cli.Setup;
 
 /// <summary>
 /// The interactive wizard on a terminal. On a color terminal choices move with the arrow keys and answered questions
-/// collapse into one line; otherwise the same lines appear as numbered prompts. Secrets are typed hidden.
+/// collapse into one line; otherwise the same lines appear as numbered prompts. <c>Esc</c> goes back one question, and so does
+/// the input <c>&lt;</c> (also without a terminal, where only lines can be read). Secrets are typed hidden.
 /// </summary>
 internal sealed class ConsolePrompter(ITerminal terminal) : ISetupPrompter
 {
+    /// <summary>The input that goes back when no <c>Esc</c> key can be read.</summary>
+    public const string BackInput = "<";
+
+    private const string CustomValue = "\u0001custom";
+
     private readonly TerminalRenderer _view = new(terminal);
 
     public void Begin(string title) => _view.Title(title);
 
-    public string Ask(SetupQuestion question) => question.Choices is { Count: > 0 } ? AskChoice(question, question.Choices) : AskText(question);
+    public SetupReply<string> Ask(SetupQuestion question) =>
+        question.Choices is { Count: > 0 } ? AskChoice(question) : AskText(question);
 
-    public bool Confirm(string id, string text, bool defaultValue)
+    public SetupReply<bool> Confirm(string id, string text, bool defaultValue)
     {
         _view.Gap();
         _view.Open(text);
@@ -24,14 +31,20 @@ internal sealed class ConsolePrompter(ITerminal terminal) : ISetupPrompter
         while (true)
         {
             _view.Prompt($"y/n [{(defaultValue ? "Y/n" : "y/N")}]: ");
-            string input = ReadLine().Trim().ToLowerInvariant();
+            string? input = ReadInput(echo: true)?.Trim().ToLowerInvariant();
             lines++;
+            if (input is null)
+            {
+                Collapse(lines);
+                return SetupReply.Back<bool>();
+            }
+
             if (input.Length == 0 || input is "y" or "yes" or "n" or "no")
             {
                 bool value = input.Length == 0 ? defaultValue : input[0] == 'y';
                 Collapse(lines);
                 _view.Answered(text, value ? "yes" : "no");
-                return value;
+                return SetupReply.Answer(value);
             }
 
             _view.Error("Answer y or n.");
@@ -39,16 +52,28 @@ internal sealed class ConsolePrompter(ITerminal terminal) : ISetupPrompter
         }
     }
 
-    public string AskSecret(string id, string text, bool required)
+    public SetupReply<string> AskSecret(string id, string text, bool required, bool hasCurrent)
     {
         _view.Gap();
         _view.Open(text);
         int lines = 1;
+        if (hasCurrent)
+        {
+            _view.Muted("Enter keeps the value you gave before");
+            lines++;
+        }
+
         while (true)
         {
-            string value = ReadSecret();
+            string? value = ReadSecret();
             lines++;
-            if (value.Length == 0 && required)
+            if (value is null)
+            {
+                Collapse(lines);
+                return SetupReply.Back<string>();
+            }
+
+            if (value.Length == 0 && required && !hasCurrent)
             {
                 _view.Error("A value is required.");
                 lines++;
@@ -56,12 +81,41 @@ internal sealed class ConsolePrompter(ITerminal terminal) : ISetupPrompter
             }
 
             Collapse(lines);
-            if (value.Length == 0)
+            if (value.Length == 0 && !hasCurrent)
                 _view.Skipped(text);
             else
                 _view.Answered(text, "••••••");
-            return value;
+            return SetupReply.Answer(value);
         }
+    }
+
+    public SetupWarningChoice Warn(string id, string text, bool canRetry)
+    {
+        _view.Warning(text);
+        List<SetupChoice> choices = [new("continue", "Continue")];
+        if (canRetry)
+            choices.Add(new("retry", "Try again"));
+        choices.Add(new("back", "Go back"));
+        SetupReply<string> reply = Pick(new SetupQuestion($"warn:{id}", "What now?") { Choices = choices, Default = "continue" }, choices);
+        return reply.IsBack ? SetupWarningChoice.Back : reply.Value switch
+        {
+            "retry" => SetupWarningChoice.Retry,
+            "back" => SetupWarningChoice.Back,
+            _ => SetupWarningChoice.Continue,
+        };
+    }
+
+    public SetupReply<string> Review(IReadOnlyList<SetupReviewLine> lines)
+    {
+        _view.Gap();
+        _view.Info("Review. Choose a line to change it, or write the files.");
+        List<SetupChoice> choices = [.. lines.Select((line, index) => new SetupChoice(index.ToString(CultureInfo.InvariantCulture), $"{line.Label}: {line.Value}"))];
+        const string Write = "write";
+        choices.Add(new SetupChoice(Write, "Write the files"));
+        SetupReply<string> reply = Pick(new SetupQuestion("review", "Everything right?") { Choices = choices, Default = Write }, choices);
+        if (reply.IsBack)
+            return SetupReply.Back<string>();
+        return reply.Value == Write ? SetupReply.Answer("") : SetupReply.Answer(lines[int.Parse(reply.Value, CultureInfo.InvariantCulture)].Id);
     }
 
     public void Note(SetupNoteKind kind, string text)
@@ -82,7 +136,7 @@ internal sealed class ConsolePrompter(ITerminal terminal) : ISetupPrompter
 
     public void End(string summary) => _view.Summary(summary);
 
-    private string AskText(SetupQuestion question)
+    private SetupReply<string> AskText(SetupQuestion question)
     {
         _view.Gap();
         _view.Open(question.Text);
@@ -99,8 +153,14 @@ internal sealed class ConsolePrompter(ITerminal terminal) : ISetupPrompter
         while (true)
         {
             _view.Prompt("> ");
-            string input = ReadLine().Trim();
+            string? input = ReadInput(echo: true)?.Trim();
             lines++;
+            if (input is null)
+            {
+                Collapse(lines);
+                return SetupReply.Back<string>();
+            }
+
             string value = input.Length == 0 ? question.Default : input;
             if (value.Length == 0 && question.Required)
             {
@@ -121,11 +181,28 @@ internal sealed class ConsolePrompter(ITerminal terminal) : ISetupPrompter
                 _view.Skipped(question.Text);
             else
                 _view.Answered(question.Text, value);
-            return value;
+            return SetupReply.Answer(value);
         }
     }
 
-    private string AskChoice(SetupQuestion question, IReadOnlyList<SetupChoice> choices)
+    private SetupReply<string> AskChoice(SetupQuestion question)
+    {
+        List<SetupChoice> choices = [.. question.Choices!];
+        // An earlier answer that is not a choice (a model typed by hand) stays selectable.
+        if (question.AllowCustom && question.Default.Length > 0 && choices.All(choice => choice.Value != question.Default))
+            choices.Insert(0, new SetupChoice(question.Default, question.Default));
+        if (question.AllowCustom)
+            choices.Add(new SetupChoice(CustomValue, "Other…"));
+
+        SetupReply<string> picked = Pick(question, choices);
+        if (picked.IsBack || picked.Value != CustomValue)
+            return picked;
+
+        return AskText(question with { Choices = null, Required = true });
+    }
+
+    // One of the choices: arrow keys on a color terminal, numbers otherwise. Back is Esc or the input "<".
+    private SetupReply<string> Pick(SetupQuestion question, IReadOnlyList<SetupChoice> choices)
     {
         _view.Gap();
         _view.Open(question.Text);
@@ -133,7 +210,7 @@ internal sealed class ConsolePrompter(ITerminal terminal) : ISetupPrompter
         return _view.CanRedraw ? PickWithArrows(question, choices, current) : PickByNumber(question, choices, current);
     }
 
-    private string PickWithArrows(SetupQuestion question, IReadOnlyList<SetupChoice> choices, int current)
+    private SetupReply<string> PickWithArrows(SetupQuestion question, IReadOnlyList<SetupChoice> choices, int current)
     {
         Draw(choices, current);
         while (true)
@@ -141,6 +218,11 @@ internal sealed class ConsolePrompter(ITerminal terminal) : ISetupPrompter
             TerminalKey key = terminal.ReadKey();
             if (key.Kind == TerminalKeyKind.Enter)
                 break;
+            if (key.Kind == TerminalKeyKind.Escape || key is { Kind: TerminalKeyKind.Character, Character: '<' })
+            {
+                _view.Rewind(choices.Count + 1);
+                return SetupReply.Back<string>();
+            }
 
             int next = key.Kind switch
             {
@@ -157,8 +239,9 @@ internal sealed class ConsolePrompter(ITerminal terminal) : ISetupPrompter
         }
 
         _view.Rewind(choices.Count + 1);
-        _view.Answered(question.Text, choices[current].Label);
-        return choices[current].Value;
+        if (choices[current].Value != CustomValue)
+            _view.Answered(question.Text, choices[current].Label);
+        return SetupReply.Answer(choices[current].Value);
     }
 
     private void Draw(IReadOnlyList<SetupChoice> choices, int current)
@@ -167,7 +250,7 @@ internal sealed class ConsolePrompter(ITerminal terminal) : ISetupPrompter
             _view.ChoiceEntry(choices[i].Label, i == current);
     }
 
-    private string PickByNumber(SetupQuestion question, IReadOnlyList<SetupChoice> choices, int current)
+    private SetupReply<string> PickByNumber(SetupQuestion question, IReadOnlyList<SetupChoice> choices, int current)
     {
         for (int i = 0; i < choices.Count; i++)
             _view.Gutter($"{i + 1}) {choices[i].Label}");
@@ -175,9 +258,15 @@ internal sealed class ConsolePrompter(ITerminal terminal) : ISetupPrompter
         int lines = choices.Count + 1;
         while (true)
         {
-            _view.Prompt($"Choose 1-{choices.Count} [{current + 1}]: ");
-            string input = ReadLine().Trim();
+            _view.Prompt($"Choose 1-{choices.Count} [{current + 1}] ({BackInput} goes back): ");
+            string? input = ReadInput(echo: true)?.Trim();
             lines++;
+            if (input is null)
+            {
+                Collapse(lines);
+                return SetupReply.Back<string>();
+            }
+
             int index = current;
             if (input.Length > 0 && (!int.TryParse(input, NumberStyles.None, CultureInfo.InvariantCulture, out int number) || number < 1 || number > choices.Count))
             {
@@ -190,28 +279,56 @@ internal sealed class ConsolePrompter(ITerminal terminal) : ISetupPrompter
                 index = int.Parse(input, CultureInfo.InvariantCulture) - 1;
 
             Collapse(lines);
-            _view.Answered(question.Text, choices[index].Label);
-            return choices[index].Value;
+            if (choices[index].Value != CustomValue)
+                _view.Answered(question.Text, choices[index].Label);
+            return SetupReply.Answer(choices[index].Value);
         }
     }
 
-    // A line typed in a terminal is echoed with its line break; piped input is not, so the break is written here.
-    private string ReadLine()
+    // One line of input; null goes back. With a terminal the keys are read one at a time, so Esc works; piped input is one line
+    // and "<" goes back. A line typed in a terminal is echoed by the keys loop; piped input is not, so the break is written here.
+    private string? ReadInput(bool echo)
     {
-        string? line = terminal.ReadLine() ?? throw new EndOfStreamException("The input ended before the wizard was done.");
         if (!terminal.IsInteractive)
+        {
+            string line = terminal.ReadLine() ?? throw new EndOfStreamException("The input ended before the wizard was done.");
             terminal.Write("\n");
-        return line;
+            return line.Trim() == BackInput ? null : line;
+        }
+
+        var value = new StringBuilder();
+        while (true)
+        {
+            TerminalKey key = terminal.ReadKey();
+            switch (key.Kind)
+            {
+                case TerminalKeyKind.Enter:
+                    terminal.Write("\n");
+                    return value.ToString().Trim() == BackInput ? null : value.ToString();
+                case TerminalKeyKind.Escape:
+                    terminal.Write("\n");
+                    return null;
+                case TerminalKeyKind.Backspace when value.Length > 0:
+                    value.Length--;
+                    terminal.Write("\b \b");
+                    break;
+                case TerminalKeyKind.Character:
+                    value.Append(key.Character);
+                    if (echo)
+                        terminal.Write(key.Character.ToString());
+                    break;
+            }
+        }
     }
 
-    // Typed with a terminal, one key at a time and shown as bullets; piped, one line.
-    private string ReadSecret()
+    // Typed with a terminal, one key at a time and shown as bullets; piped, one line. Null goes back.
+    private string? ReadSecret()
     {
         _view.Prompt("");
         if (!terminal.IsInteractive)
         {
             _view.Write("> ");
-            return ReadLine();
+            return ReadInput(echo: false);
         }
 
         var value = new StringBuilder();
@@ -223,6 +340,9 @@ internal sealed class ConsolePrompter(ITerminal terminal) : ISetupPrompter
                 case TerminalKeyKind.Enter:
                     _view.Write("\n");
                     return value.ToString();
+                case TerminalKeyKind.Escape:
+                    _view.Write("\n");
+                    return null;
                 case TerminalKeyKind.Backspace when value.Length > 0:
                     value.Length--;
                     _view.Write("\b \b");

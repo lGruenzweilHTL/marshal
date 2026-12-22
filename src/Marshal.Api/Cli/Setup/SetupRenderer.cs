@@ -25,7 +25,7 @@ internal sealed class SetupRenderer(IYamlPatcher patcher, string exampleDirector
     /// <param name="answers">What the wizard learned.</param>
     /// <param name="version">The version of this release; the image in <c>compose.yaml</c> is pinned to it.</param>
     /// <param name="updateScript">The text of <c>update.sh</c>, or null when this build has none.</param>
-    public Result<IReadOnlyList<SetupFile>> Render(SetupAnswers answers, string version, string? updateScript)
+    public Result<IReadOnlyList<SetupFile>> Render(SetupDraft answers, string version, string? updateScript)
     {
         string tag = version.Split('+')[0];
         string mainPath = Path.Combine(exampleDirectory, MainFile);
@@ -66,7 +66,7 @@ internal sealed class SetupRenderer(IYamlPatcher patcher, string exampleDirector
         return files;
     }
 
-    private static List<YamlPatchOperation> MainOperations(SetupAnswers a)
+    private static List<YamlPatchOperation> MainOperations(SetupDraft a)
     {
         List<YamlPatchOperation> operations = [new YamlSetOperation("owner.language", a.Language)];
 
@@ -138,7 +138,7 @@ internal sealed class SetupRenderer(IYamlPatcher patcher, string exampleDirector
         return operations;
     }
 
-    private static string Compose(SetupAnswers a, string tag)
+    private static string Compose(SetupDraft a, string tag)
     {
         bool ollama = new[] { a.ModelEndpoint, a.EmbeddingEndpoint }.Any(IsOllamaService);
         string[] secrets = [.. a.Secrets.Keys.Order(StringComparer.Ordinal)];

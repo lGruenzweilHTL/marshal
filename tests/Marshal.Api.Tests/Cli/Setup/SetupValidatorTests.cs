@@ -16,7 +16,7 @@ public sealed class SetupValidatorTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
-    private void Write(SetupAnswers answers)
+    private void Write(SetupDraft answers)
     {
         Marshal.Abstractions.Result<IReadOnlyList<SetupFile>> files = new SetupRenderer(new YamlTextPatcher(), Path.Combine(AppContext.BaseDirectory, "config.example")).Render(answers, "1.2.3", null);
         var writer = new FileSetupWriter(_root, null, ImageUser.Fallback, (_, _, _) => true);

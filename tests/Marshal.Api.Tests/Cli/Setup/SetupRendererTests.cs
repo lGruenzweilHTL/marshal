@@ -14,7 +14,7 @@ public sealed class SetupRendererTests
     private const UnixFileMode Private = UnixFileMode.UserRead | UnixFileMode.UserWrite;
     private static readonly string _example = Path.Combine(AppContext.BaseDirectory, "config.example");
 
-    private static Dictionary<string, SetupFile> Render(SetupAnswers answers, string version = "1.2.3", string? updateScript = "#!/bin/sh\necho update\n")
+    private static Dictionary<string, SetupFile> Render(SetupDraft answers, string version = "1.2.3", string? updateScript = "#!/bin/sh\necho update\n")
     {
         var renderer = new SetupRenderer(new YamlTextPatcher(), _example);
         Result<IReadOnlyList<SetupFile>> files = renderer.Render(answers, version, updateScript);
@@ -25,7 +25,7 @@ public sealed class SetupRendererTests
     private static IConfiguration Configuration(Dictionary<string, SetupFile> files) =>
         MarshalConfiguration.FromText(files["config/marshal.yaml"].Content, new Hashtable());
 
-    private static SetupAnswers Ollama() => new() { FastModel = "qwen3:8b", StandardModel = "qwen3:30b", ModelEndpoint = "http://ollama:11434", EmbeddingEndpoint = "http://ollama:11434", EmbeddingModel = "bge-m3" };
+    private static SetupDraft Ollama() => new() { FastModel = "qwen3:8b", StandardModel = "qwen3:30b", ModelEndpoint = "http://ollama:11434", EmbeddingEndpoint = "http://ollama:11434", EmbeddingModel = "bge-m3" };
 
     [Fact]
     public void Config_StartsFromTheExampleAndKeepsItsComments()
@@ -72,7 +72,7 @@ public sealed class SetupRendererTests
     [Fact]
     public void Config_Anthropic_RefersToTheKeyByNameAndDropsTheEndpoint()
     {
-        SetupAnswers answers = Ollama() with
+        SetupDraft answers = Ollama() with
         {
             Provider = "anthropic",
             ModelEndpoint = "",
@@ -95,7 +95,7 @@ public sealed class SetupRendererTests
     [Fact]
     public void Config_HomeAssistant_NamesTheTokenSecretAndPointsTheMcpServerAtIt()
     {
-        SetupAnswers answers = Ollama() with { HaUrl = "http://ha.local:8123", Secrets = new Dictionary<string, string> { ["ha_token"] = "tok-123" } };
+        SetupDraft answers = Ollama() with { HaUrl = "http://ha.local:8123", Secrets = new Dictionary<string, string> { ["ha_token"] = "tok-123" } };
 
         Dictionary<string, SetupFile> files = Render(answers);
 
@@ -125,7 +125,7 @@ public sealed class SetupRendererTests
     [Fact]
     public void Config_NeverContainsASecretValue()
     {
-        SetupAnswers answers = Ollama() with
+        SetupDraft answers = Ollama() with
         {
             HaUrl = "http://ha.local:8123",
             LoginProvider = "oidc",
@@ -147,7 +147,7 @@ public sealed class SetupRendererTests
     [Fact]
     public void Secrets_AreOneFilePerSecretWithModeSixHundredOwnedByTheApplication()
     {
-        SetupAnswers answers = Ollama() with { HaUrl = "http://ha.local:8123", Secrets = new Dictionary<string, string> { ["ha_token"] = "tok-123" } };
+        SetupDraft answers = Ollama() with { HaUrl = "http://ha.local:8123", Secrets = new Dictionary<string, string> { ["ha_token"] = "tok-123" } };
 
         Dictionary<string, SetupFile> files = Render(answers);
 
@@ -173,7 +173,7 @@ public sealed class SetupRendererTests
     [Fact]
     public void Compose_PinsTheVersionAndWiresConfigDataAndSecrets()
     {
-        SetupAnswers answers = Ollama() with { HaUrl = "http://ha.local:8123", Secrets = new Dictionary<string, string> { ["ha_token"] = "tok-123" } };
+        SetupDraft answers = Ollama() with { HaUrl = "http://ha.local:8123", Secrets = new Dictionary<string, string> { ["ha_token"] = "tok-123" } };
 
         string compose = Render(answers)["compose.yaml"].Content;
 
@@ -209,7 +209,7 @@ public sealed class SetupRendererTests
     [Fact]
     public void Config_DomainProxiesAndOidc_AreWritten()
     {
-        SetupAnswers answers = Ollama() with
+        SetupDraft answers = Ollama() with
         {
             PublicDomain = "marshal.example.com",
             TrustedProxies = ["172.18.0.0/16", "10.0.0.5"],

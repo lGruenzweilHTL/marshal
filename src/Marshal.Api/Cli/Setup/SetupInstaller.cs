@@ -17,7 +17,7 @@ internal sealed class SetupInstaller(ISetupWriter writer, ISetupPrompter prompte
         List<string> notes = [];
         foreach (SetupFile file in files)
         {
-            bool overwrite = !writer.Exists(file.Path) || force || (IsMain(file) && prompter.Confirm($"overwrite:{file.Path}", $"{file.Path} exists. Overwrite it?", defaultValue: false));
+            bool overwrite = !writer.Exists(file.Path) || force || (IsMain(file) && prompter.Confirm($"overwrite:{file.Path}", $"{file.Path} exists. Overwrite it?", defaultValue: false).Value);
             if (writer.Exists(file.Path) && !overwrite)
             {
                 kept.Add(file.Path);

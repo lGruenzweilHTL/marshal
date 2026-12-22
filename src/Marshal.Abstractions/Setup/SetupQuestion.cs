@@ -21,6 +21,12 @@ public sealed record SetupQuestion(string Id, string Text)
     /// <summary>The allowed answers of a choice question.</summary>
     public IReadOnlyList<SetupChoice>? Choices { get; init; }
 
+    /// <summary>
+    /// With <see cref="Choices"/>: any other text that passes <see cref="Validate"/> is an answer too (a model name the server
+    /// did not list). Interactively the choices end with an entry that asks for the text.
+    /// </summary>
+    public bool AllowCustom { get; init; }
+
     /// <summary>A short hint shown after the question.</summary>
     public string? Hint { get; init; }
 

@@ -4,7 +4,9 @@ namespace Marshal.Testing;
 
 /// <summary>
 /// A prompter that answers from a script: per question id a list of inputs, used in turn. An empty input takes the default,
-/// an invalid input is recorded as an error note and the next input is used, as a real prompter would ask again.
+/// an invalid input is recorded as an error note and the next input is used, as a real prompter would ask again. The input
+/// <c>&lt;</c> goes back. A warning is scripted under its id with <c>continue</c>, <c>retry</c> or <c>back</c> (unscripted:
+/// continue); the review under <c>review</c> with the id of a line to change, an empty input to write the files.
 /// </summary>
 public sealed class ScriptedSetupPrompter : ISetupPrompter
 {
@@ -22,6 +24,12 @@ public sealed class ScriptedSetupPrompter : ISetupPrompter
     /// <summary>Lines printed with <see cref="Note"/>.</summary>
     public List<(SetupNoteKind Kind, string Text)> Notes { get; } = [];
 
+    /// <summary>The warnings shown, in order, with whether "try again" was offered.</summary>
+    public List<(string Id, string Text, bool CanRetry)> Warnings { get; } = [];
+
+    /// <summary>The reviews shown, one list of lines each.</summary>
+    public List<IReadOnlyList<SetupReviewLine>> Reviews { get; } = [];
+
     public string? Title { get; private set; }
 
     public string? Summary { get; private set; }
@@ -35,15 +43,17 @@ public sealed class ScriptedSetupPrompter : ISetupPrompter
 
     public void Begin(string title) => Title = title;
 
-    public string Ask(SetupQuestion question)
+    public SetupReply<string> Ask(SetupQuestion question)
     {
         Asked.Add(question.Id);
         Questions[question.Id] = question;
         while (true)
         {
             string input = Next(question.Id);
+            if (input == Back)
+                return SetupReply.Back<string>();
             string value = input.Length == 0 ? question.Default : input;
-            if (question.Choices is { } choices && choices.All(choice => choice.Value != value))
+            if (question.Choices is { } choices && !question.AllowCustom && choices.All(choice => choice.Value != value))
                 throw new InvalidOperationException($"'{value}' is not a choice of '{question.Id}'.");
             if (value.Length > 0 && question.Validate?.Invoke(value) is { } problem)
             {
@@ -52,30 +62,57 @@ public sealed class ScriptedSetupPrompter : ISetupPrompter
             }
 
             Answers[question.Id] = value;
-            return value;
+            return SetupReply.Answer(value);
         }
     }
 
-    public bool Confirm(string id, string text, bool defaultValue)
+    public SetupReply<bool> Confirm(string id, string text, bool defaultValue)
     {
         Asked.Add(id);
         string input = Next(id);
+        if (input == Back)
+            return SetupReply.Back<bool>();
         bool value = input.Length == 0 ? defaultValue : input is "y" or "yes" or "true";
         Answers[id] = value ? "yes" : "no";
-        return value;
+        return SetupReply.Answer(value);
     }
 
-    public string AskSecret(string id, string text, bool required)
+    public SetupReply<string> AskSecret(string id, string text, bool required, bool hasCurrent)
     {
         Asked.Add(id);
         string value = Next(id);
+        if (value == Back)
+            return SetupReply.Back<string>();
         Answers[id] = value;
-        return value;
+        return SetupReply.Answer(value);
+    }
+
+    public SetupWarningChoice Warn(string id, string text, bool canRetry)
+    {
+        Asked.Add("warn:" + id);
+        Warnings.Add((id, text, canRetry));
+        return Next(id) switch
+        {
+            "retry" => SetupWarningChoice.Retry,
+            "back" or Back => SetupWarningChoice.Back,
+            _ => SetupWarningChoice.Continue,
+        };
+    }
+
+    public SetupReply<string> Review(IReadOnlyList<SetupReviewLine> lines)
+    {
+        Asked.Add("review");
+        Reviews.Add(lines);
+        string input = Next("review");
+        return input == Back ? SetupReply.Back<string>() : SetupReply.Answer(input);
     }
 
     public void Note(SetupNoteKind kind, string text) => Notes.Add((kind, text));
 
     public void End(string summary) => Summary = summary;
+
+    /// <summary>The input that goes back, like <c>Esc</c> on a terminal.</summary>
+    public const string Back = "<";
 
     private string Next(string id) => _answers.TryGetValue(id, out Queue<string>? queue) && queue.Count > 0 ? queue.Dequeue() : "";
 }
