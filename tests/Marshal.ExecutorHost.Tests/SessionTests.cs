@@ -67,6 +67,10 @@ public sealed class SessionTests : IDisposable
         string worktrees = HostFactory.Git(Path.Combine(_host.Repositories, "demo"), "worktree", "list");
         Assert.All(runs, run => Assert.Contains(run.WorkDirectory, worktrees, StringComparison.Ordinal));
         _host.Sandbox.Gate.SetResult();
+
+        // The sessions still commit and remove their worktrees; the temp repository is deleted on Dispose, so wait
+        // until both are done (the completed callback goes out after the worktree is removed).
+        await _host.Callbacks.WaitForAsync("completed", count: 2);
     }
 
     [Fact]

@@ -110,6 +110,8 @@ public sealed class MergeTests : IDisposable
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         _host.Sandbox.Gate.SetResult();
+        // Let the session finish (commit, worktree removal) before Dispose deletes the repository under it.
+        await _host.Callbacks.WaitForAsync("completed");
     }
 
     private async Task<string> CompleteSessionAsync(string? baseBranch)
