@@ -1,0 +1,149 @@
+using System.Globalization;
+using System.Text;
+
+namespace Marshal.Api.Cli.Setup;
+
+/// <summary>
+/// The text of <c>compose.yaml</c> and the Caddyfile. Port 8080 is published in every way (Home Assistant and other clients with
+/// a token use it). The running instance only gets <c>config/</c> and its data volume: never <c>compose.yaml</c>,
+/// <c>update.sh</c> or the <c>secrets/</c> folder (its secrets arrive as Docker secrets, one file each).
+/// </summary>
+internal static class ComposeRenderer
+{
+    public const string Image = "ghcr.io/lgruenzweilhtl/marshal";
+    public const string CaddyImage = "caddy:2";
+    public const string CaddyfilePath = "caddy/Caddyfile";
+
+    /// <summary>The port of Marshal's own HTTPS inside the container.</summary>
+    public const int ContainerHttpsPort = 8443;
+
+    public static string Compose(SetupDraft a, string tag)
+    {
+        bool ollama = new[] { a.ModelEndpoint, a.EmbeddingEndpoint }.Any(IsOllamaService);
+        string[] secrets = [.. a.Secrets.Keys.Order(StringComparer.Ordinal)];
+        bool caddy = a.CaddyDomain.Length > 0;
+
+        var text = new StringBuilder();
+        text.Append(CultureInfo.InvariantCulture, $"""
+            # Written by `marshal init` for Marshal {tag}. Marshal and its data volume, with the secrets in ./secrets as Docker secrets
+            # (files, never part of ./config). Update with ./update.sh; to pin another version change the image tag.
+            services:
+              marshal:
+                image: {Image}:{tag}
+                restart: unless-stopped
+                ports:
+                  - "8080:8080"
+
+            """);
+        if (a.LocalCertificate)
+            text.Append(CultureInfo.InvariantCulture, $"      - \"{a.HttpsPort}:{ContainerHttpsPort}\"\n");
+        text.Append("""
+                volumes:
+                  # ro: the config editor in the web UI is read-only. rw enables it; edit the files from outside with `ro` if you prefer.
+                  - ./config:/config:ro
+                  - marshal-data:/data
+
+            """);
+        if (secrets.Length > 0)
+            text.Append("    secrets:\n").AppendJoin("", secrets.Select(name => $"      - {name}\n"));
+        if (a.UsesHostGateway)
+            text.Append("    extra_hosts:\n      - \"host.docker.internal:host-gateway\"\n");
+        if (a.ExternalNetwork.Length > 0)
+            text.Append(CultureInfo.InvariantCulture, $"    networks:\n      - default\n      - {a.ExternalNetwork}\n");
+        if (ollama)
+            text.Append("    depends_on:\n      - ollama\n");
+
+        if (caddy)
+        {
+            text.Append(CultureInfo.InvariantCulture, $"""
+
+                  caddy:
+                    image: {CaddyImage}
+                    restart: unless-stopped
+                    ports:
+                      - "80:80"
+                      - "443:443"
+                      - "443:443/udp"
+                    volumes:
+                      # The folder, not the file: an editor that replaces the file would otherwise leave Caddy with the old one.
+                      - ./caddy:/etc/caddy:ro
+                      - caddy-data:/data
+                      - caddy-config:/config
+                    networks:
+                      default:
+                        ipv4_address: {a.CaddyAddress}
+                    depends_on:
+                      - marshal
+
+                """);
+        }
+
+        if (ollama)
+        {
+            text.Append("""
+
+                  ollama:
+                    image: ollama/ollama:latest
+                    restart: unless-stopped
+                    volumes:
+                      - ollama-models:/root/.ollama
+                    # With an NVIDIA GPU add:
+                    # deploy:
+                    #   resources:
+                    #     reservations:
+                    #       devices:
+                    #         - driver: nvidia
+                    #           count: all
+                    #           capabilities: [gpu]
+
+                """);
+        }
+
+        if (secrets.Length > 0)
+        {
+            text.Append("\nsecrets:\n");
+            foreach (string name in secrets)
+                text.Append(CultureInfo.InvariantCulture, $"  {name}:\n    file: ./secrets/{name}\n");
+        }
+
+        if (a.PinnedSubnet.Length > 0 || a.ExternalNetwork.Length > 0)
+        {
+            text.Append("\nnetworks:\n");
+            if (a.PinnedSubnet.Length > 0)
+            {
+                text.Append(CultureInfo.InvariantCulture, $"""
+                      # Pinned, so the address of the proxy that Marshal trusts does not change.
+                      default:
+                        ipam:
+                          config:
+                            - subnet: {a.PinnedSubnet}
+                              gateway: {HostFacts.Gateway(a.PinnedSubnet)}
+
+                    """);
+            }
+
+            if (a.ExternalNetwork.Length > 0)
+                text.Append(CultureInfo.InvariantCulture, $"  {a.ExternalNetwork}:\n    name: {a.ExternalNetwork}\n    external: true\n");
+        }
+
+        text.Append("\nvolumes:\n  marshal-data:\n");
+        if (caddy)
+            text.Append("  caddy-data:\n  caddy-config:\n");
+        if (ollama)
+            text.Append("  ollama-models:\n");
+        return text.ToString();
+    }
+
+    public static string Caddyfile(SetupDraft a) => $$"""
+        # Written by `marshal init`. Caddy gets and renews the certificate for {{a.CaddyDomain}} by itself (the DNS record must point
+        # to this host, and ports 80 and 443 must be reachable from the internet). Marshal trusts only this proxy's fixed address.
+        {{a.CaddyDomain}} {
+        	reverse_proxy marshal:8080
+        }
+
+        """;
+
+    // The compose service name `ollama`: the example's default endpoint, which only works with the service next to Marshal.
+    private static bool IsOllamaService(string endpoint) =>
+        Uri.TryCreate(endpoint, UriKind.Absolute, out Uri? uri) && uri.Host == "ollama";
+}

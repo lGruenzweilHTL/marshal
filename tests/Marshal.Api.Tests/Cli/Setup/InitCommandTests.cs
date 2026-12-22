@@ -49,8 +49,8 @@ public sealed class InitCommandTests : IDisposable
     [Fact]
     public void Interactive_WritesTheFilesAndPrintsTheNextSteps()
     {
-        // language, demo, HA url, provider, endpoint, fast, standard, embedding, domain, login, searxng, review: all defaults
-        _terminal.Type("", "", "", "", "", "", "", "", "", "", "", "");
+        // language, demo, HA url, provider, endpoint, fast, standard, embedding, reach, address, port, login, searxng, review: all defaults
+        _terminal.Type("", "", "", "", "", "", "", "", "", "", "", "", "", "");
 
         int exit = Command().Run(["--out", _out]);
 
@@ -66,7 +66,7 @@ public sealed class InitCommandTests : IDisposable
     public void Interactive_WithoutATerminal_TheLessThanInputGoesBack_AndTheOutputStaysPlain()
     {
         // language, demo, HA url, provider (back to the HA url), HA url, provider ... review
-        _terminal.Type("", "", "", "<", "http://ha.local:8123", "tok", "", "", "", "", "", "", "", "", "", "");
+        _terminal.Type("", "", "", "<", "http://ha.local:8123", "tok", "", "", "", "", "", "", "", "", "", "", "", "");
 
         int exit = Command().Run(["--out", _out]);
 
@@ -80,8 +80,8 @@ public sealed class InitCommandTests : IDisposable
     [Fact]
     public void Interactive_AnswersAreUsed_AndSecretsStayOutOfTheOutput()
     {
-        // language Deutsch, demo, HA url, provider Anthropic, key, fast, standard, embedding server, embedding, domain, login, searxng, review
-        _terminal.Type("2", "", "", "2", "sk-ant-secret", "", "", "http://ollama:11434", "", "", "", "", "");
+        // language Deutsch, demo, HA url, provider Anthropic, key, fast, standard, embedding server, embedding, reach, address, port, login, searxng, review
+        _terminal.Type("2", "", "", "2", "sk-ant-secret", "", "", "http://ollama:11434", "", "", "", "", "", "", "");
 
         int exit = Command().Run(["--out", _out]);
 
@@ -144,8 +144,49 @@ public sealed class InitCommandTests : IDisposable
         int exit = Command().Run(["--out", _out, "--non-interactive", "--trusted-proxies", "10.0.0.300", "--public-domain", "marshal.example.com"]);
 
         Assert.NotEqual(0, exit);
-        Assert.Contains("trustedProxies", _terminal.Output, StringComparison.Ordinal);
+        Assert.Contains("proxyAddress", _terminal.Output, StringComparison.Ordinal);
         Assert.False(Directory.Exists(_out));
+    }
+
+    [Fact]
+    public void NonInteractive_HostFacts_FeedTheLanAddressAndTheNames()
+    {
+        int exit = Command().Run(["--out", _out, "--non-interactive", "--host-address", "10.0.0.35", "--host-name", "claude-dev", "--host-timezone", "Europe/Vienna", "--used-ports", "8443"]);
+
+        Assert.Equal(0, exit);
+        string yaml = File.ReadAllText(Path.Combine(_out, "config", "marshal.yaml"));
+        Assert.Contains("https://10.0.0.35:8444/", yaml, StringComparison.Ordinal);
+        Assert.Contains("timeZone: Europe/Vienna", yaml, StringComparison.Ordinal);
+        Assert.Contains("- \"8444:8443\"", File.ReadAllText(Path.Combine(_out, "compose.yaml")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NonInteractive_WrongHostFact_FailsNamingTheOption()
+    {
+        int exit = Command().Run(["--out", _out, "--non-interactive", "--gpu", "maybe"]);
+
+        Assert.Equal(2, exit);
+        Assert.Contains("--gpu", _terminal.Output, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(_out));
+    }
+
+    [Fact]
+    public void NonInteractive_PublicDomainAlone_MeansTheBundledCaddy()
+    {
+        int exit = Command().Run(["--out", _out, "--non-interactive", "--public-domain", "marshal.example.com"]);
+
+        Assert.Equal(0, exit);
+        Assert.True(File.Exists(Path.Combine(_out, "caddy", "Caddyfile")));
+    }
+
+    [Fact]
+    public void NonInteractive_PublicDomainWithTrustedProxies_MeansAProxyOnAnotherMachine()
+    {
+        int exit = Command().Run(["--out", _out, "--non-interactive", "--public-domain", "marshal.example.com", "--trusted-proxies", "10.0.0.5"]);
+
+        Assert.Equal(0, exit);
+        Assert.False(File.Exists(Path.Combine(_out, "caddy", "Caddyfile")));
+        Assert.Contains("10.0.0.5", File.ReadAllText(Path.Combine(_out, "config", "marshal.yaml")), StringComparison.Ordinal);
     }
 
     [Fact]

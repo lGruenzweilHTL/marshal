@@ -50,11 +50,12 @@ public sealed class SetupRendererTests
     }
 
     [Fact]
-    public void Config_HasNoFixedTimeZone()
+    public void Config_TimeZone_IsHomeAssistantsElseTheHostsElseNone()
     {
-        Dictionary<string, SetupFile> files = Render(Ollama());
-
-        Assert.Null(Configuration(files)["instance:timeZone"]);
+        Assert.Equal("Europe/Vienna", Configuration(Render(Ollama() with { HaTimeZone = "Europe/Vienna", HostTimeZone = "America/New_York" }))["instance:timeZone"]);
+        Assert.Equal("America/New_York", Configuration(Render(Ollama() with { HostTimeZone = "America/New_York" }))["instance:timeZone"]);
+        Assert.Null(Configuration(Render(Ollama()))["instance:timeZone"]);
+        Assert.Null(Configuration(Render(Ollama() with { HostTimeZone = "Not/AZone" }))["instance:timeZone"]);
     }
 
     [Fact]
@@ -211,7 +212,7 @@ public sealed class SetupRendererTests
     {
         SetupDraft answers = Ollama() with
         {
-            PublicDomain = "marshal.example.com",
+            PublicUrl = "https://marshal.example.com/",
             TrustedProxies = ["172.18.0.0/16", "10.0.0.5"],
             LoginProvider = "oidc",
             OidcAuthority = "https://auth.example.com/application/o/marshal/",
@@ -235,7 +236,7 @@ public sealed class SetupRendererTests
     [Fact]
     public void Config_LocalLoginWithDomain_SetsTheRelyingPartyDomain()
     {
-        IConfiguration config = Configuration(Render(Ollama() with { PublicDomain = "marshal.example.com" }));
+        IConfiguration config = Configuration(Render(Ollama() with { PublicUrl = "https://marshal.example.com/", ServerDomain = "marshal.example.com" }));
 
         Assert.Equal("local", config["auth:providers:0:type"]);
         Assert.Equal("marshal.example.com", config["auth:providers:0:serverDomain"]);

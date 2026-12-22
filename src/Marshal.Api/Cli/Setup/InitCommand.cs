@@ -23,7 +23,13 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
                marshal init --non-interactive [--out <dir>] [--answers <file.yaml>] [--<answer> <value>]...
                                                [--secret <name>=@<file> | --secret <name>=-]...
         Answers: language, provider, model-endpoint, fast-model, standard-model, embedding-endpoint, embedding-model, ha-url,
-                 public-domain, trusted-proxies, login-provider, oidc-authority, oidc-client-id, oidc-admin-group, demo, searxng-url.
+                 reach (lan, domain or proxy), https-port, public-domain, proxy-location (host, container or machine), proxy-network,
+                 proxy-subnet, proxy-address, login-provider, oidc-authority, oidc-client-id, oidc-admin-group, demo, searxng-url.
+                 --public-domain without --reach means --reach domain; with --trusted-proxies (still accepted) it means a proxy
+                 on another machine at those addresses.
+        Host facts the install script passes (all optional): --host-address <ipv4>, --host-name <name>, --host-timezone <zone>,
+                 --gpu yes|no, --free-disk <GB>, --memory <GB>, --used-ports <p,p,...>, --networks <name=subnet,...>,
+                 --network-subnet <subnet pinned for the Marshal network>.
         Secrets (anthropic_key, openai_key, ha_token, oidc_client) are read from files or standard input, never from options.
         """;
 
@@ -61,7 +67,7 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
         AnswersPrompter? answersPrompter = options.NonInteractive ? new AnswersPrompter(options.Answers, options.Secrets, reporter) : null;
         ISetupPrompter prompter = answersPrompter is not null ? answersPrompter : reporter;
 
-        SetupDraft answers = new SetupWizard(prompter, probes ?? SetupProbes.Create(SetupHttp.Create())).Run();
+        SetupDraft answers = new SetupWizard(prompter, probes ?? SetupProbes.Create(SetupHttp.Create()), options.Host).Run();
         if (answersPrompter is not null && (answersPrompter.Problems.Count > 0 || answersPrompter.Missing.Count > 0))
         {
             foreach (string problem in answersPrompter.Problems)
@@ -131,8 +137,10 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
 }
 
 /// <summary>The parsed command line of <c>marshal init</c>.</summary>
-internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, int? HostUid, IReadOnlyDictionary<string, string> Answers, IReadOnlyDictionary<string, string> Secrets)
+internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, int? HostUid, IReadOnlyDictionary<string, string> Answers, IReadOnlyDictionary<string, string> Secrets, HostFacts Host)
 {
+    private const string LegacyTrustedProxies = "trusted-proxies";
+
     public static Result<InitOptions> Parse(IReadOnlyList<string> args, TextReader standardInput)
     {
         string output = ".";
@@ -142,9 +150,11 @@ internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, 
         string? answersFile = null;
         var fromOptions = new Dictionary<string, string>(StringComparer.Ordinal);
         var secretSpecs = new List<string>();
+        var hostOptions = new Dictionary<string, string>(StringComparer.Ordinal);
         var optionNames = SetupWizard.AnswerIds.ToDictionary(AnswersPrompter.Options.Name, id => id, StringComparer.Ordinal);
         HashSet<string> secretOptionNames = [.. SetupWizard.SecretNames.Select(AnswersPrompter.Options.Name)];
 
+        optionNames.Remove(HostOptionOverlap);
         for (int i = 0; i < args.Count; i++)
         {
             string arg = args[i];
@@ -156,7 +166,8 @@ internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, 
             {
                 force = true;
             }
-            else if (arg is "--out" or "--answers" or "--secret" or "--host-uid" || (arg.StartsWith("--", StringComparison.Ordinal) && optionNames.ContainsKey(arg[2..])))
+            else if (arg is "--out" or "--answers" or "--secret" or "--host-uid" or "--" + LegacyTrustedProxies
+                || (arg.StartsWith("--", StringComparison.Ordinal) && (HostFacts.OptionNames.Contains(arg[2..]) || optionNames.ContainsKey(arg[2..]))))
             {
                 if (i + 1 >= args.Count)
                     return Fail($"{arg} needs a value.");
@@ -177,8 +188,14 @@ internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, 
                             return Fail("--host-uid needs a user id.");
                         hostUid = uid;
                         break;
+                    case "--" + LegacyTrustedProxies:
+                        fromOptions[LegacyTrustedProxiesId] = value;
+                        break;
                     default:
-                        fromOptions[optionNames[arg[2..]]] = value;
+                        if (HostFacts.OptionNames.Contains(arg[2..]))
+                            hostOptions[arg[2..]] = value;
+                        else
+                            fromOptions[optionNames[arg[2..]]] = value;
                         break;
                 }
             }
@@ -191,6 +208,10 @@ internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, 
                 return Fail($"Unknown option {arg}.");
             }
         }
+
+        Result<HostFacts> host = HostFacts.Parse(hostOptions);
+        if (host.IsFailure)
+            return Result.Failure<InitOptions>(host.Error);
 
         if (!nonInteractive && (answersFile is not null || fromOptions.Count > 0 || secretSpecs.Count > 0))
             return Fail("Answers, an answers file and secrets need --non-interactive.");
@@ -206,6 +227,7 @@ internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, 
 
         foreach ((string id, string value) in fromOptions)
             answers[id] = value;
+        UpgradeLegacyAnswers(answers);
 
         Dictionary<string, string> secrets = [];
         bool stdinUsed = false;
@@ -235,9 +257,33 @@ internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, 
             }
         }
 
-        return new InitOptions(output, nonInteractive, force, hostUid, answers, secrets);
+        return new InitOptions(output, nonInteractive, force, hostUid, answers, secrets, host.Value);
 
         static Result<InitOptions> Fail(string message) => Result.Failure<InitOptions>(new Error("setup.usage", message, ErrorType.Validation));
+    }
+
+    private const string LegacyTrustedProxiesId = "trustedProxies";
+
+    // `--host-address` is a host fact; the answer to the same question is given as hostAddress in the answers file.
+    private const string HostOptionOverlap = "host-address";
+
+    // Before 0.3.0 a domain meant "behind my proxy at these addresses". The old answers still work.
+    private static void UpgradeLegacyAnswers(Dictionary<string, string> answers)
+    {
+        bool proxies = answers.Remove(LegacyTrustedProxiesId, out string? addresses);
+        if (answers.ContainsKey("reach") || !answers.ContainsKey("publicDomain"))
+            return;
+
+        if (proxies)
+        {
+            answers["reach"] = "proxy";
+            answers["proxyLocation"] = "machine";
+            answers["proxyAddress"] = addresses!;
+        }
+        else
+        {
+            answers["reach"] = "domain";
+        }
     }
 
     private static Result<Dictionary<string, string>> ReadAnswersFile(string path)
@@ -259,7 +305,7 @@ internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, 
                 string id = ((YamlScalarNode)key).Value ?? "";
                 if (SetupWizard.SecretNames.Contains(id))
                     return Result.Failure<Dictionary<string, string>>(new Error("setup.usage", $"{id} is a secret and is never read from the answers file; use --secret {id}=@<file>.", ErrorType.Validation));
-                if (!SetupWizard.AnswerIds.Contains(id))
+                if (!SetupWizard.AnswerIds.Contains(id) && id != LegacyTrustedProxiesId)
                     return Result.Failure<Dictionary<string, string>>(new Error("setup.usage", $"Unknown answer '{id}' in the answers file.", ErrorType.Validation));
 
                 answers[id] = value switch

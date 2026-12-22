@@ -24,13 +24,20 @@ public sealed class SetupValidatorTests : IDisposable
             Assert.True(writer.Write(file, overwrite: true).IsSuccess);
     }
 
+    private static readonly HostFacts _facts = new() { Address = "10.0.0.35", Name = "claude-dev", TimeZone = "Europe/Vienna", Networks = [new DockerNetwork("proxy", "172.20.0.0/16")] };
+
     public static TheoryData<string, string[]> WizardPaths => new()
     {
         { "defaults", [] },
         { "anthropic", ["provider=anthropic", "anthropic_key=sk"] },
         { "openai-compatible", ["provider=openai-compatible", "modelEndpoint=http://llama:8080/v1", "openai_key=k"] },
         { "home assistant", ["haUrl=http://ha.local:8123", "ha_token=t"] },
-        { "domain and proxies", ["publicDomain=marshal.example.com", "trustedProxies=172.18.0.0/16,10.0.0.5"] },
+        { "lan", ["hostAddress=10.0.0.35", "httpsPort=9443"] },
+        { "domain with caddy", ["reach=domain", "publicDomain=marshal.example.com"] },
+        { "proxy on the host", ["reach=proxy", "publicDomain=marshal.example.com", "proxyLocation=host"] },
+        { "proxy in a container", ["reach=proxy", "publicDomain=marshal.example.com", "proxyLocation=container", "proxyNetwork=proxy"] },
+        { "proxy on another machine", ["reach=proxy", "publicDomain=https://m.example.com/marshal/", "proxyLocation=machine", "proxyAddress=172.18.0.0/16,10.0.0.5"] },
+        { "localhost services", ["haUrl=http://localhost:8123", "ha_token=t", "modelEndpoint=http://127.0.0.1:11434"] },
         { "oidc", ["loginProvider=oidc", "oidcAuthority=https://auth.example.com/application/o/marshal/", "oidcClientId=marshal", "oidc_client=s", "oidcAdminGroup=admins"] },
         { "demo", ["demo=y"] },
         { "searxng", ["searxngUrl=http://searx.lan:8080"] },
@@ -48,7 +55,7 @@ public sealed class SetupValidatorTests : IDisposable
             prompter.Script(parts[0], parts[1]);
         }
 
-        Write(new SetupWizard(prompter).Run());
+        Write(new SetupWizard(prompter, host: _facts).Run());
 
         IReadOnlyList<StartupError> errors = new SetupValidator().Validate(_root);
         Assert.True(errors.Count == 0, $"{path}: {string.Join("; ", errors)}");

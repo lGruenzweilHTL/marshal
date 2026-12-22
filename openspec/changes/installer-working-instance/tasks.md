@@ -36,7 +36,7 @@ Groups 1 to 3 change Marshal itself and can be merged one by one. Every group en
 - [x] 4.1 Write failing tests for the step list: order, demo path, going back with `Esc` and `<`, answers kept, warning choices, review and changing one line, plain mode without a terminal
 - [x] 4.2 Implement `ISetupStep` and move the existing questions into steps; extend `ISetupPrompter`, `ConsolePrompter`, `AnswersPrompter` and the fakes
 - [x] 4.3 Write failing tests with fake servers for each `ISetupProbe` (Home Assistant: unreachable, bad token, no admin, no MCP integration, self-signed certificate; models: key, model list; not testable), for the `localhost` change and for `.local` names; then implement them
-- [ ] 4.4 Write failing tests, then implement the three ways to reach Marshal: config, `compose.yaml`, Caddyfile, pinned network, trusted address per proxy location, public URL, ports
+- [x] 4.4 Write failing tests, then implement the three ways to reach Marshal: config, `compose.yaml`, Caddyfile, pinned network, trusted address per proxy location, public URL, ports
 - [ ] 4.5 Write failing tests, then implement the model step: found models as choices, embedding server question and key, GPU block, warnings about speed and disk, `vision` and `price` for known Claude models
 - [ ] 4.6 Write failing tests, then implement the config editor choice (group, modes, mount); keep group and mode in the editor's file store and in `migrate-config`; verify in a container that both the web UI and the host user can save
 - [ ] 4.7 Write failing tests, then implement `ISetupService` with 3D printers, SearXNG, FreshRSS and single sign-on (next to the local login, redirect address, issuer check)

@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.Text;
 using Marshal.Abstractions;
 using Marshal.Abstractions.Setup;
 using Marshal.Core.Configuration.Editing;
@@ -17,7 +15,6 @@ internal sealed class SetupRenderer(IYamlPatcher patcher, string exampleDirector
     private const UnixFileMode PrivateFile = UnixFileMode.UserRead | UnixFileMode.UserWrite;
     private const UnixFileMode ExecutableFile = ReadableFile | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
 
-    private const string Image = "ghcr.io/lgruenzweilhtl/marshal";
     private const string MainFile = "marshal.yaml";
     private const string HaMcpFile = "mcp/ha.yaml";
     private const string ExampleTasksFolder = "tasks/";
@@ -39,7 +36,9 @@ internal sealed class SetupRenderer(IYamlPatcher patcher, string exampleDirector
         var files = new List<SetupFile>();
         if (updateScript is not null)
             files.Add(new SetupFile("update.sh", updateScript.Replace("__VERSION__", tag, StringComparison.Ordinal), SetupFileOwner.Operator, ExecutableFile));
-        files.Add(new SetupFile("compose.yaml", Compose(answers, tag), SetupFileOwner.Operator, ReadableFile));
+        files.Add(new SetupFile("compose.yaml", ComposeRenderer.Compose(answers, tag), SetupFileOwner.Operator, ReadableFile));
+        if (answers.CaddyDomain.Length > 0)
+            files.Add(new SetupFile(ComposeRenderer.CaddyfilePath, ComposeRenderer.Caddyfile(answers), SetupFileOwner.Operator, ReadableFile));
         files.Add(new SetupFile($"config/{MainFile}", main.Value, SetupFileOwner.Operator, ReadableFile));
 
         foreach (string path in Directory.EnumerateFiles(exampleDirectory, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
@@ -64,6 +63,13 @@ internal sealed class SetupRenderer(IYamlPatcher patcher, string exampleDirector
             files.Add(new SetupFile($"secrets/{name}", value, SetupFileOwner.Application, PrivateFile));
 
         return files;
+    }
+
+    // Home Assistant's time zone, else the host's; one that this system does not know is left out (the instance then uses UTC).
+    private static string? TimeZone(SetupDraft a)
+    {
+        string zone = a.HaTimeZone.Length > 0 ? a.HaTimeZone : a.HostTimeZone;
+        return zone.Length > 0 && TimeZoneInfo.TryFindSystemTimeZoneById(zone, out _) ? zone : null;
     }
 
     private static List<YamlPatchOperation> MainOperations(SetupDraft a)
@@ -105,12 +111,24 @@ internal sealed class SetupRenderer(IYamlPatcher patcher, string exampleDirector
             operations.Add(new YamlSetOperation("ha.tokenSecret", SetupWizard.HaToken));
         }
 
-        if (a.PublicDomain.Length > 0)
+        if (TimeZone(a) is { } timeZone)
+            operations.Add(new YamlSetOperation("instance.timeZone", timeZone));
+        if (a.PublicUrl.Length > 0)
+            operations.Add(new YamlSetOperation("notifications.publicUrl", a.PublicUrl));
+        if (a.PathBase.Length > 0)
+            operations.Add(new YamlSetOperation("http.pathBase", a.PathBase));
+        if (a.LocalCertificate)
         {
-            operations.Add(new YamlSetOperation("notifications.publicUrl", $"https://{a.PublicDomain}/"));
-            if (a.TrustedProxies.Count > 0)
-                operations.Add(new YamlSetOperation("http.trustedProxies", a.TrustedProxies.ToList()));
+            operations.Add(new YamlSetOperation("http.localCertificate", new Dictionary<string, object?>
+            {
+                ["enabled"] = true,
+                ["names"] = a.LocalNames.ToList(),
+                ["port"] = ComposeRenderer.ContainerHttpsPort,
+            }));
         }
+
+        if (a.TrustedProxies.Count > 0)
+            operations.Add(new YamlSetOperation("http.trustedProxies", a.TrustedProxies.ToList()));
 
         if (a.LoginProvider == "oidc")
         {
@@ -125,9 +143,9 @@ internal sealed class SetupRenderer(IYamlPatcher patcher, string exampleDirector
                 ["roleMappings"] = new Dictionary<string, object?> { [a.OidcAdminGroup] = "admin" },
             }));
         }
-        else if (a.PublicDomain.Length > 0)
+        else if (a.ServerDomain.Length > 0)
         {
-            operations.Add(new YamlAddOperation("auth.providers[0]", "serverDomain", a.PublicDomain));
+            operations.Add(new YamlAddOperation("auth.providers[0]", "serverDomain", a.ServerDomain));
         }
 
         if (a.Demo)
@@ -137,68 +155,4 @@ internal sealed class SetupRenderer(IYamlPatcher patcher, string exampleDirector
 
         return operations;
     }
-
-    private static string Compose(SetupDraft a, string tag)
-    {
-        bool ollama = new[] { a.ModelEndpoint, a.EmbeddingEndpoint }.Any(IsOllamaService);
-        string[] secrets = [.. a.Secrets.Keys.Order(StringComparer.Ordinal)];
-
-        var text = new StringBuilder();
-        text.Append(CultureInfo.InvariantCulture, $"""
-            # Written by `marshal init` for Marshal {tag}. Marshal and its data volume, with the secrets in ./secrets as Docker secrets
-            # (files, never part of ./config). Update with ./update.sh; to pin another version change the image tag.
-            services:
-              marshal:
-                image: {Image}:{tag}
-                restart: unless-stopped
-                ports:
-                  - "8080:8080"
-                volumes:
-                  # ro: the config editor in the web UI is read-only. rw enables it; edit the files from outside with `ro` if you prefer.
-                  - ./config:/config:ro
-                  - marshal-data:/data
-
-            """);
-        if (secrets.Length > 0)
-            text.Append("    secrets:\n").AppendJoin("", secrets.Select(name => $"      - {name}\n"));
-        if (ollama)
-            text.Append("    depends_on:\n      - ollama\n");
-
-        if (ollama)
-        {
-            text.Append("""
-
-                  ollama:
-                    image: ollama/ollama:latest
-                    restart: unless-stopped
-                    volumes:
-                      - ollama-models:/root/.ollama
-                    # With an NVIDIA GPU add:
-                    # deploy:
-                    #   resources:
-                    #     reservations:
-                    #       devices:
-                    #         - driver: nvidia
-                    #           count: all
-                    #           capabilities: [gpu]
-
-                """);
-        }
-
-        if (secrets.Length > 0)
-        {
-            text.Append("\nsecrets:\n");
-            foreach (string name in secrets)
-                text.Append(CultureInfo.InvariantCulture, $"  {name}:\n    file: ./secrets/{name}\n");
-        }
-
-        text.Append("\nvolumes:\n  marshal-data:\n");
-        if (ollama)
-            text.Append("  ollama-models:\n");
-        return text.ToString();
-    }
-
-    // The compose service name `ollama`: the example's default endpoint, which only works with the service next to Marshal.
-    private static bool IsOllamaService(string endpoint) =>
-        Uri.TryCreate(endpoint, UriKind.Absolute, out Uri? uri) && uri.Host == "ollama";
 }

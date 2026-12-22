@@ -59,8 +59,12 @@ Der Assistent fragt in dieser Reihenfolge, und jede Frage hat einen Vorschlag. E
 | `embeddingEndpoint` | nur `anthropic` | `http://ollama:11434` | Anthropic hat keine Embeddings, das Gedächtnis nutzt daher ein mehrsprachiges Modell auf Ollama. Andere Anbieter nutzen `modelEndpoint`. |
 | `embeddingModel` | immer | `bge-m3` | Ein mehrsprachiges Embedding-Modell. |
 | `haUrl` | immer | keiner (übersprungen) | Die URL von Home Assistant. |
-| `publicDomain` | immer | keiner (übersprungen) | Der Hostname, unter dem Marshal erreichbar ist, ohne Schema. Setzt `notifications.publicUrl` und bei lokaler Anmeldung die Passkey-Domain. |
-| `trustedProxies` | mit Domain | keiner | Adressen oder CIDR-Netze von Reverse-Proxys, durch Kommas getrennt. |
+| `reach` | immer | `lan` | Wie du Marshal öffnest: `lan` (Marshal liefert HTTPS mit eigenem Zertifikat), `domain` (ergänzt Caddy mit öffentlichem Zertifikat) oder `proxy` (dein vorhandener Reverse-Proxy). Setzt immer `notifications.publicUrl`. |
+| `hostAddress`, `httpsPort` | `lan` | erkannte Adresse, erster freier Port ab `8443` | Die Adresse im Zertifikat und der HTTPS-Port am Host. Port `8080` bleibt in jedem Fall veröffentlicht. |
+| `publicDomain` | `domain`, `proxy` | keiner | Die Domain (bei `proxy` auch eine vollständige `https://`-URL mit Pfad). Setzt bei einem echten Namen die Passkey-Domain der lokalen Anmeldung. |
+| `proxyLocation` | `proxy` | `host` | Wo der Proxy läuft: `host`, `container` oder `machine`. Marshal vertraut nur der Adresse, die sich daraus ergibt. |
+| `proxyNetwork`, `proxySubnet` | `container` | keiner | Das Docker-Netz des Proxys und, falls der Installer es nicht kennt, sein Subnetz. |
+| `proxyAddress` | `machine` | keiner | Adressen oder CIDR-Netze des Proxys, durch Kommas getrennt. |
 | `loginProvider` | immer | `local` | `local` (Passkeys und Passwort) oder `oidc`. |
 | `oidcAuthority`, `oidcClientId`, `oidcAdminGroup` | bei `oidc` | Client-ID `marshal`, Gruppe `marshal-admins` | Die Aussteller-URL, die Client-ID und die Gruppe, deren Mitglieder Administratoren sind. |
 | `demo` | immer | `no` | Schaltet den [Demo-Modus](../guides/demo-mode.md) ein. Home Assistant und die Integrationen können leer bleiben. |
@@ -89,6 +93,8 @@ Wenn die Dateien geschrieben sind, prüft der Assistent sie mit denselben Regeln
 marshal init --non-interactive --out /out --provider anthropic --ha-url http://homeassistant.local:8123 \
   --secret anthropic_key=@/run/keys/anthropic --secret ha_token=-  < ha-token.txt
 ```
+
+Ältere Skripte laufen weiter: `--public-domain` ohne `--reach` bedeutet `--reach domain`, und mit `--trusted-proxies` einen Proxy auf einem anderen Rechner unter diesen Adressen. Das Installationsskript übergibt außerdem Fakten über den Host (`--host-address`, `--host-name`, `--host-timezone`, `--gpu`, `--free-disk`, `--memory`, `--used-ports`, `--networks`, `--network-subnet`); jede ist optional.
 
 Secret-Werte kommen nie aus Optionen oder der Antwortdatei: `--secret <name>=@<file>` liest eine Datei, `--secret <name>=-` liest die Standardeingabe (für ein Secret), und `--secret <name>=<value>` wird abgelehnt.
 

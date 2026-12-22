@@ -59,8 +59,12 @@ The wizard asks in this order, and every question has a default. An answer is ch
 | `embeddingEndpoint` | `anthropic` only | `http://ollama:11434` | Anthropic has no embeddings, so memory uses a multilingual model on Ollama. Other providers use `modelEndpoint`. |
 | `embeddingModel` | always | `bge-m3` | A multilingual embedding model. |
 | `haUrl` | always | none (skipped) | The Home Assistant URL. |
-| `publicDomain` | always | none (skipped) | The host name Marshal is reached under, without scheme. Sets `notifications.publicUrl` and, for the local login, the passkey domain. |
-| `trustedProxies` | with a domain | none | Reverse proxy addresses or CIDR networks, separated by commas. |
+| `reach` | always | `lan` | How you open Marshal: `lan` (Marshal serves HTTPS itself with its own certificate), `domain` (adds Caddy with a public certificate) or `proxy` (your existing reverse proxy). Always sets `notifications.publicUrl`. |
+| `hostAddress`, `httpsPort` | `lan` | detected address, first free port from `8443` | The address in the certificate and the HTTPS port on the host. Port `8080` stays published in every way. |
+| `publicDomain` | `domain`, `proxy` | none | The domain (for `proxy` also a full `https://` URL with a path). Sets the passkey domain for the local login when it is a real name. |
+| `proxyLocation` | `proxy` | `host` | Where the proxy runs: `host`, `container` or `machine`. Marshal trusts only the address that follows from it. |
+| `proxyNetwork`, `proxySubnet` | `container` | none | The Docker network of the proxy and, if the installer does not know it, its subnet. |
+| `proxyAddress` | `machine` | none | Addresses or CIDR networks of the proxy, separated by commas. |
 | `loginProvider` | always | `local` | `local` (passkeys and password) or `oidc`. |
 | `oidcAuthority`, `oidcClientId`, `oidcAdminGroup` | with `oidc` | client id `marshal`, group `marshal-admins` | The issuer URL, the client id and the group whose members are administrators. |
 | `demo` | always | `no` | Enables [demo mode](../guides/demo-mode.md). Home Assistant and the integrations can stay empty. |
@@ -89,6 +93,8 @@ When the files are written, the wizard validates them with the same rules Marsha
 marshal init --non-interactive --out /out --provider anthropic --ha-url http://homeassistant.local:8123 \
   --secret anthropic_key=@/run/keys/anthropic --secret ha_token=-  < ha-token.txt
 ```
+
+Older scripts keep working: `--public-domain` without `--reach` means `--reach domain`, and with `--trusted-proxies` it means a proxy on another machine at those addresses. The install script also passes facts about the host (`--host-address`, `--host-name`, `--host-timezone`, `--gpu`, `--free-disk`, `--memory`, `--used-ports`, `--networks`, `--network-subnet`); each one is optional.
 
 Secret values are never taken from options or the answers file: `--secret <name>=@<file>` reads a file, `--secret <name>=-` reads standard input (for one secret), and `--secret <name>=<value>` is refused.
 

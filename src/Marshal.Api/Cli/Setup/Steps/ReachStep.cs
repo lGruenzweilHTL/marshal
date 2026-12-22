@@ -1,27 +1,242 @@
+using System.Globalization;
+using System.Net;
 using Marshal.Abstractions.Setup;
 
 namespace Marshal.Api.Cli.Setup.Steps;
 
-/// <summary>Where Marshal is reached: the public domain and the trusted proxies.</summary>
-internal sealed class ReachStep : ISetupStep
+/// <summary>
+/// How browsers reach Marshal. <c>lan</c>: Marshal's own certificate for the host's address and name. <c>domain</c>: the bundled
+/// Caddy gets a public certificate. <c>proxy</c>: an existing reverse proxy, where it runs decides the address Marshal trusts.
+/// A domain is never finished without one of the two: Caddy, or a trusted address. Everything the files need is worked out here
+/// and kept in the draft.
+/// </summary>
+internal sealed class ReachStep(HostFacts host) : ISetupStep
 {
+    private const string Lan = "lan";
+    private const string Domain = "domain";
+    private const string Proxy = "proxy";
+    private const int ContainerHttpsPort = 8443;
+    private const int PlainHttpPort = 8080;
+
+    private static readonly SetupChoice[] _ways =
+    [
+        new(Lan, "Only on my network: Marshal serves HTTPS itself (certificate warning on first use)"),
+        new(Domain, "Through a domain: add Caddy, which gets a public certificate"),
+        new(Proxy, "Through a domain behind my existing reverse proxy"),
+    ];
+
+    private static readonly SetupChoice[] _locations =
+    [
+        new("host", "On this host (outside Docker)"),
+        new("container", "In a Docker container on this host"),
+        new("machine", "On another machine"),
+    ];
+
     public string Id => "reach";
 
     public bool AppliesTo(SetupDraft draft) => true;
 
     public SetupStepResult Run(SetupDraft draft, ISetupPrompter prompter, bool fromEnd) => SetupFlow.Run(
         fromEnd,
-        () => SetupFlow.Ask(prompter, new SetupQuestion("publicDomain", "Public domain of Marshal") { Default = draft.PublicDomain, Hint = "for example marshal.example.com; empty if you only use it on the LAN", Validate = Validation.Domain }, value => draft.PublicDomain = value),
-        () => draft.PublicDomain.Length == 0
+        () => SetupFlow.Ask(prompter, new SetupQuestion("reach", "How do you open Marshal in a browser?") { Choices = _ways, Default = draft.Reach }, value => ChangeWay(draft, value)),
+        () => draft.Reach != Lan
             ? SetupPart.Skip
-            : SetupFlow.Ask(prompter, new SetupQuestion("trustedProxies", "Trusted reverse proxies") { Default = string.Join(", ", draft.TrustedProxies), Hint = "addresses or CIDR networks, comma separated; empty if none", Validate = Validation.Proxies }, value => draft.TrustedProxies = Validation.SplitList(value)));
+            : SetupFlow.Ask(prompter, new SetupQuestion("hostAddress", "LAN address of this host")
+            {
+                Default = draft.HostAddress.Length > 0 ? draft.HostAddress : host.Address,
+                Hint = "browsers use it; the certificate covers it. Empty: only localhost and the host name",
+                Validate = ValidateAddress,
+            }, value => draft.HostAddress = value),
+        () => draft.Reach != Lan
+            ? SetupPart.Skip
+            : SetupFlow.Ask(prompter, new SetupQuestion("httpsPort", "HTTPS port on this host")
+            {
+                Default = (draft.HttpsPort != ContainerHttpsPort || !host.UsedPorts.Contains(ContainerHttpsPort) ? draft.HttpsPort : FreePort(ContainerHttpsPort)).ToString(CultureInfo.InvariantCulture),
+                Hint = "the port of the address you open; port 8080 stays for Home Assistant and other clients with a token",
+                Validate = ValidatePort,
+            }, value => draft.HttpsPort = int.Parse(value, CultureInfo.InvariantCulture)),
+        () => draft.Reach == Lan
+            ? SetupPart.Skip
+            : SetupFlow.Ask(prompter, DomainQuestion(draft), value => draft.PublicDomain = value),
+        () => draft.Reach != Domain || !(host.UsedPorts.Contains(80) || host.UsedPorts.Contains(443))
+            ? SetupPart.Skip
+            : Ports(prompter, host),
+        () => draft.Reach != Proxy
+            ? SetupPart.Skip
+            : SetupFlow.Ask(prompter, new SetupQuestion("proxyLocation", "Where does your reverse proxy run?") { Choices = _locations, Default = draft.ProxyLocation.Length > 0 ? draft.ProxyLocation : "host" }, value => draft.ProxyLocation = value),
+        () => draft.Reach != Proxy || draft.ProxyLocation != "container"
+            ? SetupPart.Skip
+            : SetupFlow.Ask(prompter, NetworkQuestion(draft), value => draft.ProxyNetwork = value),
+        () => draft.Reach != Proxy || draft.ProxyLocation != "container" || host.Networks.Any(network => network.Name == draft.ProxyNetwork)
+            ? SetupPart.Skip
+            : SetupFlow.Ask(prompter, new SetupQuestion("proxySubnet", "Subnet of that network") { Default = draft.ProxySubnet, Required = true, Hint = "from docker network inspect, for example 172.20.0.0/16", Validate = ValidateSubnet }, value => draft.ProxySubnet = value),
+        () => draft.Reach != Proxy || draft.ProxyLocation != "machine"
+            ? SetupPart.Skip
+            : SetupFlow.Ask(prompter, new SetupQuestion("proxyAddress", "IP address of the proxy") { Default = draft.ProxyAddress, Required = true, Hint = "addresses or CIDR networks, comma separated; Marshal trusts only these", Validate = Validation.Proxies }, value => draft.ProxyAddress = value),
+        () =>
+        {
+            Plan(draft, prompter);
+            return SetupPart.Skip;
+        });
 
     public void Clear(SetupDraft draft)
     {
-        draft.PublicDomain = "";
-        draft.TrustedProxies = [];
     }
 
-    public IEnumerable<SetupReviewLine> Review(SetupDraft draft) =>
-        [new(Id, "Public domain", draft.PublicDomain.Length == 0 ? "none (LAN only)" : draft.PublicDomain)];
+    public IEnumerable<SetupReviewLine> Review(SetupDraft draft)
+    {
+        yield return new(Id, "Opened at", draft.PublicUrl);
+        yield return new(Id, "How", _ways.First(choice => choice.Value == draft.Reach).Label);
+        if (draft.TrustedProxies.Count > 0)
+            yield return new(Id, "Trusted proxies", string.Join(", ", draft.TrustedProxies));
+    }
+
+    private static readonly int[] WebPorts = [80, 443];
+
+    private static SetupPart Ports(ISetupPrompter prompter, HostFacts host)
+    {
+        string taken = string.Join(" and ", WebPorts.Where(host.UsedPorts.Contains));
+        SetupWarningChoice choice = prompter.Warn("ports", $"Caddy needs ports 80 and 443 to get the certificate, but port {taken} is in use on this host. Free it, or go back and choose another way.", canRetry: false);
+        return choice == SetupWarningChoice.Back ? SetupPart.Back : SetupPart.Next;
+    }
+
+    // The answers of the other ways do not belong to this one.
+    private static void ChangeWay(SetupDraft draft, string way)
+    {
+        if (way == draft.Reach)
+            return;
+
+        draft.Reach = way;
+        draft.PublicDomain = "";
+        draft.ProxyLocation = "";
+        draft.ProxyNetwork = "";
+        draft.ProxySubnet = "";
+        draft.ProxyAddress = "";
+    }
+
+    private SetupQuestion DomainQuestion(SetupDraft draft) => draft.Reach == Domain
+        ? new SetupQuestion("publicDomain", "Domain of Marshal")
+        {
+            Default = draft.PublicDomain,
+            Required = true,
+            Hint = "for example marshal.example.com; its DNS record must point to this host, ports 80 and 443 must be reachable",
+            Validate = Validation.Domain,
+        }
+        : new SetupQuestion("publicDomain", "Domain or URL of Marshal as your proxy serves it")
+        {
+            Default = draft.PublicDomain,
+            Required = true,
+            Hint = "for example marshal.example.com or https://home.example.com/marshal/",
+            Validate = ValidateDomainOrUrl,
+        };
+
+    private SetupQuestion NetworkQuestion(SetupDraft draft) => new("proxyNetwork", "Docker network of the proxy")
+    {
+        Choices = [.. host.Networks.Select(network => new SetupChoice(network.Name, $"{network.Name} ({network.Subnet})"))],
+        AllowCustom = true,
+        Default = draft.ProxyNetwork.Length > 0 ? draft.ProxyNetwork : (host.Networks.Count > 0 ? host.Networks[0].Name : null) ?? "",
+        Required = true,
+        Hint = "Marshal joins this network, so the proxy reaches it as marshal:8080",
+        Validate = value => value.Contains(' ', StringComparison.Ordinal) ? "A network name has no spaces." : null,
+    };
+
+    private string? ValidateAddress(string value) =>
+        IPAddress.TryParse(value, out IPAddress? address) && address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork
+            ? null
+            : $"{value} is not an IPv4 address such as 192.168.1.20.";
+
+    private string? ValidatePort(string value)
+    {
+        if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int port) || port is < 1 or > 65535)
+            return "Enter a port number from 1 to 65535.";
+        if (port == PlainHttpPort)
+            return $"Port {PlainHttpPort} is Marshal's plain HTTP port; choose another one for HTTPS.";
+        return host.UsedPorts.Contains(port) ? $"Port {port} is in use on this host (checked by the installer). Choose another one." : null;
+    }
+
+    private static string? ValidateDomainOrUrl(string value) =>
+        value.Contains("://", StringComparison.Ordinal)
+            ? Validation.Url(value) ?? (new Uri(value).Scheme == "https" ? null : "Browsers must open Marshal over https; use an https:// address.")
+            : Validation.Domain(value);
+
+    private static string? ValidateSubnet(string value) =>
+        HostFacts.Parse(new Dictionary<string, string> { ["networks"] = "x=" + value }).IsSuccess ? null : $"{value} is not a subnet such as 172.20.0.0/16.";
+
+    private int FreePort(int start)
+    {
+        int port = start;
+        while (host.UsedPorts.Contains(port) || port == PlainHttpPort)
+            port++;
+        return port;
+    }
+
+    // Works out everything the files are written from.
+    private void Plan(SetupDraft draft, ISetupPrompter prompter)
+    {
+        draft.HostTimeZone = host.TimeZone;
+        draft.LocalCertificate = false;
+        draft.LocalNames = [];
+        draft.CaddyDomain = "";
+        draft.CaddyAddress = "";
+        draft.PinnedSubnet = "";
+        draft.ExternalNetwork = "";
+        draft.TrustedProxies = [];
+        draft.PathBase = "";
+        draft.ServerDomain = "";
+
+        switch (draft.Reach)
+        {
+            case Lan:
+                PlanLan(draft);
+                break;
+            case Domain:
+                draft.CaddyDomain = draft.PublicDomain;
+                draft.PinnedSubnet = host.Subnet;
+                draft.CaddyAddress = HostFacts.ProxyAddress(host.Subnet);
+                draft.TrustedProxies = [draft.CaddyAddress];
+                draft.PublicUrl = $"https://{draft.PublicDomain}/";
+                draft.ServerDomain = RealName(draft.PublicDomain);
+                break;
+            default:
+                PlanProxy(draft, prompter);
+                break;
+        }
+    }
+
+    private void PlanLan(SetupDraft draft)
+    {
+        draft.LocalCertificate = true;
+        draft.LocalNames = [.. new[] { draft.HostAddress, host.Name, "localhost" }.Where(name => name.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];
+        string reached = draft.HostAddress.Length > 0 ? draft.HostAddress : host.Name.Length > 0 ? host.Name : "localhost";
+        draft.PublicUrl = $"https://{reached}:{draft.HttpsPort.ToString(CultureInfo.InvariantCulture)}/";
+    }
+
+    private void PlanProxy(SetupDraft draft, ISetupPrompter prompter)
+    {
+        Uri url = draft.PublicDomain.Contains("://", StringComparison.Ordinal) ? new Uri(draft.PublicDomain) : new Uri($"https://{draft.PublicDomain}/");
+        draft.PublicUrl = url.GetLeftPart(UriPartial.Path).EndsWith('/') ? url.GetLeftPart(UriPartial.Path) : url.GetLeftPart(UriPartial.Path) + "/";
+        draft.PathBase = url.AbsolutePath.TrimEnd('/');
+        draft.ServerDomain = RealName(url.Host);
+
+        switch (draft.ProxyLocation)
+        {
+            case "container":
+                draft.ExternalNetwork = draft.ProxyNetwork;
+                draft.TrustedProxies = [host.Networks.FirstOrDefault(network => network.Name == draft.ProxyNetwork)?.Subnet ?? draft.ProxySubnet];
+                break;
+            case "machine":
+                draft.TrustedProxies = Validation.SplitList(draft.ProxyAddress);
+                break;
+            default:
+                // A proxy outside Docker connects through the published port: Marshal sees the gateway of its network.
+                draft.PinnedSubnet = host.Subnet;
+                draft.TrustedProxies = [HostFacts.Gateway(host.Subnet)];
+                prompter.Note(SetupNoteKind.Warning, "A proxy on this host reaches Marshal through the Docker gateway, so Marshal trusts that address. With Docker Desktop or rootless Docker every client of port 8080 looks like the gateway; the bundled Caddy avoids that.");
+                break;
+        }
+    }
+
+    // Passkeys need a real name: not an address, not a single word.
+    private static string RealName(string host) =>
+        host.Contains('.', StringComparison.Ordinal) && !IPAddress.TryParse(host, out _) ? host : "";
 }

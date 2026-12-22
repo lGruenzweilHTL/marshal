@@ -9,7 +9,7 @@ public sealed class SetupWizardTests
     private static readonly string[] _defaultOrder =
     [
         "language", "demo", "haUrl", "provider", "modelEndpoint", "fastModel", "standardModel", "embeddingModel",
-        "publicDomain", "loginProvider", "searxngUrl", "review",
+        "reach", "hostAddress", "httpsPort", "loginProvider", "searxngUrl", "review",
     ];
 
     [Fact]
@@ -41,7 +41,7 @@ public sealed class SetupWizardTests
         Assert.DoesNotContain("haUrl", prompter.Asked);
         Assert.DoesNotContain("loginProvider", prompter.Asked);
         Assert.DoesNotContain("searxngUrl", prompter.Asked);
-        Assert.Contains("publicDomain", prompter.Asked);
+        Assert.Contains("reach", prompter.Asked);
     }
 
     [Fact]
@@ -95,7 +95,7 @@ public sealed class SetupWizardTests
 
         new SetupWizard(prompter).Run();
 
-        Assert.Equal(["publicDomain", "review", "publicDomain", "review"], prompter.Asked.Skip(prompter.Asked.IndexOf("publicDomain")).ToList());
+        Assert.Equal(["httpsPort", "review", "httpsPort", "review"], prompter.Asked.Skip(prompter.Asked.IndexOf("httpsPort")).ToList());
     }
 
     [Fact]
@@ -269,7 +269,7 @@ public sealed class SetupWizardTests
     [Fact]
     public void AnswersPrompter_UsesGivenAnswersAndDefaultsForTheRest()
     {
-        var prompter = new AnswersPrompter(new Dictionary<string, string> { ["language"] = "de", ["trustedProxies"] = "10.0.0.0/8", ["publicDomain"] = "m.example.com" }, new Dictionary<string, string>());
+        var prompter = new AnswersPrompter(new Dictionary<string, string> { ["language"] = "de", ["reach"] = "proxy", ["proxyLocation"] = "machine", ["proxyAddress"] = "10.0.0.0/8", ["publicDomain"] = "m.example.com" }, new Dictionary<string, string>());
 
         SetupDraft answers = new SetupWizard(prompter).Run();
 

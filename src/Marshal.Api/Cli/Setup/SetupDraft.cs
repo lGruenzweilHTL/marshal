@@ -29,10 +29,64 @@ internal sealed record SetupDraft
     /// <summary>Empty when Home Assistant is not configured.</summary>
     public string HaUrl { get; set; } = "";
 
-    /// <summary>Host name only, empty when Marshal is not published under a domain.</summary>
+    // ---- How Marshal is reached: the answers of the reach step ...
+
+    /// <summary><c>lan</c> (Marshal's own certificate), <c>domain</c> (the bundled Caddy) or <c>proxy</c> (an existing reverse proxy).</summary>
+    public string Reach { get; set; } = "lan";
+
+    /// <summary>The LAN address browsers use (<c>lan</c>); empty when unknown.</summary>
+    public string HostAddress { get; set; } = "";
+
+    /// <summary>The domain (<c>domain</c>), or the domain or URL browsers use (<c>proxy</c>), as typed.</summary>
     public string PublicDomain { get; set; } = "";
 
+    /// <summary><c>host</c>, <c>container</c> or <c>machine</c> (<c>proxy</c>).</summary>
+    public string ProxyLocation { get; set; } = "";
+
+    /// <summary>The Docker network of a proxy in a container.</summary>
+    public string ProxyNetwork { get; set; } = "";
+
+    /// <summary>The subnet of that network when the host facts do not know it.</summary>
+    public string ProxySubnet { get; set; } = "";
+
+    /// <summary>The addresses or networks of a proxy on another machine, comma separated.</summary>
+    public string ProxyAddress { get; set; } = "";
+
+    // ---- ... and what follows from them, which the files are written from.
+
+    /// <summary>The host port that serves Marshal's own HTTPS (<c>lan</c>); the container's is always 8443.</summary>
+    public int HttpsPort { get; set; } = 8443;
+
+    public bool LocalCertificate { get; set; }
+
+    /// <summary>The names and addresses of Marshal's own certificate.</summary>
+    public IReadOnlyList<string> LocalNames { get; set; } = [];
+
+    /// <summary>The domain the bundled Caddy serves; empty without it.</summary>
+    public string CaddyDomain { get; set; } = "";
+
+    /// <summary>The fixed address of Caddy in the pinned network.</summary>
+    public string CaddyAddress { get; set; } = "";
+
+    /// <summary>The subnet pinned for the compose network; empty when none is pinned.</summary>
+    public string PinnedSubnet { get; set; } = "";
+
+    /// <summary>The existing Docker network that a proxy in a container is in; Marshal joins it.</summary>
+    public string ExternalNetwork { get; set; } = "";
+
     public IReadOnlyList<string> TrustedProxies { get; set; } = [];
+
+    /// <summary>The address browsers open; always set. Empty only for a draft that was not built by the wizard.</summary>
+    public string PublicUrl { get; set; } = "";
+
+    /// <summary>The name passkeys are bound to: a real host name of the domain or proxy URL, otherwise empty.</summary>
+    public string ServerDomain { get; set; } = "";
+
+    /// <summary>The path Marshal is served under behind a proxy (<c>/marshal</c>), empty for the root.</summary>
+    public string PathBase { get; set; } = "";
+
+    /// <summary>The host's time zone (used when Home Assistant gives none).</summary>
+    public string HostTimeZone { get; set; } = "";
 
     /// <summary><c>local</c> or <c>oidc</c>.</summary>
     public string LoginProvider { get; set; } = "local";

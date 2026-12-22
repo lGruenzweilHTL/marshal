@@ -21,7 +21,7 @@ internal sealed class SetupWizard
     public static readonly IReadOnlyList<string> AnswerIds =
     [
         "language", "provider", "modelEndpoint", "fastModel", "standardModel", "embeddingEndpoint", "embeddingModel", "haUrl",
-        "publicDomain", "trustedProxies", "loginProvider", "oidcAuthority", "oidcClientId", "oidcAdminGroup", "demo", "searxngUrl",
+        "reach", "hostAddress", "httpsPort", "publicDomain", "proxyLocation", "proxyNetwork", "proxySubnet", "proxyAddress", "loginProvider", "oidcAuthority", "oidcClientId", "oidcAdminGroup", "demo", "searxngUrl",
     ];
 
     /// <summary>The names of the secrets the wizard can ask for; their values are never taken from options.</summary>
@@ -34,22 +34,23 @@ internal sealed class SetupWizard
 
     /// <param name="prompter">How the questions are asked.</param>
     /// <param name="probes">The tests of answers; without them nothing is tested.</param>
-    public SetupWizard(ISetupPrompter prompter, SetupProbes? probes = null)
+    /// <param name="host">What only the host knows; without it the wizard asks or uses safe defaults.</param>
+    public SetupWizard(ISetupPrompter prompter, SetupProbes? probes = null, HostFacts? host = null)
     {
         _prompter = prompter;
-        _steps = CreateSteps(probes ?? SetupProbes.None);
+        _steps = CreateSteps(probes ?? SetupProbes.None, host ?? new HostFacts());
     }
 
     /// <summary>The ids of the steps, in the order they are asked.</summary>
-    public static IReadOnlyList<string> StepIds => [.. CreateSteps(SetupProbes.None).Select(step => step.Id)];
+    public static IReadOnlyList<string> StepIds => [.. CreateSteps(SetupProbes.None, new HostFacts()).Select(step => step.Id)];
 
-    private static ISetupStep[] CreateSteps(SetupProbes probes) =>
+    private static ISetupStep[] CreateSteps(SetupProbes probes, HostFacts host) =>
     [
         new LanguageStep(),
         new DemoStep(),
         new HomeAssistantStep(probes),
         new ModelsStep(probes),
-        new ReachStep(),
+        new ReachStep(host),
         new ServicesStep(),
     ];
 
