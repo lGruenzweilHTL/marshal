@@ -82,6 +82,7 @@ Each warning has a `component` (for example `database`, `mcp:paperless`), a stab
 | `plugin.tools_rejected` | warning | The tools of an active plugin are missing, because another source, such as an MCP server with the same id, already uses the name. |
 | `tools.unknown_core_namespace` | warning | `tools.core` names a namespace no tool source has. |
 | `http.forwarded_headers_unconfigured` | warning | `http.trustForwardedHeaders` is on, neither `http.trustedProxies` nor the `local` provider's `serverDomain` is set, and a request carried `X-Forwarded-*` headers from an untrusted peer (named in the message), so they were ignored. A proxy on another address is not trusted ([reverse proxy](../installation/reverse-proxy.md#trust-the-proxy)). |
+| `ha.mcp_not_exposed_only` | warning | Your Home Assistant does not offer the MCP address for exposed entities only (`/api/mcp/assist`). Marshal uses the main address and asks for confirmation when a call has no recognizable target. Update Home Assistant ([Home Assistant MCP server](../guides/integrations/home-assistant-mcp.md#what-the-model-can-reach)). |
 
 The web UI shows the warnings in a banner on every page, and the model can read them with `system.health` (see [tools](tools.md)).
 

@@ -12,7 +12,7 @@ Marshal nutzt die REST- und Websocket-APIs von HA für seine eigenen Systemaufru
 ## Bevor du anfängst
 
 - [Home Assistant ist verbunden](home-assistant.md), mit `ha.url` und `ha.tokenSecret`.
-- In HA ist die Integration **Model Context Protocol Server** installiert und auf die API **Assist** eingestellt. Sie bietet Werkzeuge unter `/api/mcp` an. Werkzeugnamen und Endpunkt können je nach HA-Version abweichen, prüfe also, was dein HA meldet.
+- In HA ist die Integration **Model Context Protocol Server** installiert. Marshal nutzt ihre Adresse `/api/mcp/assist`, die nur die API Assist für die Entitäten anbietet, die du freigegeben hast. Werkzeugnamen können je nach HA-Version abweichen, prüfe also, was dein HA meldet.
 - Die Entitäten, die Marshal steuern darf, sind für Assist freigegeben. Die Freigabeeinstellungen von HA sind der erste Filter.
 
 ## Schritte
@@ -25,7 +25,7 @@ Marshal nutzt die REST- und Websocket-APIs von HA für seine eigenen Systemaufru
    ```yaml [/config/mcp/ha.yaml]
    id: ha
    transport: http
-   url: http://homeassistant.local:8123/api/mcp
+   url: http://homeassistant.local:8123/api/mcp/assist
    authTokenSecret: ha_token
    untrusted: false
    untrustedTools: ["todo__get_items"]
@@ -77,6 +77,19 @@ Marshal nutzt die REST- und Websocket-APIs von HA für seine eigenen Systemaufru
    Das Pinning fängt eine Werkzeugdefinition ab, die sich ändert, nachdem du Marshal eingerichtet hast; die ersten Definitionen beurteilt es nicht. Siehe [Werkzeug-Pinning](../../configuration/mcp-servers.md#werkzeug-pinning).
 :::
 
+## Was das Modell erreichen kann
+
+Marshal verbindet sich mit `/api/mcp/assist`. Darüber sieht das Modell nur die Entitäten und Skripte, die du für Assist freigegeben hast.
+
+Die Hauptadresse `/api/mcp` kann mehr anbieten. Home Assistant 2026.12 legt die Integration als „All LLM APIs“ an, und `/api/mcp` listet dann auch administrative Werkzeuge, etwa `homeassistant__call_action` (jede Aktion auf jeder Entität, freigegeben oder nicht), `config__*` (Einstellungen ändern, Entitäten, Bereiche und Geräte entfernen) und Werkzeuge für Automationen, Skripte und Reparaturen. Mit einem Administrator-Token könnte das Modell ein Schloss öffnen, das du nicht freigegeben hast. Lass die Adresse auf `/assist` enden.
+
+Marshal schützt die Aufrufe auf zwei Arten, egal welche Adresse du nutzt:
+
+- Ein Aufruf, der etwas mit `entity_id`, `device_id`, `area_id`, `floor_id`, `label_id`, `target`, `action` oder `service` anspricht, ist `confirm` (Grund `unresolved_target`), weil Marshal nicht erkennen kann, worauf er wirkt.
+- Über die Hauptadresse ist auch ein Aufruf ganz ohne Ziel `confirm`, außer das Werkzeug liest nur (`homeassistant__GetLiveContext`, `llm__GetDateTime`, `todo__get_items`). Über `/api/mcp/assist` behalten solche Aufrufe die Stufe deiner Regeln, ein freigegebenes Skript läuft also ohne Rückfrage.
+
+Antwortet dein Home Assistant auf `/api/mcp/assist` mit 404 (älter als 2026.9), verbindet sich Marshal mit `/api/mcp` und zeigt die Zustandswarnung `ha.mcp_not_exposed_only`. Aktualisiere Home Assistant; die Warnung verschwindet bei der nächsten Neuverbindung. Das Update auf 0.3.0 ändert ein konfiguriertes `/api/mcp` in `config/mcp/*.yaml` zu `/api/mcp/assist` (`marshal migrate-config`).
+
 ## Werkzeugnamen
 
 Werkzeuge nutzen die Server-ID als Namensraum, ohne Präfix `mcp.`.
@@ -105,7 +118,8 @@ Zeichen außerhalb von `[a-zA-Z0-9_-]` werden zu `_`. Namen über 64 Zeichen wer
 
 ## Fehlerbehebung
 
-- **Keine Werkzeuge `ha_`.** Prüfe, dass die URL auf `/api/mcp` endet, die Integration MCP Server auf die API Assist eingestellt und das Token gültig ist.
+- **Keine Werkzeuge `ha_`.** Prüfe, dass die URL auf `/api/mcp/assist` endet, die Integration MCP Server installiert und das Token gültig ist.
+- **Warnung `ha.mcp_not_exposed_only`.** Dein Home Assistant kennt die Adresse nicht. Siehe [was das Modell erreichen kann](#was-das-modell-erreichen-kann).
 - **Jeder Aufruf fragt nach einer Bestätigung.** Die Auffangregel `ha.*` fehlt in `risk.yaml`.
 - **Warnung für ein Glob-Muster.** Der Werkzeugname, den HA meldet, weicht ab. Lies den genauen Namen in der Konfigurationsansicht.
 

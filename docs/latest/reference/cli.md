@@ -20,6 +20,7 @@ With no arguments the executable starts the web server. The first argument selec
 | `marshal backup` | Writes a backup now, next to the nightly ones. |
 | `marshal migrate-config` | Applies the config changes a release needs. |
 | `marshal tokens <command>` | Manages API tokens without a web login. |
+| `marshal setup-code` | Creates the one-time code that claims the admin account. |
 | `marshal demo <command>` | Removes or seeds the demo data. |
 | `marshal plugins validate <dir>` | Checks a plugin folder. |
 | `marshal --export-openapi <file>` | Writes the OpenAPI document and exits. |
@@ -143,6 +144,22 @@ The `secrets/` folder next to `--dir` is read for secret names only. If a migrat
 | `0` | Done, or no change was needed. |
 | `1` | The migration or the check failed; nothing was written. |
 | `2` | The arguments were wrong. |
+
+## `marshal setup-code`
+
+```sh
+marshal setup-code
+```
+
+Creates the one-time setup code that claims the admin account (the instance owner) with local credentials, and prints it once. The code has 10 characters from an alphabet without look-alikes. The setup page accepts it in any case, and spaces and dashes are ignored. A new call replaces the old code. Marshal stores only a hash and never logs the code; the startup log names this command while the admin account does not exist.
+
+```text
+Setup code for the admin account (it works once; a new call replaces it):
+K7M2P9XQ4T
+Open /setup in the browser and enter it there.
+```
+
+When the admin account exists, the command prints `The admin account already exists, so no setup code is needed.` and no code. Both cases exit with `0`; arguments print the usage and exit with `1`. The [installer](../installation/index.md) also prints a link that carries the code in the URL fragment (`/setup#code=...`), which browsers never send to a server. See [local accounts](../guides/authentication/local-accounts.md).
 
 ## `marshal tokens`
 

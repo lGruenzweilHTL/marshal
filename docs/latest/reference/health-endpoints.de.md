@@ -82,6 +82,7 @@ Jede Warnung hat eine Komponente `component` (zum Beispiel `database`, `mcp:pape
 | `plugin.tools_rejected` | warning | Die Werkzeuge eines aktiven Plugins fehlen, weil eine andere Quelle den Namen schon verwendet, zum Beispiel ein MCP-Server mit derselben Id. |
 | `tools.unknown_core_namespace` | warning | `tools.core` nennt einen Namensraum, den keine Werkzeugquelle hat. |
 | `http.forwarded_headers_unconfigured` | warning | `http.trustForwardedHeaders` ist eingeschaltet, weder `http.trustedProxies` noch der `serverDomain` des `local`-Anbieters ist gesetzt, und eine Anfrage trug `X-Forwarded-*`-Header von einer nicht vertrauenswürdigen Adresse (in der Meldung genannt), sodass sie ignoriert wurden. Ein Proxy auf einer anderen Adresse gilt nicht als vertrauenswürdig ([Reverse Proxy](../installation/reverse-proxy.md#dem-proxy-vertrauen)). |
+| `ha.mcp_not_exposed_only` | warning | Dein Home Assistant bietet die MCP-Adresse nur für freigegebene Entitäten (`/api/mcp/assist`) nicht an. Marshal nutzt die Hauptadresse und fragt bei Aufrufen ohne erkennbares Ziel nach. Aktualisiere Home Assistant ([MCP-Server von Home Assistant](../guides/integrations/home-assistant-mcp.md#was-das-modell-erreichen-kann)). |
 
 Die Weboberfläche zeigt die Warnungen in einem Banner auf jeder Seite, und das Modell kann sie mit `system.health` lesen (siehe [Werkzeuge](tools.md)).
 

@@ -20,6 +20,7 @@ Ohne Argumente startet das Programm den Webserver. Das erste Argument wählt ein
 | `marshal backup` | Schreibt jetzt ein Backup neben den nächtlichen. |
 | `marshal migrate-config` | Wendet die Konfigurationsänderungen an, die ein Release braucht. |
 | `marshal tokens <command>` | Verwaltet API-Tokens ohne Web-Anmeldung. |
+| `marshal setup-code` | Erzeugt den einmaligen Code, der das Admin-Konto übernimmt. |
 | `marshal demo <command>` | Entfernt die Demo-Daten oder legt sie an. |
 | `marshal plugins validate <dir>` | Prüft einen Plugin-Ordner. |
 | `marshal --export-openapi <file>` | Schreibt das OpenAPI-Dokument und beendet sich. |
@@ -143,6 +144,22 @@ Der Ordner `secrets/` neben `--dir` wird nur für Secret-Namen gelesen. Wäre ei
 | `0` | Fertig, oder es war keine Änderung nötig. |
 | `1` | Die Migration oder die Prüfung ist fehlgeschlagen; es wurde nichts geschrieben. |
 | `2` | Die Argumente waren falsch. |
+
+## `marshal setup-code`
+
+```sh
+marshal setup-code
+```
+
+Erzeugt den einmaligen Einrichtungscode, der das Admin-Konto (den Eigentümer der Instanz) mit lokalen Zugangsdaten übernimmt, und gibt ihn einmal aus. Der Code hat 10 Zeichen aus einem Alphabet ohne verwechselbare Zeichen. Die Einrichtungsseite nimmt ihn in jeder Schreibweise an; Leerzeichen und Bindestriche werden ignoriert. Ein neuer Aufruf ersetzt den alten Code. Marshal speichert nur einen Hash und schreibt den Code nie ins Log; das Startlog nennt diesen Befehl, solange das Admin-Konto nicht existiert.
+
+```text
+Setup code for the admin account (it works once; a new call replaces it):
+K7M2P9XQ4T
+Open /setup in the browser and enter it there.
+```
+
+Existiert das Admin-Konto, gibt der Befehl `The admin account already exists, so no setup code is needed.` aus und keinen Code. Beide Fälle enden mit `0`; Argumente geben die Verwendung aus und enden mit `1`. Der [Installer](../installation/index.md) gibt außerdem einen Link aus, der den Code im URL-Fragment trägt (`/setup#code=...`); Browser senden das nie an einen Server. Siehe [lokale Konten](../guides/authentication/local-accounts.md).
 
 ## `marshal tokens`
 

@@ -97,7 +97,7 @@ Set Marshal up with one command, start it with Ollama and HTTPS, and sign in. Yo
 
 6. **Create the first account**
 
-   Open `https://<host>/setup`. Enter a display name, user name and a password of at least 12 characters. This account becomes the admin and claims the instance owner. The setup page is unavailable once the owner is claimed.
+   Create the one-time setup code with `docker compose exec marshal marshal setup-code`. Open `https://<host>/setup`. Enter the code, a display name, user name and a password of at least 12 characters. This account becomes the admin and claims the instance owner. The setup page is unavailable once the owner is claimed.
 :::
 
 ## Check that it works

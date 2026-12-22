@@ -122,7 +122,7 @@ Jede Anfrage, die den Zustand ändert (alles außer `GET`, `HEAD`, `OPTIONS`, `T
 | `auth.antiforgery_cookie_missing` | Der Header ist da, aber der Browser hat das Antiforgery-Cookie nicht gesendet. |
 | `auth.antiforgery_invalid` | Header und Cookie sind da, aber das Token passt nicht zur Sitzung, zum Beispiel nach einer An- oder Abmeldung in einem anderen Tab. |
 
-Bearer-Anfragen überspringen diese Prüfung, weil ein Browser einer Cross-Site-Anfrage kein Bearer-Token anhängen kann.
+Bearer-Anfragen überspringen diese Prüfung, weil ein Browser einer Cross-Site-Anfrage kein Bearer-Token anhängen kann. Ausgenommen ist jede Anfrage unter `/api/v1/auth` (Anmeldung, Einrichtung, Passkeys, Abmeldung), die den Zustand ändert: Sie braucht HTTPS und das Token auch mit einem Header `Authorization`, damit ein erfundener Header die Prüfungen nicht abschaltet.
 
 ### Rollen und Scopes
 

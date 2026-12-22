@@ -46,7 +46,7 @@ Home Assistant tools (`ha.*`) resolve their targets through the registry. Every 
 | `deviceClass` | The entity's device class, when it has one. |
 | `area` | The entity's area name, when it has one. |
 
-Rules are evaluated per target and the highest tier wins. A call whose targets cannot be resolved, resolve to nothing, or belong to a namespace without a resolver while a target rule matches its tool id is `confirm` with reason `unresolved_target`.
+Rules are evaluated per target and the highest tier wins. A call whose targets cannot be resolved, resolve to nothing, or belong to a namespace without a resolver while a target rule matches its tool id is `confirm` with reason `unresolved_target`. For `ha.*` tools this includes a call that addresses something in a form Marshal does not expand (for example `entity_id` or `target`) and, through Home Assistant's main MCP address, a call without any target ([Home Assistant MCP server](../guides/integrations/home-assistant-mcp.md#what-the-model-can-reach)).
 
 ## Tools no rule matches
 

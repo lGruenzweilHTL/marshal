@@ -8,10 +8,10 @@ Groups 1 to 3 change Marshal itself and can be merged one by one. Every group en
 - [x] 1.2 Write failing tests: `HaTargetResolver` for every unknown target form, untargeted calls through both addresses, the read-only list; `HaMcpEndpointResolver` with a fake server (address present, 404, server down)
 - [x] 1.3 Implement `IMcpEndpointResolver`/`HaMcpEndpointResolver`, the resolver change and the health warning; switch the example config to `/api/mcp/assist`
 - [x] 1.4 Write failing tests for the config migration to 0.3.0 (main address changed, comment kept, other addresses untouched, second run changes nothing), then implement it
-- [ ] 1.5 Write failing API tests: claim without, with a wrong, an old and the right code; rate limit; bearer header over HTTP on every `/api/v1/auth` endpoint; OIDC claim unchanged; code never logged
-- [ ] 1.6 Implement the setup code (hash column and migration, `marshal setup-code`, optional `setupCode` field, startup log line) and the antiforgery change; export the OpenAPI document and verify `scripts/check-contract.mjs` passes
-- [ ] 1.7 Write failing component tests, then add the setup code to the setup page (field, fragment read and removed, both error texts, German and English) and hide passkeys on IP addresses
-- [ ] 1.8 Update the data model diagram, the risk rule and Home Assistant guides, and the authentication docs (English and German)
+- [x] 1.5 Write failing API tests: claim without, with a wrong, an old and the right code; rate limit; bearer header over HTTP on every `/api/v1/auth` endpoint; OIDC claim unchanged; code never logged
+- [x] 1.6 Implement the setup code (hash column and migration, `marshal setup-code`, optional `setupCode` field, startup log line) and the antiforgery change; export the OpenAPI document and verify `scripts/check-contract.mjs` passes
+- [x] 1.7 Write failing component tests, then add the setup code to the setup page (field, fragment read and removed, both error texts, German and English) and hide passkeys on IP addresses
+- [x] 1.8 Update the data model diagram, the risk rule and Home Assistant guides, and the authentication docs (English and German)
 
 ## 2. HTTPS in Marshal
 

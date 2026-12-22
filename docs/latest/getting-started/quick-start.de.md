@@ -97,7 +97,7 @@ Richte Marshal mit einem Befehl ein, starte es mit Ollama und HTTPS und melde di
 
 6. **Leg das erste Konto an**
 
-   Öffne `https://<host>/setup`. Gib einen Anzeigenamen, einen Benutzernamen und ein Passwort mit mindestens 12 Zeichen ein. Dieses Konto wird Admin und übernimmt den Eigentümer der Instanz. Die Einrichtungsseite ist nicht mehr erreichbar, sobald der Eigentümer übernommen ist.
+   Erzeuge den einmaligen Einrichtungscode mit `docker compose exec marshal marshal setup-code`. Öffne `https://<host>/setup`. Gib den Code, einen Anzeigenamen, einen Benutzernamen und ein Passwort mit mindestens 12 Zeichen ein. Dieses Konto wird Admin und übernimmt den Eigentümer der Instanz. Die Einrichtungsseite ist nicht mehr erreichbar, sobald der Eigentümer übernommen ist.
 :::
 
 ## Prüfen, ob es funktioniert
