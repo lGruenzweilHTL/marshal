@@ -49,7 +49,7 @@ Eine inkompatible Änderung an einer veröffentlichten API-Version braucht statt
 
 ## CI
 
-`ci.yaml` läuft bei Pushes auf `master`, bei Pull Requests dagegen und kann von anderen Workflows aufgerufen werden. Er hat drei Jobs:
+`ci.yaml` läuft bei Pushes auf `master`, bei Pull Requests gegen `master` oder `release` und kann von anderen Workflows aufgerufen werden. Ein Pull Request in `release` führt zusätzlich den Job `release-preflight` aus (die Prüfung [Release-Vorabprüfung](#prüfungen)), sodass ein Release, das abbrechen würde, schon am Pull Request auffällt. Bei jedem Lauf hat er drei Jobs:
 
 | Job | Macht |
 |---|---|
@@ -69,7 +69,7 @@ Ein Push auf den Branch `release` veröffentlicht die Version aus `<Version>` in
 1. **Prüfen.** Jede Änderung ist archiviert. Diagramme und Doku passen zum Code. `master` ist grün.
 2. **Version.** Setz `<Version>` in `Directory.Build.props` auf das neue `x.y.z`.
 3. **Changelog.** Benenn `[Unreleased]` in `CHANGELOG.md` (Keep a Changelog) in `[x.y.z] - <Datum>` um und leg darüber ein neues, leeres `[Unreleased]` an. Nenn Migrationen, neue API-Versionen und Konfigurationsänderungen; die [Anleitung zum Aktualisieren](../installation/upgrading.md) muss sie erwähnen.
-4. **Mergen und pushen.** Auf `master` committen, dann `git switch release && git merge master && git push origin release`.
+4. **Pull Request öffnen.** Auf `master` committen und pushen, dann einen Pull Request von `master` nach `release` öffnen. CI und die Release-Vorabprüfung laufen darauf. Das Mergen startet das Release.
 :::
 
 Der Workflow `.github/workflows/release.yaml` führt danach diese Jobs aus, immer nur ein Release gleichzeitig (`concurrency: release`, nie abgebrochen):

@@ -4,7 +4,8 @@ on:
   push:
     branches: [master]
   pull_request:
-    branches: [master]
+    # A pull request into release is a release about to happen: it also gets the release preflight
+    branches: [master, release]
   # The release workflow runs the same checks before it publishes anything
   workflow_call:
 
@@ -23,6 +24,18 @@ env:
   MARSHAL__Paths__Data: /tmp/marshal/data
 
 jobs:
+  # Pull requests into release only: the version, tag and changelog checks the release would stop on
+  release-preflight:
+    if: github.event_name == 'pull_request' && github.base_ref == 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - run: node scripts/release-preflight.mjs
+
   # Build the solution and run every .NET test project; a failing project is named in the summary
   dotnet:
     runs-on: ubuntu-latest
