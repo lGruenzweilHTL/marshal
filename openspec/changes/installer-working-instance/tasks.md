@@ -4,9 +4,9 @@ Groups 1 to 3 change Marshal itself and can be merged one by one. Every group en
 
 ## 1. Security
 
-- [ ] 1.1 Run a current Home Assistant and the oldest supported one (2026.9) in throwaway containers with an exposed light, a hidden lock and a script; record in design.md D4 the tools and arguments of `/api/mcp` and `/api/mcp/assist`, the answer of the older version, and whether 0.2.0 unlocks the hidden lock without confirmation
-- [ ] 1.2 Write failing tests: `HaTargetResolver` for every unknown target form, untargeted calls through both addresses, the read-only list; `HaMcpEndpointResolver` with a fake server (address present, 404, server down)
-- [ ] 1.3 Implement `IMcpEndpointResolver`/`HaMcpEndpointResolver`, the resolver change and the health warning; switch the example config to `/api/mcp/assist`
+- [x] 1.1 Run a current Home Assistant and the oldest supported one (2026.9) in throwaway containers with an exposed light, a hidden lock and a script; record in design.md D4 the tools and arguments of `/api/mcp` and `/api/mcp/assist`, the answer of the older version, and whether 0.2.0 unlocks the hidden lock without confirmation
+- [x] 1.2 Write failing tests: `HaTargetResolver` for every unknown target form, untargeted calls through both addresses, the read-only list; `HaMcpEndpointResolver` with a fake server (address present, 404, server down)
+- [x] 1.3 Implement `IMcpEndpointResolver`/`HaMcpEndpointResolver`, the resolver change and the health warning; switch the example config to `/api/mcp/assist`
 - [ ] 1.4 Write failing tests for the config migration to 0.3.0 (main address changed, comment kept, other addresses untouched, second run changes nothing), then implement it
 - [ ] 1.5 Write failing API tests: claim without, with a wrong, an old and the right code; rate limit; bearer header over HTTP on every `/api/v1/auth` endpoint; OIDC claim unchanged; code never logged
 - [ ] 1.6 Implement the setup code (hash column and migration, `marshal setup-code`, optional `setupCode` field, startup log line) and the antiforgery change; export the OpenAPI document and verify `scripts/check-contract.mjs` passes

@@ -37,6 +37,7 @@ public sealed partial class McpToolSource : IToolSource, IAsyncDisposable
     private readonly McpServerDefinition _server;
     private readonly IMcpServerCatalog _catalog;
     private readonly IMcpTransportFactory _transports;
+    private readonly IReadOnlyList<IMcpEndpointResolver> _endpoints;
     private readonly ILoggerFactory _loggers;
     private readonly ILogger _logger;
     private readonly McpReconnectPolicy _reconnect;
@@ -61,8 +62,10 @@ public sealed partial class McpToolSource : IToolSource, IAsyncDisposable
         TimeProvider time,
         McpToolPinner? pinner = null,
         Func<IInputRequestQueue?>? inputs = null,
-        Func<IMcpTaskTracker?>? tasks = null)
+        Func<IMcpTaskTracker?>? tasks = null,
+        IEnumerable<IMcpEndpointResolver>? endpoints = null)
     {
+        _endpoints = [.. endpoints ?? []];
         _pinner = server.PinTools ? pinner : null;
         _inputs = inputs ?? (() => null);
         _tasks = tasks ?? (() => null);
@@ -522,7 +525,7 @@ public sealed partial class McpToolSource : IToolSource, IAsyncDisposable
 
         try
         {
-            connection.Client = await McpClient.CreateAsync(_transports.Create(settings.Value), options, _loggers, stop);
+            connection.Client = await McpClient.CreateAsync(_transports.Create(await ResolveEndpointAsync(settings.Value, stop)), options, _loggers, stop);
             Listing listing = await ListAsync(connection.Client, stop);
             _state = Connected(listing.Tools);
             _connection = connection;
@@ -535,6 +538,21 @@ public sealed partial class McpToolSource : IToolSource, IAsyncDisposable
             await connection.DisposeAsync();
             throw;
         }
+    }
+
+    /// <summary>The settings with the address the first responsible resolver chose; unchanged when none is.</summary>
+    private async Task<McpConnectionSettings> ResolveEndpointAsync(McpConnectionSettings settings, CancellationToken stop)
+    {
+        if (settings.Server.Transport != McpTransportKind.Http)
+            return settings;
+
+        foreach (IMcpEndpointResolver resolver in _endpoints)
+        {
+            if (await resolver.ResolveAsync(settings, stop) is { } endpoint)
+                return endpoint == settings.Server.Url ? settings : settings with { Server = settings.Server with { Url = endpoint } };
+        }
+
+        return settings;
     }
 
     private async Task RelistAsync(Connection connection, CancellationToken stop)

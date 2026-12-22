@@ -51,7 +51,7 @@ internal sealed class SetupRenderer(IYamlPatcher patcher, string exampleDirector
 
         if (answers.HaUrl.Length > 0)
         {
-            Result<string> mcp = patcher.Apply(File.ReadAllText(Path.Combine(exampleDirectory, HaMcpFile)), [new YamlSetOperation("url", $"{answers.HaUrl.TrimEnd('/')}/api/mcp")]);
+            Result<string> mcp = patcher.Apply(File.ReadAllText(Path.Combine(exampleDirectory, HaMcpFile)), [new YamlSetOperation("url", $"{answers.HaUrl.TrimEnd('/')}/api/mcp/assist")]);
             if (mcp.IsFailure)
                 return Result.Failure<IReadOnlyList<SetupFile>>(mcp.Error);
             files.Add(new SetupFile($"config/{HaMcpFile}", mcp.Value, SetupFileOwner.Operator, ReadableFile));

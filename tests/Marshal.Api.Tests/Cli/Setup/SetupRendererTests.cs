@@ -84,7 +84,15 @@ public sealed class SetupRendererTests
         IConfiguration config = Configuration(files);
         Assert.Equal("http://ha.local:8123", config["ha:url"]);
         Assert.Equal("ha_token", config["ha:tokenSecret"]);
-        Assert.Contains("url: http://ha.local:8123/api/mcp", files["config/mcp/ha.yaml"].Content, StringComparison.Ordinal);
+        Assert.Contains("url: http://ha.local:8123/api/mcp/assist", files["config/mcp/ha.yaml"].Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ExampleHaMcpFile_UsesTheExposedOnlyAddress()
+    {
+        string example = File.ReadAllText(Path.Combine(_example, "mcp", "ha.yaml"));
+
+        Assert.Contains("url: http://homeassistant.local:8123/api/mcp/assist", example, StringComparison.Ordinal);
     }
 
     [Fact]
