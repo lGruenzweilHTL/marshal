@@ -4,8 +4,7 @@ on:
   push:
     branches: [master]
   pull_request:
-    # A pull request into release is a release about to happen: it also gets the release preflight
-    branches: [master, release]
+    branches: [master]
   # The release workflow runs the same checks before it publishes anything
   workflow_call:
 
@@ -24,45 +23,8 @@ env:
   MARSHAL__Paths__Data: /tmp/marshal/data
 
 jobs:
-  # Pull requests into release only. They come from master, whose CI already built and tested the same commit, so
-  # this job builds nothing: it runs the checks the release would stop on and waits for master's CI on that commit.
-  release-preflight:
-    if: github.event_name == 'pull_request' && github.base_ref == 'release'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - run: node scripts/release-preflight.mjs
-
-      - name: Wait for CI on master for this commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-          HEAD_REF: ${{ github.head_ref }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          if [ "$HEAD_REF" != master ]; then
-            echo "::error::A release pull request must come from master, not $HEAD_REF."
-            exit 1
-          fi
-          while :; do
-            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yaml/runs?event=push&branch=master&head_sha=$HEAD_SHA" \
-              --jq '.workflow_runs[0] | if . == null then "none" else "\(.status) \(.conclusion) \(.html_url)" end')
-            case "$run" in
-              "completed success "*) echo "CI on master passed: ${run##* }"; exit 0 ;;
-              completed*) echo "::error::CI on master did not pass for $HEAD_SHA: ${run##* }"; exit 1 ;;
-              *) echo "Waiting for CI on master for $HEAD_SHA ($run)"; sleep 30 ;;
-            esac
-          done
-
   # Build the solution and run every .NET test project; a failing project is named in the summary
   dotnet:
-    if: github.event_name != 'pull_request' || github.base_ref != 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -98,7 +60,6 @@ jobs:
 
   # Web tests and the SPA build against the OpenAPI document of this commit
   web:
-    if: github.event_name != 'pull_request' || github.base_ref != 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -134,7 +95,6 @@ jobs:
 
   # Release gates: contract, docs version, docs links, script tests, shell scripts and the image build
   gates:
-    if: github.event_name != 'pull_request' || github.base_ref != 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

@@ -45,11 +45,9 @@ jobs:
   checks:
     needs: preflight
     uses: ./.github/workflows/ci.yaml
-    # A called workflow fails to start if any of its jobs asks for more than this, even a job it skips:
-    # ci.yaml's release-preflight (pull requests only) reads Actions runs
+    # A called workflow fails to start if any of its jobs asks for more than the caller grants here
     permissions:
       contents: read
-      actions: read
 
   publish:
     needs: [preflight, checks]
