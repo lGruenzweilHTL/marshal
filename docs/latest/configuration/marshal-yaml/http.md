@@ -26,7 +26,7 @@ http:
 |---|---|---|---|
 | `http.pathBase` | string | unset (empty) | Prefix of every route behind a reverse proxy, for example `/marshal`. It prefixes the versioned API too: `/marshal/api/v1/conversation/turns`. The API version itself is never configurable. |
 | `http.trustForwardedHeaders` | boolean | `true` | Honor `X-Forwarded-Proto`, `-Host` and `-For` from the reverse proxy, so secure cookies, OIDC redirect URIs and the passkey relying party see the public https origin. Only loopback and `http.trustedProxies` are trusted; headers from any other sender are ignored. |
-| `http.trustedProxies` | list of strings | empty | Addresses (`172.18.0.2`) or CIDR networks (`172.18.0.0/16`) of the reverse proxies whose forwarded headers are honored, besides loopback. Set it when the proxy runs on another host or in another container. Ignored while `http.trustForwardedHeaders` is `false`. |
+| `http.trustedProxies` | list of strings | empty | Addresses (`172.18.0.2`) or CIDR networks (`172.18.0.0/16`) of the reverse proxies whose forwarded headers are honored, besides loopback inside the container. Set it for every proxy: on the Docker host (the gateway of the compose network, not `127.0.0.1`), in a container (its address or the network's subnet) or on another machine (its address). Ignored while `http.trustForwardedHeaders` is `false`. |
 | `http.localCertificate.enabled` | boolean | `false` | Serve HTTPS on `http.localCertificate.port` with a certificate Marshal creates and renews itself. The plain HTTP listener of `http.urls` stays. See [TLS and domains](../../installation/tls-and-domains.md#marshals-own-certificate). |
 | `http.localCertificate.names` | list of strings | empty | The DNS names and IP addresses browsers use to open Marshal (`marshal.lan`, `10.0.0.35`, `fd00::35`). Required while the feature is on. The certificate is valid for exactly these, and so is its root: a name constraint stops the root from vouching for anything else. A DNS name also permits its subdomains. |
 | `http.localCertificate.port` | integer | `8443` | The HTTPS port inside the container. It must differ from the port in `http.urls`. |
@@ -49,7 +49,7 @@ With `http.trustForwardedHeaders: true`, [`GET /api/v1/system/health`](../../ref
 
 ## Upgrading from earlier versions
 
-Earlier versions trusted forwarded headers from any sender. Now only loopback is trusted by default. A reverse proxy on the same host (loopback) keeps working. A proxy in another container or on another host needs its address or network in `http.trustedProxies`; see [Reverse proxy](../../installation/reverse-proxy.md#trust-the-proxy).
+Earlier versions trusted forwarded headers from any sender. Now only loopback is trusted by default. In Docker a proxy is practically never loopback, not even on the same host: it needs its address or network in `http.trustedProxies`; see [Reverse proxy](../../installation/reverse-proxy.md#trust-the-proxy).
 
 ## Related
 

@@ -83,7 +83,8 @@ http:
   #   enabled: true
   #   names: ["marshal.lan", "10.0.0.35"]   # DNS names and IP addresses browsers use
   #   port: 8443
-  # trustedProxies: ["172.18.0.0/16"]   # reverse proxies (address or CIDR) whose X-Forwarded-* headers count; loopback always does
+  # trustedProxies: ["172.18.0.1"]      # reverse proxies (address or CIDR) whose X-Forwarded-* headers count: a proxy on the Docker host
+  #                                     # connects from the compose network's gateway, not 127.0.0.1 (docs: installation/reverse-proxy)
 
 auth:
   providers:                # several may be active at once

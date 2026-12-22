@@ -26,7 +26,7 @@ http:
 |---|---|---|---|
 | `http.pathBase` | Zeichenkette | nicht gesetzt (leer) | Präfix jeder Route hinter einem Reverse Proxy, zum Beispiel `/marshal`. Es steht auch vor der versionierten API: `/marshal/api/v1/conversation/turns`. Die API-Version selbst ist nie konfigurierbar. |
 | `http.trustForwardedHeaders` | Boolean | `true` | `X-Forwarded-Proto`, `-Host` und `-For` vom Reverse Proxy beachten, damit sichere Cookies, OIDC-Redirect-URIs und die Passkey-Relying-Party den öffentlichen https-Ursprung sehen. Vertraut wird nur Loopback und `http.trustedProxies`; Header anderer Absender werden ignoriert. |
-| `http.trustedProxies` | Liste von Zeichenketten | leer | Adressen (`172.18.0.2`) oder CIDR-Netze (`172.18.0.0/16`) der Reverse Proxys, deren Forwarded-Header beachtet werden, zusätzlich zu Loopback. Setze sie, wenn der Proxy auf einem anderen Host oder in einem anderen Container läuft. Wirkt nicht, solange `http.trustForwardedHeaders` `false` ist. |
+| `http.trustedProxies` | Liste von Zeichenketten | leer | Adressen (`172.18.0.2`) oder CIDR-Netze (`172.18.0.0/16`) der Reverse Proxys, deren Forwarded-Header beachtet werden, zusätzlich zu Loopback im Container. Setze sie für jeden Proxy: auf dem Docker-Host (das Gateway des Compose-Netzes, nicht `127.0.0.1`), in einem Container (seine Adresse oder das Subnetz des Netzes) oder auf einem anderen Rechner (seine Adresse). Wirkt nicht, solange `http.trustForwardedHeaders` `false` ist. |
 | `http.localCertificate.enabled` | boolean | `false` | Liefert HTTPS auf `http.localCertificate.port` mit einem Zertifikat, das Marshal selbst erstellt und erneuert. Der einfache HTTP-Listener aus `http.urls` bleibt. Siehe [TLS und Domains](../../installation/tls-and-domains.md#marshals-eigenes-zertifikat). |
 | `http.localCertificate.names` | Liste von Strings | leer | Die DNS-Namen und IP-Adressen, mit denen Browser Marshal öffnen (`marshal.lan`, `10.0.0.35`, `fd00::35`). Pflicht, solange die Funktion an ist. Das Zertifikat gilt genau für diese, und sein Root auch: eine Namensbeschränkung hindert den Root daran, für etwas anderes zu bürgen. Ein DNS-Name erlaubt auch seine Subdomains. |
 | `http.localCertificate.port` | Ganzzahl | `8443` | Der HTTPS-Port im Container. Er muss sich vom Port in `http.urls` unterscheiden. |
@@ -49,7 +49,7 @@ Mit `http.trustForwardedHeaders: true` meldet [`GET /api/v1/system/health`](../.
 
 ## Update von früheren Versionen
 
-Frühere Versionen vertrauten Forwarded-Headern von jedem Absender. Jetzt wird standardmäßig nur Loopback vertraut. Ein Reverse Proxy auf demselben Host (Loopback) funktioniert weiter. Ein Proxy in einem anderen Container oder auf einem anderen Host braucht seine Adresse oder sein Netz in `http.trustedProxies`; siehe [Reverse Proxy](../../installation/reverse-proxy.md#dem-proxy-vertrauen).
+Frühere Versionen vertrauten Forwarded-Headern von jedem Absender. Jetzt wird standardmäßig nur Loopback vertraut. In Docker ist ein Proxy praktisch nie Loopback, auch nicht auf demselben Host: er braucht seine Adresse oder sein Netz in `http.trustedProxies`; siehe [Reverse Proxy](../../installation/reverse-proxy.md#dem-proxy-vertrauen).
 
 ## Verwandte Seiten
 

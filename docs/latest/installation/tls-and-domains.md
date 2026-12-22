@@ -36,6 +36,8 @@ auth:
 
 Home Assistant calls Marshal with an API token, so it can use plain HTTP on the LAN or HTTPS. With a private CA, Home Assistant must trust the root.
 
+With a proxy in front, Marshal must trust the proxy's address or the browser still counts as plain HTTP (`auth.https_required`). In Docker that address is usually the gateway or the subnet of the compose network, not `127.0.0.1`: see [Trust the proxy](reverse-proxy.md#trust-the-proxy).
+
 ## Marshal's own certificate
 
 For a LAN without a domain or a reverse proxy, Marshal can serve HTTPS itself. It creates the certificate, keeps it in `/data/tls` and renews it.
