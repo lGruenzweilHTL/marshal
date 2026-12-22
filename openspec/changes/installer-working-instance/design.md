@@ -137,7 +137,10 @@ One question, default "Yes". "Yes" mounts `./config:/config:rw`, gives `config/`
 - `SetupStateReader` turns `config/`, `compose.yaml` and the names in `secrets/` into a draft. Secrets are shown as "keep the current value".
 - `config/` is patched with only the operations whose value changed, so comments and other edits stay.
 - `compose.yaml` is generated. The wizard renders the file for the *old* answers with the template of the version that wrote it. If it equals the file on disk (ignoring the image tag), it is replaced. If not, the user edited it: the wizard shows the difference, writes `compose.yaml.new` and says what to do.
-- `compose.yaml` and `config/` are copied to `backups/<stamp>/` first, like `update.sh` does.
+- `compose.yaml` and `config/` are copied to `backups/<stamp>/` first, like `update.sh` does. When the copy fails, nothing is changed.
+- What the operator removes is removed: keys, list entries and the files of MCP servers. Only the plugin quickstart stays, because it may be edited; the setup says so.
+- Turning the config editor on gives the whole `config/` tree to the shared group, not only the files that change.
+- The installer changes only an install of its own version. Otherwise it changes nothing and points to `update.sh` or the matching installer.
 
 ### D13. Existing installs
 

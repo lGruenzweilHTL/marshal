@@ -396,12 +396,13 @@ public sealed class SetupChangeTests : IDisposable
     [Fact]
     public void AnAnswerTheInstallerCannotApply_IsReported_NotCalledSuccess()
     {
-        Install("--reach", "domain", "--public-domain", "marshal.example.com", "--services", "sso", "--oidc-authority", "https://auth.example.com/", "--secret", $"oidc_client={Secret("oidc", "s")}");
+        Install("--services", "plugin");
 
-        int exit = Rerun("--reach", "domain", "--public-domain", "marshal.example.com", "--services", "none");
+        int exit = Rerun("--services", "none");
 
         Assert.Equal(3, exit);
-        Assert.Contains("Single sign-on", _terminal.Output, StringComparison.Ordinal);
+        Assert.Contains("Plugin quickstart", _terminal.Output, StringComparison.Ordinal);
+        Assert.True(File.Exists(Path.Combine(_out, "config", "plugins", "example", "plugin.yaml")));
         Assert.DoesNotContain("The settings are changed.", _terminal.Output, StringComparison.Ordinal);
     }
 

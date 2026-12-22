@@ -63,6 +63,8 @@ internal sealed class SetupChange(IYamlPatcher patcher, ISetupWriter writer, str
         if (mcp.IsFailure)
             return Result.Failure<SetupChangeResult>(mcp.Error);
 
+        string[] deletes = [.. RemovedFiles(old, updated)];
+
         PlanCompose(existing, updated, tag, upgrade, writes, notApplied);
         PlanCaddyfile(old, updated, writes, notApplied, notes);
 
@@ -78,7 +80,7 @@ internal sealed class SetupChange(IYamlPatcher patcher, ISetupWriter writer, str
 
         // The config editor needs the folder as it is now, not only the files that change: its group and write mode.
         bool share = updated.ConfigEditor && (!old.ConfigEditor || old.ConfigGroup != updated.ConfigGroup);
-        if (writes.Count == 0 && !share)
+        if (writes.Count == 0 && deletes.Length == 0 && !share)
             return new SetupChangeResult([], notApplied, notes, null);
 
         // compose.yaml, the Caddyfile and config/ as they are now, and the secrets about to be replaced: before anything is changed.
@@ -99,6 +101,15 @@ internal sealed class SetupChange(IYamlPatcher patcher, ISetupWriter writer, str
 
             changed.Add(what);
             notes.AddRange(written.Value);
+        }
+
+        foreach (string path in deletes)
+        {
+            Result<bool> deleted = writer.Delete(path);
+            if (deleted.IsFailure)
+                notApplied.Add(deleted.Error.Message);
+            else
+                changed.Add($"{path} removed");
         }
 
         if (share)
@@ -124,7 +135,9 @@ internal sealed class SetupChange(IYamlPatcher patcher, ISetupWriter writer, str
         // A service that was set up and is not ticked any more: its keys go.
         foreach (ISetupService service in SetupServices.Selected(old).Where(service => !service.Later && !SetupServices.Selected(updated).Contains(service)))
         {
-            if (service.OwnedPaths.Count == 0)
+            // Single sign-on is an entry of a list and an MCP server is a file: both are removed elsewhere. Files the operator may have
+            // edited (the plugin quickstart) are never deleted.
+            if (service.OwnedPaths.Count == 0 && service.Files(old, templatesDirectory).Any(file => !file.Path.StartsWith("mcp/", StringComparison.Ordinal)))
             {
                 notApplied.Add($"{service.Name} is still set up: the installer cannot remove it. Remove it in the config editor or by hand.");
                 continue;
@@ -200,6 +213,19 @@ internal sealed class SetupChange(IYamlPatcher patcher, ISetupWriter writer, str
         }
 
         return true;
+    }
+
+    // The MCP servers the operator removed, and Home Assistant's when its address was removed. Their token leaves compose.yaml, so a
+    // file left behind would name a secret that is not there. The files are in the backup.
+    private IEnumerable<string> RemovedFiles(SetupDraft old, SetupDraft updated)
+    {
+        IEnumerable<string> McpFiles(SetupDraft draft) =>
+            SetupServices.Selected(draft).Where(service => !service.Later).SelectMany(service => service.Files(draft, templatesDirectory)).Select(file => $"config/{file.Path}").Where(path => path.StartsWith("config/mcp/", StringComparison.Ordinal));
+
+        IEnumerable<string> gone = McpFiles(old).Except(McpFiles(updated), StringComparer.Ordinal);
+        if (old.HaUrl.Length > 0 && updated.HaUrl.Length == 0)
+            gone = gone.Append(HaMcp);
+        return gone.Where(path => File.Exists(Path.Combine(root, path)));
     }
 
     private void PlanCompose(ExistingInstall existing, SetupDraft updated, string tag, bool upgrade, List<(SetupFile File, string What)> writes, List<string> notApplied)

@@ -40,6 +40,8 @@ public sealed class SetupChangeBackupTests : IDisposable
         public Result<IReadOnlyList<string>> Copy(string source, string target, SetupFileOwner owner, UnixFileMode mode) =>
             source == "config/marshal.yaml" ? Result.Failure<IReadOnlyList<string>>(new Error("setup.io", "disk full")) : inner.Copy(source, target, owner, mode);
 
+        public Result<bool> Delete(string path) => throw new InvalidOperationException("Nothing is deleted when the backup fails.");
+
         public Result<IReadOnlyList<string>> ShareTree(string folder) => inner.ShareTree(folder);
     }
 

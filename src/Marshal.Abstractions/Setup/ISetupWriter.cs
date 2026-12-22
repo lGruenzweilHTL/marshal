@@ -20,6 +20,9 @@ public interface ISetupWriter
     /// </summary>
     Result<IReadOnlyList<string>> Copy(string source, string target, SetupFileOwner owner, UnixFileMode mode);
 
+    /// <summary>Deletes the file at the relative <paramref name="path"/>. A file that does not exist is fine; one that cannot be deleted fails.</summary>
+    Result<bool> Delete(string path);
+
     /// <summary>
     /// Gives the folder at the relative <paramref name="folder"/> and everything below it to the shared group with group write (folders
     /// also setgid), so the config editor of the web UI can save there. The result lists what could not be done (an owner that needs root),

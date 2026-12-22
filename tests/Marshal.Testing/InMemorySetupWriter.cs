@@ -29,6 +29,8 @@ public sealed class InMemorySetupWriter : ISetupWriter
         return Result.Success<IReadOnlyList<string>>([]);
     }
 
+    public Result<bool> Delete(string path) => Files.Remove(path);
+
     /// <summary>The folders passed to <see cref="ShareTree"/>.</summary>
     public List<string> Shared { get; } = [];
 

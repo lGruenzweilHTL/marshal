@@ -202,6 +202,14 @@ internal sealed class ConfigChangePlanner(ConfigDocument current)
     // Entries the answers append to a list (the providers of auth.providers), found again by their name.
     private void Appended(IReadOnlyList<YamlPatchOperation> before, IReadOnlyList<YamlPatchOperation> after)
     {
+        // An entry the old answers appended to a list that the new ones do not append to at all (single sign-on turned off).
+        foreach (IGrouping<string, YamlAppendOperation> gone in before.OfType<YamlAppendOperation>().GroupBy(append => append.Path, StringComparer.Ordinal).Where(group => !after.OfType<YamlAppendOperation>().Any(append => append.Path == group.Key)))
+        {
+            List<object?> entries = [.. gone.Select(append => ConfigValues.Plain(append.Value))];
+            if (entries.All(entry => entry is IDictionary<string, object?> map && map.ContainsKey("name")))
+                MergeEntries(gone.Key, current.Plain(gone.Key) as List<object?> ?? [], entries, [], "name");
+        }
+
         foreach (IGrouping<string, YamlAppendOperation> group in after.OfType<YamlAppendOperation>().GroupBy(append => append.Path, StringComparer.Ordinal))
         {
             List<object?> was = [.. before.OfType<YamlAppendOperation>().Where(append => append.Path == group.Key).Select(append => ConfigValues.Plain(append.Value))];

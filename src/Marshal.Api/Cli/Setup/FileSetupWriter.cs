@@ -88,6 +88,23 @@ internal sealed class FileSetupWriter(string root, int? hostUid, ImageUser image
         return notes;
     }
 
+    public Result<bool> Delete(string path)
+    {
+        string target = Resolve(path);
+        if (!target.StartsWith(_root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            return Result.Failure<bool>(new Error("setup.path", $"{path} is outside the output folder.", ErrorType.Validation));
+
+        try
+        {
+            File.Delete(target);
+            return true;
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            return Result.Failure<bool>(new Error("setup.io", $"{path} cannot be deleted: {failure.Message}", ErrorType.Failure));
+        }
+    }
+
     public Result<IReadOnlyList<string>> ShareTree(string folder)
     {
         string top = Resolve(folder);
