@@ -22,7 +22,7 @@ public static class CalDavServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<CalDavOptions>, CalDavOptionsValidator>());
 
         // GET, PUT (to a fixed resource, with If-Match) and the REPORTs are safe to repeat.
-        services.AddHttpClient(HttpCalDavClient.HttpClientName).AddStandardResilienceHandler();
+        services.AddCalDavHttpClient().AddStandardResilienceHandler();
 
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<ICalDavClient, HttpCalDavClient>();
@@ -41,4 +41,12 @@ public static class CalDavServiceCollectionExtensions
         }
         return services;
     }
+
+    /// <summary>
+    /// The client without its retries. Every request gets its own connection: Radicale closes it after each reply without saying so,
+    /// and a request with a body that is sent on a closing connection is lost (.NET does not repeat it).
+    /// </summary>
+    internal static IHttpClientBuilder AddCalDavHttpClient(this IServiceCollection services) =>
+        services.AddHttpClient(HttpCalDavClient.HttpClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.Zero });
 }

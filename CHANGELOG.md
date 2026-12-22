@@ -7,6 +7,7 @@ All notable changes to Marshal are documented here. The format follows [Keep a C
 ### Fixed
 
 - A hot-reloaded config file that a writer truncates before writing (most editors, `File.WriteAllText`) is no longer read as an empty file; the previous values stay until the finished content arrives, so a broken save no longer drops them.
+- CalDAV requests no longer get lost on a connection the server is closing (seen with Radicale); before, they were repeated after a delay or failed.
 
 ## [0.2.0] - 2026-12-22
 
