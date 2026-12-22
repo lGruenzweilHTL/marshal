@@ -10,7 +10,7 @@ Betreibe das veröffentlichte Marshal-Image mit Docker Compose. Du brauchst kein
 
 ## Installationsskript
 
-Am schnellsten geht es mit `install.sh`. Das Skript prüft Docker und das Compose-Plugin, startet den Einrichtungsassistenten des Marshal-Images in einem Einmal-Container (derselbe wie [`marshal init`](../reference/cli.md#marshal-init)) und fragt, ob es `docker compose up -d` ausführen soll. Jeden Docker-Befehl zeigt es an, bevor es ihn ausführt.
+Am schnellsten geht es mit `install.sh`. Das Skript prüft Docker und das Compose-Plugin, startet den Einrichtungsassistenten des Marshal-Images in einem Einmal-Container (derselbe wie [`marshal init`](../reference/cli.md#marshal-init)) und fragt, ob es Marshal starten soll. Danach lädt es die Images und die Ollama-Modelle, startet alles, wartet, bis Marshal gesund ist, öffnet jede Adresse, die es ausgibt, führt [`marshal check`](../reference/cli.md#marshal-check) aus und endet mit einer Zusammenfassung: die Links mit echten Adressen, der einmalige Einrichtungscode, ein Token für Home Assistant und alles, was noch nicht funktioniert, mit der Lösung. Jeden Docker-Befehl zeigt es an, bevor es ihn ausführt, und es sagt „läuft“ erst, wenn Marshal gesund ist.
 
 ```sh
 curl -fsSL https://github.com/lGruenzweilHTL/marshal/releases/latest/download/install.sh | sh
@@ -24,8 +24,11 @@ Die Fragen liest es vom Terminal, daher funktioniert die Pipe. Starte es als dei
 | `--version <x.y.z>` | Die zu installierende Image-Version. Das Skript eines Releases installiert dieses Release; eine Kopie aus dem Repository installiert ohne die Option `latest`. |
 | `--allow-root` | Als root ausführen. Standardmäßig abgelehnt, weil die installierten Dateien sonst root gehören. |
 | `--yes` | Nicht nach dem Ordner fragen (`./marshal` verwenden). |
-| `--start`, `--no-start` | Marshal am Ende ohne Nachfrage starten oder nie. Ohne Terminal startet das Skript es nicht. |
+| `--start`, `--no-start` | Marshal am Ende ohne Nachfrage starten oder nie. Ohne Terminal gibt es niemanden zum Fragen, und das Skript startet es, außer du gibst `--no-start` an. |
+| `--secrets <Ordner>` | Für `-- --non-interactive`: ein Ordner mit einer Datei pro Secret (benannt wie `ha_token`). Er wird schreibgeschützt in den Assistenten eingehängt und nie verändert; auf der Kommandozeile stehen nur die Dateipfade. |
 | `-- <Optionen>` | Alles nach `--` geht an `marshal init`, zum Beispiel `-- --non-interactive --answers answers.yaml`. |
+
+Exit-Code des Skripts: `0`, wenn alles funktioniert, `2`, wenn Marshal mit offenen Problemen läuft (am Ende aufgelistet), `1`, wenn die Einrichtung scheiterte oder Marshal nicht läuft, `130` bei Abbruch. Starte es im Ordner einer Installation erneut, um Einstellungen zu ändern oder Offenes zu beenden, etwa einen Modell-Download: Es lädt nur, was fehlt.
 
 Ohne Docker bricht das Skript mit einem Link zu den [Voraussetzungen](../getting-started/requirements.md) ab und schreibt nichts. Der Ordner, den es anlegt, enthält `compose.yaml`, `config/`, `secrets/` und [`update.sh`](upgrading.md). Die folgenden Schritte machen dasselbe von Hand.
 

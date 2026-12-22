@@ -46,10 +46,10 @@ Groups 1 to 3 change Marshal itself and can be merged one by one. Every group en
 
 ## 5. `install.sh`
 
-- [ ] 5.1 Detect LAN address (Linux, macOS, fallback), host name, time zone, GPU, disk, memory, ports and networks, and pass them on; test the functions with fake commands; add `--secrets`
-- [ ] 5.2 Implement the start: images, Ollama first, model downloads, start, health wait with logs on failure, link test, `marshal check`, exit codes; share the health wait with `update.sh` through a checked copy
-- [ ] 5.3 Implement the one ending: links, certificate note, setup code, Home Assistant token and steps, open problems, backups, update command; `--from-installer` for the wizard
-- [ ] 5.4 Add log rotation to the generated and the example `compose.yaml`
+- [x] 5.1 Detect LAN address (Linux, macOS, fallback), host name, time zone, GPU, disk, memory, ports and networks, and pass them on; test the functions with fake commands; add `--secrets`
+- [x] 5.2 Implement the start: images, Ollama first, model downloads, start, health wait with logs on failure, link test, `marshal check`, exit codes; share the health wait with `update.sh` through a checked copy
+- [x] 5.3 Implement the one ending: links, certificate note, setup code, Home Assistant token and steps, open problems, backups, update command; `--from-installer` for the wizard
+- [x] 5.4 Add log rotation to the generated and the example `compose.yaml`
 
 ## 6. Existing installs
 

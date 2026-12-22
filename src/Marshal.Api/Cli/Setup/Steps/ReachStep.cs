@@ -48,7 +48,8 @@ internal sealed class ReachStep(HostFacts host) : ISetupStep
                 Hint = "browsers use it; the certificate covers it. Empty: only localhost and the host name",
                 Validate = ValidateAddress,
             }, value => draft.HostAddress = value),
-        () => !draft.FromInstall && !host.UsedPorts.Contains(DefaultHttpPort) && draft.HttpPort == DefaultHttpPort
+        // Asked only when 8080 is taken or in a re-run; a port given with the answers always counts.
+        () => prompter is not AnswersPrompter && !draft.FromInstall && !host.UsedPorts.Contains(DefaultHttpPort) && draft.HttpPort == DefaultHttpPort
             ? SetupPart.Skip
             : SetupFlow.Ask(prompter, new SetupQuestion("httpPort", "HTTP port on this host")
             {

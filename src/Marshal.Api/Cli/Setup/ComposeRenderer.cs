@@ -20,6 +20,9 @@ internal static class ComposeRenderer
     /// <summary>The port of Marshal's own HTTPS inside the container.</summary>
     public const int ContainerHttpsPort = 8443;
 
+    // Docker keeps every log line of a container forever by default: 3 files of 10 MB per service are enough.
+    private const string Logging = "    logging:\n      driver: json-file\n      options:\n        max-size: \"10m\"\n        max-file: \"3\"\n";
+
     public static string Compose(SetupDraft a, string tag)
     {
         bool ollama = new[] { a.ModelEndpoint, a.EmbeddingEndpoint }.Any(IsOllamaService);
@@ -58,6 +61,7 @@ internal static class ComposeRenderer
             text.Append(CultureInfo.InvariantCulture, $"    networks:\n      - default\n      - {a.ExternalNetwork}\n");
         if (ollama)
             text.Append("    depends_on:\n      - ollama\n");
+        text.Append(Logging);
 
         if (caddy)
         {
@@ -80,6 +84,11 @@ internal static class ComposeRenderer
                         ipv4_address: {a.CaddyAddress}
                     depends_on:
                       - marshal
+                    logging:
+                      driver: json-file
+                      options:
+                        max-size: "10m"
+                        max-file: "3"
 
                 """);
         }
@@ -93,6 +102,11 @@ internal static class ComposeRenderer
                     restart: unless-stopped
                     volumes:
                       - ollama-models:/root/.ollama
+                    logging:
+                      driver: json-file
+                      options:
+                        max-size: "10m"
+                        max-file: "3"
 
                 """);
             text.Append(a.OllamaGpu ? """

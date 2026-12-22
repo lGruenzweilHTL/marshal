@@ -78,6 +78,14 @@ public sealed class SetupChangeReviewTests : IDisposable
     }
 
     [Fact]
+    public void AnHttpPortGivenForAFreshInstall_IsUsed_AlsoWhen8080IsFree()
+    {
+        Assert.True(Run("1.2.3", "--http-port", "38080") == 0, _terminal.Output);
+
+        Assert.Contains("\"38080:8080\"", Text("compose.yaml"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void LeavingTheDomain_IsRememberedOnTheNextRun()
     {
         Assert.True(Run("1.2.3", "--reach", "domain", "--public-domain", "marshal.example.com") == 0, _terminal.Output);

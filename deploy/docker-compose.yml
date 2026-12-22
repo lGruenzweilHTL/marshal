@@ -22,12 +22,23 @@ services:
     #   - anthropic_key
     depends_on:
       - ollama
+    logging:
+      # Docker keeps every log line by default: 3 files of 10 MB per service are enough.
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   ollama:
     image: ollama/ollama:latest
     restart: unless-stopped
     volumes:
       - ollama-models:/root/.ollama
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     deploy:
       resources:
         reservations:

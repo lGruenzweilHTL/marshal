@@ -34,7 +34,7 @@ Any other arguments go to the ASP.NET Core host as configuration arguments. Mars
 ## `marshal init`
 
 ```sh
-marshal init [--out <dir>] [--force] [--host-uid <uid>] [--host-gid <gid>]
+marshal init [--out <dir>] [--force] [--host-uid <uid>] [--host-gid <gid>] [--from-installer] [--result <file>]
 marshal init --non-interactive [--out <dir>] [--answers <file.yaml>] [--<answer> <value>]... [--secret <name>=@<file>|-]...
 ```
 
@@ -118,6 +118,8 @@ marshal init --non-interactive --out /out --provider anthropic --ha-url http://h
 ```
 
 Older scripts keep working: `--public-domain` without `--reach` means `--reach domain`, and with `--trusted-proxies` it means a proxy on another machine at those addresses. The install script also passes facts about the host (`--host-address`, `--host-name`, `--host-timezone`, `--gpu`, `--free-disk`, `--memory`, `--used-ports`, `--networks`, `--network-subnet`); each one is optional.
+
+`--from-installer` says that `install.sh` started the wizard and does the rest (start, models, checks and the ending): the wizard then prints no next steps. `--result <file>` writes, after every successful run (also when a re-run changed nothing), what the script needs as `key=value` lines and never a secret: `changed` (`yes` or `no`), `reach`, `http_port`, `https_port`, `public_url`, `token_url`, one `link` per address to open, one `ollama_model` per model the Ollama of the install must have, and `todo` lines for services that need a step later. Neither option changes the files the wizard writes.
 
 Secret values are never taken from options or the answers file: `--secret <name>=@<file>` reads a file, `--secret <name>=-` reads standard input (for one secret), and `--secret <name>=<value>` is refused.
 
