@@ -25,30 +25,60 @@ internal sealed class FileSetupWriter(string root, int? hostUid, ImageUser image
 
     public bool Exists(string path) => File.Exists(Resolve(path));
 
-    public Result<IReadOnlyList<string>> Write(SetupFile file, bool overwrite)
+    public Result<IReadOnlyList<string>> Write(SetupFile file, bool overwrite) =>
+        Store(file.Path, file.Owner, file.Mode, System.Text.Encoding.UTF8.GetBytes(file.Content), overwrite);
+
+    public Result<IReadOnlyList<string>> Copy(string source, string target, SetupFileOwner owner, UnixFileMode mode)
     {
-        string target = Resolve(file.Path);
+        byte[] bytes;
+        try
+        {
+            bytes = File.ReadAllBytes(Resolve(source));
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            return Result.Failure<IReadOnlyList<string>>(new Error("setup.copy", $"{source} cannot be read: {failure.Message}", ErrorType.Failure));
+        }
+
+        return Store(target, owner, mode, bytes, overwrite: true);
+    }
+
+    private Result<IReadOnlyList<string>> Store(string path, SetupFileOwner owner, UnixFileMode mode, byte[] content, bool overwrite)
+    {
+        try
+        {
+            return StoreCore(path, owner, mode, content, overwrite);
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            return Result.Failure<IReadOnlyList<string>>(new Error("setup.io", $"{path} cannot be written: {failure.Message}", ErrorType.Failure));
+        }
+    }
+
+    // Creates the file with its final mode in a temporary file that replaces the target in one step.
+    private Result<IReadOnlyList<string>> StoreCore(string path, SetupFileOwner owner, UnixFileMode mode, byte[] content, bool overwrite)
+    {
+        string target = Resolve(path);
         if (!target.StartsWith(_root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
-            return Result.Failure<IReadOnlyList<string>>(new Error("setup.path", $"{file.Path} is outside the output folder.", ErrorType.Validation));
+            return Result.Failure<IReadOnlyList<string>>(new Error("setup.path", $"{path} is outside the output folder.", ErrorType.Validation));
         if (!overwrite && File.Exists(target))
-            return Result.Failure<IReadOnlyList<string>>(new Error("setup.exists", $"{file.Path} exists.", ErrorType.Conflict));
+            return Result.Failure<IReadOnlyList<string>>(new Error("setup.exists", $"{path} exists.", ErrorType.Conflict));
 
         List<string> notes = [];
-        CreateFolders(Path.GetDirectoryName(target)!, file.Path.StartsWith("secrets/", StringComparison.Ordinal), notes);
-        if (file.Owner == SetupFileOwner.Shared)
+        CreateFolders(Path.GetDirectoryName(target)!, path.StartsWith("secrets/", StringComparison.Ordinal), notes);
+        if (owner == SetupFileOwner.Shared)
             ShareFolders(Path.GetDirectoryName(target)!, notes);
 
         string temporary = $"{target}.{Guid.NewGuid():N}.tmp";
         try
         {
-            using (var stream = new FileStream(temporary, new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, UnixCreateMode = file.Mode }))
-            using (var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(false)))
-                writer.Write(file.Content);
+            using (var stream = new FileStream(temporary, new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, UnixCreateMode = mode }))
+                stream.Write(content);
 
             // The umask can have removed bits at creation.
-            File.SetUnixFileMode(temporary, file.Mode);
+            File.SetUnixFileMode(temporary, mode);
             File.Move(temporary, target, overwrite: true);
-            SetOwner(target, file, notes);
+            SetOwner(target, path, owner, notes);
         }
         finally
         {
@@ -128,9 +158,9 @@ internal sealed class FileSetupWriter(string root, int? hostUid, ImageUser image
         }
     }
 
-    private void SetOwner(string path, SetupFile file, List<string> notes)
+    private void SetOwner(string path, string relative, SetupFileOwner fileOwner, List<string> notes)
     {
-        (int uid, int gid)? owner = file.Owner switch
+        (int uid, int gid)? owner = fileOwner switch
         {
             SetupFileOwner.Application => (imageUser.Uid, imageUser.Gid),
             SetupFileOwner.Shared => (hostUid ?? SystemOwnership.KeepOwner, SharedGroup),
@@ -140,6 +170,6 @@ internal sealed class FileSetupWriter(string root, int? hostUid, ImageUser image
             return;
 
         // Without root a secret stays owned by the caller; the container's user then cannot read it until this is run.
-        notes.Add($"Could not set the owner of {file.Path}; run: sudo chown {SystemOwnership.Spec(target.uid, target.gid)} {Path.Combine(_root, file.Path)}");
+        notes.Add($"Could not set the owner of {relative}; run: sudo chown {SystemOwnership.Spec(target.uid, target.gid)} {Path.Combine(_root, relative)}");
     }
 }

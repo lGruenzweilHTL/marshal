@@ -20,6 +20,15 @@ public sealed class InMemorySetupWriter : ISetupWriter
         return Result.Success<IReadOnlyList<string>>([]);
     }
 
+    /// <summary>The copies made, as source and target.</summary>
+    public List<(string Source, string Target)> Copies { get; } = [];
+
+    public Result<IReadOnlyList<string>> Copy(string source, string target, SetupFileOwner owner, UnixFileMode mode)
+    {
+        Copies.Add((source, target));
+        return Result.Success<IReadOnlyList<string>>([]);
+    }
+
     /// <summary>The folders passed to <see cref="ShareTree"/>.</summary>
     public List<string> Shared { get; } = [];
 

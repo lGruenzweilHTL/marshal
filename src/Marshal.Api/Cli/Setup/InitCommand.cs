@@ -131,7 +131,16 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
         }
 
         var writer = new FileSetupWriter(options.Out, options.HostUid, environment.Image, environment.Chown, options.Host.Gid);
-        SetupOutcome outcome = new SetupInstaller(writer, prompter, options.Force).Install(files.Value);
+        SetupOutcome outcome = new SetupInstaller(writer, prompter, options.Force, new InstallBackup(writer, root, () => DateTime.Now)).Install(files.Value);
+        if (outcome.Error is not null)
+        {
+            reporter.Note(SetupNoteKind.Error, outcome.Error);
+            reporter.End("Nothing was written.");
+            return 1;
+        }
+
+        if (outcome.Backup is not null)
+            reporter.Note(SetupNoteKind.Info, $"The files that were replaced are in {outcome.Backup}/.");
 
         IReadOnlyList<StartupError> errors = new SetupValidator().Validate(Path.GetFullPath(options.Out));
         if (errors.Count > 0)

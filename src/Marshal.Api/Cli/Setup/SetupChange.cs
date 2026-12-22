@@ -1,4 +1,3 @@
-using System.Globalization;
 using Marshal.Abstractions;
 using Marshal.Abstractions.Setup;
 using Marshal.Api.Cli.Setup.Services;
@@ -82,7 +81,12 @@ internal sealed class SetupChange(IYamlPatcher patcher, ISetupWriter writer, str
         if (writes.Count == 0 && !share)
             return new SetupChangeResult([], notApplied, notes, null);
 
-        string backup = Backup(existing);
+        // compose.yaml, the Caddyfile and config/ as they are now, and the secrets about to be replaced: before anything is changed.
+        IEnumerable<string> toKeep = ["compose.yaml", ComposeRenderer.CaddyfilePath, .. InstallBackup.ConfigFiles(root), .. writes.Select(write => write.File.Path).Where(path => path.StartsWith("secrets/", StringComparison.Ordinal))];
+        Result<string> kept = new InstallBackup(writer, root, now).Create(toKeep);
+        if (kept.IsFailure)
+            return Result.Failure<SetupChangeResult>(kept.Error);
+        string backup = kept.Value;
         var changed = new List<string>();
         foreach ((SetupFile file, string what) in writes)
         {
@@ -252,23 +256,6 @@ internal sealed class SetupChange(IYamlPatcher patcher, ISetupWriter writer, str
 
         writes.Add((new SetupFile($"{ComposeRenderer.CaddyfilePath}.new", after, SetupFileOwner.Operator, ReadableFile), $"{ComposeRenderer.CaddyfilePath}.new (the Caddyfile was edited and is unchanged)"));
         notApplied.Add($"{ComposeRenderer.CaddyfilePath} was edited, so it is unchanged; the new one is in {ComposeRenderer.CaddyfilePath}.new.");
-    }
-
-    // compose.yaml, the Caddyfile and config/ as they are now, in backups/<stamp>/ (the layout update.sh uses).
-    private string Backup(ExistingInstall existing)
-    {
-        string relative = $"backups/{now().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}";
-        void Copy(string path, string text) =>
-            writer.Write(new SetupFile($"{relative}/{path}", text, SetupFileOwner.Operator, ReadableFile), overwrite: true);
-
-        Copy("compose.yaml", existing.ComposeText);
-        string caddy = Path.Combine(root, ComposeRenderer.CaddyfilePath);
-        if (File.Exists(caddy))
-            Copy(ComposeRenderer.CaddyfilePath, File.ReadAllText(caddy));
-        string config = Path.Combine(root, "config");
-        foreach (string path in Directory.EnumerateFiles(config, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
-            Copy($"config/{Path.GetRelativePath(config, path).Replace('\\', '/')}", File.ReadAllText(path));
-        return relative;
     }
 
     // What the files say now against what the answers wanted: a difference is reported instead of success.

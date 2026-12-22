@@ -322,6 +322,39 @@ public sealed class InitCommandTests : IDisposable
     }
 
     [Fact]
+    public void Force_BacksUpWhatItReplaces_ByteForByte()
+    {
+        Assert.Equal(0, Command().Run(["--out", _out, "--non-interactive"]));
+        string main = Path.Combine(_out, "config", "marshal.yaml");
+        File.AppendAllText(main, "# mine\n");
+        byte[] mine = File.ReadAllBytes(main);
+        File.Delete(Path.Combine(_out, "compose.yaml"));
+
+        Assert.Equal(0, Command().Run(["--out", _out, "--non-interactive", "--force"]));
+
+        string backup = Assert.Single(Directory.GetDirectories(Path.Combine(_out, "backups")));
+        Assert.Equal(mine, File.ReadAllBytes(Path.Combine(backup, "config", "marshal.yaml")));
+        Assert.Contains("backups/", _terminal.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Force_WithABackupThatFails_WritesNothing_AndExitsWithOne()
+    {
+        Assert.Equal(0, Command().Run(["--out", _out, "--non-interactive"]));
+        string main = Path.Combine(_out, "config", "marshal.yaml");
+        File.AppendAllText(main, "# mine\n");
+        File.Delete(Path.Combine(_out, "compose.yaml"));
+        File.WriteAllText(Path.Combine(_out, "backups"), "in the way");
+
+        int exit = Command().Run(["--out", _out, "--non-interactive", "--force"]);
+
+        Assert.Equal(1, exit);
+        Assert.EndsWith("# mine\n", File.ReadAllText(main), StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(_out, "compose.yaml")));
+        Assert.Contains("Nothing was written", _terminal.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void CompleteInstall_ChangesSettings_AndKeepsTheEditsOfTheOperator()
     {
         Assert.Equal(0, Command().Run(["--out", _out, "--non-interactive"]));
