@@ -59,11 +59,14 @@ internal static class LiveEventEndpoints
         // Subscribe before the response starts so nothing published in between is lost.
         ILiveSubscription subscription = source.Subscribe(user.Owner(), requested);
         context.Response.RegisterForDispose(subscription);
-        return TypedResults.ServerSentEvents(ReadAsync(subscription, context.RequestAborted));
+        return TypedResults.ServerSentEvents(ReadAsync(subscription, context.Response, context.RequestAborted));
     }
 
-    private static async IAsyncEnumerable<SseItem<LiveEventMessage>> ReadAsync(ILiveSubscription subscription, [EnumeratorCancellation] CancellationToken ct)
+    private static async IAsyncEnumerable<SseItem<LiveEventMessage>> ReadAsync(ILiveSubscription subscription, HttpResponse response, [EnumeratorCancellation] CancellationToken ct)
     {
+        // Sends the headers now. Otherwise they wait for the first event, and the browser shows "connecting" for up to 25 seconds.
+        await response.Body.FlushAsync(ct);
+
         while (!ct.IsCancellationRequested)
         {
             LiveEvent? next;

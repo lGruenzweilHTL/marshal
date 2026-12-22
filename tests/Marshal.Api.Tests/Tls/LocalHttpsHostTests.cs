@@ -3,6 +3,9 @@ using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Cryptography.X509Certificates;
+using Marshal.Abstractions.Execution;
+using Marshal.Abstractions.Identity;
+using Marshal.Abstractions.Tokens;
 using Marshal.Api.Hosting;
 using Marshal.Api.Tls;
 using Microsoft.AspNetCore.Builder;
@@ -65,6 +68,20 @@ public sealed class LocalHttpsHostTests : IDisposable
     }
 
     [Fact]
+    public async Task LiveEvents_NothingHappens_TheStreamOpensAtOnce()
+    {
+        // Kestrel holds the headers back until the first write; the test server does not, so this needs a real listener.
+        await using WebApplication app = await StartAsync(Environment(null));
+        using var http = new HttpClient { DefaultRequestHeaders = { Authorization = new("Bearer", await TokenAsync(app, ApiScopes.TasksRead)) } };
+        using var soon = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        soon.CancelAfter(TimeSpan.FromSeconds(15)); // well before the first ping after 25 seconds
+
+        using HttpResponseMessage stream = await http.GetAsync($"{app.Urls.Single()}/api/v1/events?topics=tasks", HttpCompletionOption.ResponseHeadersRead, soon.Token);
+
+        Assert.Equal("text/event-stream", stream.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
     public async Task Disabled_ChangesNothing_OnlyThePlainListenerAndNoTlsFolder()
     {
         await using WebApplication app = await StartAsync(Environment(null));
@@ -109,6 +126,14 @@ public sealed class LocalHttpsHostTests : IDisposable
         ConfigurationStage.Ensure(app, environment);
         await app.StartAsync(Ct);
         return app;
+    }
+
+    private static async Task<string> TokenAsync(WebApplication app, string scope)
+    {
+        using IServiceScope services = app.Services.CreateScope();
+        OwnerId owner = await services.ServiceProvider.GetRequiredService<IInstanceOwner>().GetAsync(Ct);
+        using (services.ServiceProvider.GetRequiredService<IExecutionContextAccessor>().Use(new MarshalExecutionContext { OwnerId = owner, Source = SessionSource.Api }))
+            return (await services.ServiceProvider.GetRequiredService<IApiTokenService>().CreateAsync("test", [scope], null, Ct)).Value.Plaintext;
     }
 
     private static async Task<string> ServedThumbprintAsync(int port)
