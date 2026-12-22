@@ -72,7 +72,9 @@ public sealed class HomeAssistantProbeTests
         ProbeResult result = await Probe(server.Handler).ProbeAsync(Draft(), CancellationToken.None);
 
         Assert.Equal(ProbeStatus.Warning, result.Status);
-        Assert.Contains("Model Context Protocol Server", result.Message, StringComparison.Ordinal);
+        Assert.Contains("\"Model Context Protocol\"", result.Message, StringComparison.Ordinal);
+        Assert.Contains("\"Model Context Protocol Server\"", result.Message, StringComparison.Ordinal);
+        Assert.Contains("Settings, Devices & services", result.Message, StringComparison.Ordinal);
         Assert.Contains("/api/mcp/assist", result.Message, StringComparison.Ordinal);
     }
 

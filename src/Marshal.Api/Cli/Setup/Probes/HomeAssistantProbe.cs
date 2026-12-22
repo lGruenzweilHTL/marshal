@@ -50,7 +50,7 @@ internal sealed class HomeAssistantProbe(SetupHttp http) : ISetupProbe
         {
             return new ProbeResult(
                 ProbeStatus.Warning,
-                "Home Assistant has no MCP server at /api/mcp/assist. Add the integration \"Model Context Protocol Server\" in Home Assistant (Settings, Devices & services) so that Marshal can control your devices.",
+                "Home Assistant has no MCP server at /api/mcp/assist. Add the integration \"Model Context Protocol\" (older versions call it \"Model Context Protocol Server\") in Settings, Devices & services; its addresses are listed under Settings, System, AI. Not the \"Model Context Protocol Client\". Then Marshal can control your devices.",
                 timeZone);
         }
 
