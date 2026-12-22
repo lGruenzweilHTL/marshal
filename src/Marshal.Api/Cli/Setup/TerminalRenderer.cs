@@ -37,6 +37,13 @@ internal sealed class TerminalRenderer(ITerminal terminal)
     public void ChoiceEntry(string label, bool current) =>
         Line($"{Paint("│", _gray)}  {(current ? Paint("›", _ember) + " " + Paint(label, _ember) : "  " + label)}");
 
+    /// <summary>An entry of a multiple choice: the marker shows where the cursor is, the box whether it is ticked.</summary>
+    public void CheckEntry(string label, bool current, bool ticked)
+    {
+        string box = ticked ? "[x]" : "[ ]";
+        Line($"{Paint("│", _gray)}  {(current ? Paint("›", _ember) + " " + Paint(box + " " + label, _ember) : "  " + box + " " + label)}");
+    }
+
     /// <summary>The start of an input line; the caller reads what follows.</summary>
     public void Prompt(string text) => terminal.Write($"{Paint("│", _gray)}  {text}");
 

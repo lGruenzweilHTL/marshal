@@ -3,6 +3,7 @@ using Marshal.Abstractions;
 using Marshal.Abstractions.Configuration;
 using Marshal.Abstractions.Setup;
 using Marshal.Core.Configuration;
+using Marshal.Api.Cli.Setup.Services;
 using Marshal.Core.Configuration.Editing;
 using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
@@ -13,18 +14,27 @@ namespace Marshal.Api.Cli.Setup;
 /// <c>marshal init --out &lt;dir&gt;</c>: asks the setup questions (or reads the answers with <c>--non-interactive</c>), writes
 /// <c>compose.yaml</c>, <c>config/</c>, <c>secrets/</c> and <c>update.sh</c>, and validates the result with the startup rules.
 /// Runs in a one-shot container, never in a running instance. Exit codes: 0 done, 1 failed (missing answers, invalid result),
-/// 2 usage error.
+/// 2 usage error, 3 an install was changed but part of the answers could not be applied.
 /// </summary>
 [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
-internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, InitEnvironment environment)
+internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, InitEnvironment environment, SetupProbes? probes = null)
 {
-    private const string Usage = """
-        Usage: marshal init [--out <dir>] [--force] [--host-uid <uid>]
+    private static readonly string _usage = $$"""
+        Usage: marshal init [--out <dir>] [--force] [--host-uid <uid>] [--host-gid <gid>]
                marshal init --non-interactive [--out <dir>] [--answers <file.yaml>] [--<answer> <value>]...
                                                [--secret <name>=@<file> | --secret <name>=-]...
-        Answers: language, provider, model-endpoint, fast-model, standard-model, embedding-endpoint, embedding-model, ha-url,
-                 public-domain, trusted-proxies, login-provider, oidc-authority, oidc-client-id, oidc-admin-group, demo, searxng-url.
-        Secrets (anthropic_key, openai_key, ha_token, oidc_client) are read from files or standard input, never from options.
+        Answers: language, provider, model-endpoint, fast-model, standard-model, embedding-source (same, bundled or other),
+                 embedding-provider, embedding-endpoint, embedding-model, ha-url,
+                 reach (lan, domain or proxy), http-port, https-port, public-domain, proxy-location (host, container or machine), proxy-network,
+                 proxy-subnet, proxy-address, demo, services (a comma list of: {{string.Join(", ", SetupServices.All.Where(service => !service.Later).Select(service => service.Id))}}),
+                 and the answers of each service: {{string.Join(", ", SetupServices.AnswerIds.Select(AnswersPrompter.Options.Name))}}.
+                 --public-domain without --reach means --reach domain; with --trusted-proxies (still accepted) it means a proxy
+                 on another machine at those addresses.
+        Host facts the install script passes (all optional): --host-address <ipv4>, --host-name <name>, --host-timezone <zone>,
+                 --gpu yes|no, --free-disk <GB>, --memory <GB>, --used-ports <p,p,...>, --networks <name=subnet,...>,
+                 --network-subnet <subnet pinned for the Marshal network>,
+                 --host-gid <primary group of the host user: the group of config/, added to the Marshal container>.
+        Secrets ({{string.Join(", ", SetupWizard.SecretNames)}}) are read from files or standard input, never from options.
         """;
 
     public int Run(IReadOnlyList<string> args)
@@ -52,16 +62,44 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
         if (parsed.IsFailure)
         {
             reporter.Note(SetupNoteKind.Error, parsed.Error.Message);
-            terminal.Write(Usage + "\n");
+            terminal.Write(_usage + "\n");
             return 2;
         }
 
         InitOptions options = parsed.Value;
         reporter.Begin("Marshal setup");
-        AnswersPrompter? answersPrompter = options.NonInteractive ? new AnswersPrompter(options.Answers, options.Secrets) : null;
+        AnswersPrompter? answersPrompter = options.NonInteractive ? new AnswersPrompter(options.Answers, options.Secrets, reporter) : null;
         ISetupPrompter prompter = answersPrompter is not null ? answersPrompter : reporter;
 
-        SetupAnswers answers = new SetupWizard(prompter).Run();
+        string root = Path.GetFullPath(options.Out);
+        ExistingInstall? existing = null;
+        SetupDraft? initial = null;
+        if (SetupStateReader.IsInstall(root))
+        {
+            Result<ExistingInstall> read = SetupStateReader.Read(root);
+            if (read.IsSuccess)
+            {
+                if (VersionMismatch(read.Value.ImageTag, environment.Version) is { } mismatch)
+                {
+                    reporter.Note(SetupNoteKind.Error, mismatch);
+                    reporter.End("Nothing was changed.");
+                    return 1;
+                }
+
+                existing = read.Value;
+                initial = SetupStateReader.Read(root).Value.Draft;
+                reporter.Note(SetupNoteKind.Info, $"Found a Marshal {existing.ImageTag} install in {root}. The questions start from its settings; what you do not change stays as it is.");
+            }
+            else if (read.Error.Code == "setup.unreadable")
+            {
+                reporter.Note(SetupNoteKind.Error, read.Error.Message);
+                reporter.End("Nothing was changed.");
+                return 1;
+            }
+        }
+
+        HostFacts host = existing is null ? options.Host : ForThisInstall(options.Host, existing.Draft);
+        SetupDraft answers = new SetupWizard(prompter, probes ?? SetupProbes.Create(SetupHttp.Create()), host, initial).Run();
         if (answersPrompter is not null && (answersPrompter.Problems.Count > 0 || answersPrompter.Missing.Count > 0))
         {
             foreach (string problem in answersPrompter.Problems)
@@ -74,8 +112,17 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
             return 1;
         }
 
+        if (answersPrompter is not null)
+        {
+            foreach (string ignored in answersPrompter.Ignored)
+                reporter.Note(SetupNoteKind.Warning, $"{ignored} was given but does not apply to these answers, so it is not used.");
+        }
+
+        if (existing is not null)
+            return ChangeSettings(reporter, options, existing, answers);
+
         string? updateScript = environment.UpdateScriptPath is { } path ? File.ReadAllText(path) : null;
-        Result<IReadOnlyList<SetupFile>> files = new SetupRenderer(new YamlTextPatcher(), environment.ExampleDirectory).Render(answers, environment.Version, updateScript);
+        Result<IReadOnlyList<SetupFile>> files = new SetupRenderer(new YamlTextPatcher(), environment.ExampleDirectory, environment.TemplatesDirectory).Render(answers, environment.Version, updateScript);
         if (files.IsFailure)
         {
             reporter.Note(SetupNoteKind.Error, files.Error.Message);
@@ -83,8 +130,17 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
             return 1;
         }
 
-        var writer = new FileSetupWriter(options.Out, options.HostUid, environment.Image, environment.Chown);
-        SetupOutcome outcome = new SetupInstaller(writer, prompter, options.Force).Install(files.Value);
+        var writer = new FileSetupWriter(options.Out, options.HostUid, environment.Image, environment.Chown, options.Host.Gid);
+        SetupOutcome outcome = new SetupInstaller(writer, prompter, options.Force, new InstallBackup(writer, root, () => DateTime.Now)).Install(files.Value);
+        if (outcome.Error is not null)
+        {
+            reporter.Note(SetupNoteKind.Error, outcome.Error);
+            reporter.End("Nothing was written.");
+            return 1;
+        }
+
+        if (outcome.Backup is not null)
+            reporter.Note(SetupNoteKind.Info, $"The files that were replaced are in {outcome.Backup}/.");
 
         IReadOnlyList<StartupError> errors = new SetupValidator().Validate(Path.GetFullPath(options.Out));
         if (errors.Count > 0)
@@ -99,7 +155,101 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
         return 0;
     }
 
-    private static void Report(ConsolePrompter reporter, InitOptions options, SetupAnswers answers, SetupOutcome outcome)
+    // A change of settings writes the files of this version: only for an install of the same version (an update changes the image line).
+    private static string? VersionMismatch(string installed, string installer)
+    {
+        static string Plain(string version) => version.Split('+')[0].TrimStart('v');
+        if (installed == "latest" || Plain(installed) == Plain(installer))
+            return null;
+
+        bool installerIsOlder = System.Version.TryParse(Plain(installer).Split('-')[0], out System.Version? mine) && System.Version.TryParse(Plain(installed).Split('-')[0], out System.Version? theirs) && mine < theirs;
+        return installerIsOlder
+            ? $"This installer is Marshal {Plain(installer)}, older than the install ({installed}). Run the installer of the matching version (the image ghcr.io/lgruenzweilhtl/marshal:{installed}), or update the installer."
+            : $"This install runs Marshal {installed}, this installer is {Plain(installer)}. Run ./update.sh first, then run the installer again: its files and settings are those of this version.";
+    }
+
+    // Ports the install itself publishes are not "in use", and its pinned network stays.
+    private static HostFacts ForThisInstall(HostFacts host, SetupDraft current)
+    {
+        HashSet<int> own = [current.HttpPort];
+        if (current.LocalCertificate)
+            own.Add(current.HttpsPort);
+        if (current.CaddyDomain.Length > 0)
+            own.UnionWith([80, 443]);
+        return host with
+        {
+            UsedPorts = [.. host.UsedPorts.Where(port => !own.Contains(port))],
+            Subnet = current.PinnedSubnet.Length > 0 ? current.PinnedSubnet : host.Subnet,
+        };
+    }
+
+    private int ChangeSettings(ConsolePrompter reporter, InitOptions options, ExistingInstall existing, SetupDraft answers)
+    {
+        string root = Path.GetFullPath(options.Out);
+        var writer = new FileSetupWriter(options.Out, options.HostUid, environment.Image, environment.Chown, options.Host.Gid);
+        var change = new SetupChange(new YamlTextPatcher(), writer, root, environment.ExampleDirectory, environment.TemplatesDirectory, () => DateTime.Now);
+        Result<SetupChangeResult> result = change.Apply(existing, answers);
+        if (result.IsFailure)
+        {
+            reporter.Note(SetupNoteKind.Error, result.Error.Message);
+            reporter.End("Nothing was changed.");
+            return 1;
+        }
+
+        SetupChangeResult outcome = result.Value;
+        if (outcome.NothingChanged)
+        {
+            reporter.Note(SetupNoteKind.Info, "Nothing changed: the answers are what this install already has. No file was written.");
+            reporter.End("Nothing to do.");
+            return 0;
+        }
+
+        foreach (string changed in outcome.Changed)
+            reporter.Note(SetupNoteKind.Info, $"Changed {changed}");
+        if (outcome.Backup is not null)
+            reporter.Note(SetupNoteKind.Info, $"The files before the change are in {outcome.Backup}/ (compose.yaml and config/).");
+        foreach (string note in outcome.Notes)
+            reporter.Note(SetupNoteKind.Warning, note);
+
+        IReadOnlyList<StartupError> errors = outcome.Changed.Count > 0 ? new SetupValidator().Validate(root) : [];
+        foreach (StartupError error in errors)
+            reporter.Note(SetupNoteKind.Error, error.ToString());
+        foreach (string problem in outcome.NotApplied)
+            reporter.Note(SetupNoteKind.Warning, $"Not applied: {problem}");
+
+        if (errors.Count > 0)
+        {
+            reporter.End($"The configuration is not valid; fix the keys above or put the files back from {outcome.Backup}/.");
+            return 1;
+        }
+
+        if (outcome.Changed.Count > 0)
+        {
+            reporter.Note(SetupNoteKind.Info, "To apply the change: docker compose up -d, then docker compose restart marshal (the settings of config/ are read at the start).");
+            string[] pull = [.. PullModels(answers).Except(PullModels(existing.Draft))];
+            if (pull.Length > 0)
+                reporter.Note(SetupNoteKind.Info, $"Pull the new models: {string.Join(" && ", pull.Select(model => $"docker compose exec ollama ollama pull {model}"))}");
+        }
+
+        if (outcome.NotApplied.Count > 0)
+        {
+            reporter.End("Part of the answers was not applied (see above).");
+            return 3;
+        }
+
+        reporter.End("The settings are changed.");
+        return 0;
+    }
+
+    // The models the Ollama of this install has to have.
+    private static IEnumerable<string> PullModels(SetupDraft a)
+    {
+        bool chat = a.Provider == "ollama" && ComposeRenderer.IsOllamaService(a.ModelEndpoint);
+        bool embedding = ComposeRenderer.IsOllamaService(a.EmbeddingEndpoint);
+        return new[] { chat ? a.FastModel : "", chat ? a.StandardModel : "", embedding ? a.EmbeddingModel : "" }.Where(model => model.Length > 0).Distinct();
+    }
+
+    private static void Report(ConsolePrompter reporter, InitOptions options, SetupDraft answers, SetupOutcome outcome)
     {
         string full = Path.GetFullPath(options.Out);
         reporter.Note(SetupNoteKind.Info, string.Create(CultureInfo.InvariantCulture, $"Wrote {outcome.Written.Count} files into {full}."));
@@ -117,16 +267,26 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
             reporter.Note(SetupNoteKind.Info, $"  {step++}. Pull the models: {string.Join(" && ", models.Select(model => $"docker compose exec ollama ollama pull {model}"))}");
         }
 
-        reporter.Note(SetupNoteKind.Info, $"  {step++}. Open http://<this host>:8080/ and set up the admin account.");
+        reporter.Note(SetupNoteKind.Info, string.Create(CultureInfo.InvariantCulture, $"  {step++}. Open http://<this host>:{answers.HttpPort}/ and set up the admin account."));
         if (answers.HaUrl.Length > 0)
             reporter.Note(SetupNoteKind.Info, $"  {step}. Connect Home Assistant: https://lgruenzweilhtl.github.io/marshal/getting-started/connect-home-assistant/");
+        IReadOnlyList<string> todo = SetupServices.StillToDo(answers);
+        if (todo.Count > 0)
+        {
+            reporter.Note(SetupNoteKind.Info, "Still to do:");
+            foreach (string item in todo)
+                reporter.Note(SetupNoteKind.Info, $"  - {item}");
+        }
+
         reporter.End("Marshal is set up.");
     }
 }
 
 /// <summary>The parsed command line of <c>marshal init</c>.</summary>
-internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, int? HostUid, IReadOnlyDictionary<string, string> Answers, IReadOnlyDictionary<string, string> Secrets)
+internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, int? HostUid, IReadOnlyDictionary<string, string> Answers, IReadOnlyDictionary<string, string> Secrets, HostFacts Host)
 {
+    private const string LegacyTrustedProxies = "trusted-proxies";
+
     public static Result<InitOptions> Parse(IReadOnlyList<string> args, TextReader standardInput)
     {
         string output = ".";
@@ -136,9 +296,11 @@ internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, 
         string? answersFile = null;
         var fromOptions = new Dictionary<string, string>(StringComparer.Ordinal);
         var secretSpecs = new List<string>();
+        var hostOptions = new Dictionary<string, string>(StringComparer.Ordinal);
         var optionNames = SetupWizard.AnswerIds.ToDictionary(AnswersPrompter.Options.Name, id => id, StringComparer.Ordinal);
         HashSet<string> secretOptionNames = [.. SetupWizard.SecretNames.Select(AnswersPrompter.Options.Name)];
 
+        optionNames.Remove(HostOptionOverlap);
         for (int i = 0; i < args.Count; i++)
         {
             string arg = args[i];
@@ -150,7 +312,8 @@ internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, 
             {
                 force = true;
             }
-            else if (arg is "--out" or "--answers" or "--secret" or "--host-uid" || (arg.StartsWith("--", StringComparison.Ordinal) && optionNames.ContainsKey(arg[2..])))
+            else if (arg is "--out" or "--answers" or "--secret" or "--host-uid" or "--" + LegacyTrustedProxies
+                || (arg.StartsWith("--", StringComparison.Ordinal) && (HostFacts.OptionNames.Contains(arg[2..]) || optionNames.ContainsKey(arg[2..]))))
             {
                 if (i + 1 >= args.Count)
                     return Fail($"{arg} needs a value.");
@@ -171,8 +334,14 @@ internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, 
                             return Fail("--host-uid needs a user id.");
                         hostUid = uid;
                         break;
+                    case "--" + LegacyTrustedProxies:
+                        fromOptions[LegacyTrustedProxiesId] = value;
+                        break;
                     default:
-                        fromOptions[optionNames[arg[2..]]] = value;
+                        if (HostFacts.OptionNames.Contains(arg[2..]))
+                            hostOptions[arg[2..]] = value;
+                        else
+                            fromOptions[optionNames[arg[2..]]] = value;
                         break;
                 }
             }
@@ -185,6 +354,14 @@ internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, 
                 return Fail($"Unknown option {arg}.");
             }
         }
+
+        Result<HostFacts> host = HostFacts.Parse(hostOptions);
+        if (host.IsFailure)
+            return Result.Failure<InitOptions>(host.Error);
+
+        // An install as root has no group of its own to share: config/ keeps Marshal's group.
+        if (hostUid == 0 || host.Value.Gid == 0)
+            host = host.Value with { Gid = null };
 
         if (!nonInteractive && (answersFile is not null || fromOptions.Count > 0 || secretSpecs.Count > 0))
             return Fail("Answers, an answers file and secrets need --non-interactive.");
@@ -200,6 +377,7 @@ internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, 
 
         foreach ((string id, string value) in fromOptions)
             answers[id] = value;
+        UpgradeLegacyAnswers(answers);
 
         Dictionary<string, string> secrets = [];
         bool stdinUsed = false;
@@ -208,8 +386,8 @@ internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, 
             int equals = spec.IndexOf('=', StringComparison.Ordinal);
             string name = equals > 0 ? spec[..equals] : spec;
             string source = equals > 0 ? spec[(equals + 1)..] : "";
-            if (!SetupWizard.SecretNames.Contains(name))
-                return Fail($"Unknown secret '{name}'; the secrets are {string.Join(", ", SetupWizard.SecretNames)}.");
+            if (!SetupWizard.IsSecretName(name))
+                return Fail($"Unknown secret '{name}'; the secrets are {string.Join(", ", SetupWizard.SecretNames)}, and the ones named after an item (moonraker_<printer>, caldav_<account>, mcp_<server>).");
             if (source == "-")
             {
                 if (stdinUsed)
@@ -229,9 +407,37 @@ internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, 
             }
         }
 
-        return new InitOptions(output, nonInteractive, force, hostUid, answers, secrets);
+        return new InitOptions(output, nonInteractive, force, hostUid, answers, secrets, host.Value);
 
         static Result<InitOptions> Fail(string message) => Result.Failure<InitOptions>(new Error("setup.usage", message, ErrorType.Validation));
+    }
+
+    private const string LegacyTrustedProxiesId = "trustedProxies";
+
+    // `--host-address` is a host fact; the answer to the same question is given as hostAddress in the answers file.
+    private const string HostOptionOverlap = "host-address";
+
+    // Before 0.3.0 a domain meant "behind my proxy at these addresses". The old answers still work.
+    private static void UpgradeLegacyAnswers(Dictionary<string, string> answers)
+    {
+        // Before 0.3.0 only an Anthropic install had an embedding address, always an Ollama.
+        if (answers.TryGetValue("embeddingEndpoint", out string? embedding) && !answers.ContainsKey("embeddingSource"))
+            answers["embeddingSource"] = embedding == SetupWizard.OllamaEndpoint ? "bundled" : "other";
+
+        bool proxies = answers.Remove(LegacyTrustedProxiesId, out string? addresses);
+        if (answers.ContainsKey("reach") || !answers.ContainsKey("publicDomain"))
+            return;
+
+        if (proxies)
+        {
+            answers["reach"] = "proxy";
+            answers["proxyLocation"] = "machine";
+            answers["proxyAddress"] = addresses!;
+        }
+        else
+        {
+            answers["reach"] = "domain";
+        }
     }
 
     private static Result<Dictionary<string, string>> ReadAnswersFile(string path)
@@ -251,9 +457,9 @@ internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, 
             foreach ((YamlNode key, YamlNode value) in root.Children)
             {
                 string id = ((YamlScalarNode)key).Value ?? "";
-                if (SetupWizard.SecretNames.Contains(id))
+                if (SetupWizard.IsSecretName(id))
                     return Result.Failure<Dictionary<string, string>>(new Error("setup.usage", $"{id} is a secret and is never read from the answers file; use --secret {id}=@<file>.", ErrorType.Validation));
-                if (!SetupWizard.AnswerIds.Contains(id))
+                if (!SetupWizard.AnswerIds.Contains(id) && id != LegacyTrustedProxiesId)
                     return Result.Failure<Dictionary<string, string>>(new Error("setup.usage", $"Unknown answer '{id}' in the answers file.", ErrorType.Validation));
 
                 answers[id] = value switch

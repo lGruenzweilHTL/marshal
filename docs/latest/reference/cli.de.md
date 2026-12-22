@@ -34,7 +34,7 @@ Alle anderen Argumente gehen als Konfigurationsargumente an den ASP.NET-Core-Hos
 ## `marshal init`
 
 ```sh
-marshal init [--out <dir>] [--force] [--host-uid <uid>]
+marshal init [--out <dir>] [--force] [--host-uid <uid>] [--host-gid <gid>]
 marshal init --non-interactive [--out <dir>] [--answers <file.yaml>] [--<answer> <value>]... [--secret <name>=@<file>|-]...
 ```
 
@@ -55,31 +55,58 @@ Der Assistent fragt in dieser Reihenfolge, und jede Frage hat einen Vorschlag. E
 | `language` | immer | `en` | `en` oder `de`; die Sprache des Eigentümers. |
 | `provider` | immer | `ollama` | `ollama`, `anthropic` oder `openai-compatible` (llama.cpp, vLLM, LM Studio). |
 | `modelEndpoint` | nicht bei `anthropic` | `http://ollama:11434` bei Ollama | Die URL des Modellservers. Beim Ollama-Vorschlag startet die geschriebene `compose.yaml` auch einen Ollama-Container. Pflicht bei `openai-compatible`. |
-| `fastModel`, `standardModel` | immer | `qwen3:8b`, `qwen3:30b` (Anthropic: `claude-haiku-5-5`, `claude-sonnet-5-5`) | Modellnamen für die schnelle und die Standard-Stufe. |
-| `embeddingEndpoint` | nur `anthropic` | `http://ollama:11434` | Anthropic hat keine Embeddings, das Gedächtnis nutzt daher ein mehrsprachiges Modell auf Ollama. Andere Anbieter nutzen `modelEndpoint`. |
+| `fastModel`, `standardModel` | immer | `qwen3:8b`, `qwen3:30b` (Anthropic: `claude-haiku-5-5`, `claude-sonnet-5-5`) | Modellnamen für die schnelle und die Standard-Stufe. Modelle, die der Server auflistet, werden zur Auswahl angeboten; jeder andere Name bleibt möglich. Ohne GPU warnt der Assistent, dass lokale Modelle langsam sind, und zeigt die Downloadgröße; du kannst fortfahren oder zurückgehen. Bekannte Claude-Modelle bekommen `vision: true` und ihren Preis. |
+| `embeddingSource` | nicht bei `ollama` | `same` (OpenAI-kompatibel), `bundled` (Anthropic) | Wo das Gedächtnismodell läuft: `same` (der Chat-Server), `bundled` (das Ollama dieser Installation) oder `other`. Anthropic hat keine Embeddings und bietet nur `bundled` und `other`. |
+| `embeddingProvider`, `embeddingEndpoint` | `other` | `ollama`, keiner | Art und URL des anderen Embedding-Servers. Ein OpenAI-kompatibler kann einen eigenen Schlüssel haben (`embedding_key`). `--embedding-endpoint` allein bedeutet weiterhin `other`. |
 | `embeddingModel` | immer | `bge-m3` | Ein mehrsprachiges Embedding-Modell. |
 | `haUrl` | immer | keiner (übersprungen) | Die URL von Home Assistant. |
-| `publicDomain` | immer | keiner (übersprungen) | Der Hostname, unter dem Marshal erreichbar ist, ohne Schema. Setzt `notifications.publicUrl` und bei lokaler Anmeldung die Passkey-Domain. |
-| `trustedProxies` | mit Domain | keiner | Adressen oder CIDR-Netze von Reverse-Proxys, durch Kommas getrennt. |
-| `loginProvider` | immer | `local` | `local` (Passkeys und Passwort) oder `oidc`. |
-| `oidcAuthority`, `oidcClientId`, `oidcAdminGroup` | bei `oidc` | Client-ID `marshal`, Gruppe `marshal-admins` | Die Aussteller-URL, die Client-ID und die Gruppe, deren Mitglieder Administratoren sind. |
+| `reach` | immer | `lan` | Wie du Marshal öffnest: `lan` (Marshal liefert HTTPS mit eigenem Zertifikat), `domain` (ergänzt Caddy mit öffentlichem Zertifikat) oder `proxy` (dein vorhandener Reverse-Proxy). Setzt immer `notifications.publicUrl`. |
+| `hostAddress`, `httpsPort` | `lan` | erkannte Adresse, erster freier Port ab `8443` | Die Adresse im Zertifikat und der HTTPS-Port am Host. Port `8080` bleibt in jedem Fall veröffentlicht. |
+| `httpPort` | Port `8080` ist am Host belegt | erster freier Port ab `8080` | Der Host-Port der HTTP-Adresse für Home Assistant und andere Clients mit Token. Der Port im Container bleibt `8080`. |
+| `publicDomain` | `domain`, `proxy` | keiner | Die Domain (bei `proxy` auch eine vollständige `https://`-URL mit Pfad). Setzt bei einem echten Namen die Passkey-Domain der lokalen Anmeldung. |
+| `proxyLocation` | `proxy` | `host` | Wo der Proxy läuft: `host`, `container` oder `machine`. Marshal vertraut nur der Adresse, die sich daraus ergibt. |
+| `proxyNetwork`, `proxySubnet` | `container` | keiner | Das Docker-Netz des Proxys und, falls der Installer es nicht kennt, sein Subnetz. |
+| `proxyAddress` | `machine` | keiner | Adressen oder CIDR-Netze des Proxys, durch Kommas getrennt. |
+| `configEditor` | immer | `yes` | Ob Admins die Konfiguration in der Web-Oberfläche ändern dürfen. Ja hängt `./config` beschreibbar ein und gibt es deiner primären Gruppe (`--host-gid`) mit Gruppenschreibrecht und setgid und fügt diese Gruppe dem Marshal-Container hinzu; du bleibst Eigentümer. Nein hängt es schreibgeschützt ein. |
+| `services` | immer | keiner | Eine Kommaliste der Dienste, die verbunden werden: `printers`, `searxng`, `freshrss`, `caldav`, `notes`, `seerr`, `sonarr`, `radarr`, `jellyfin`, `github`, `proxmox`, `sso`, `mcp` (ein weiterer MCP-Server) und `plugin` (das Beispiel-Plugin). `sso` braucht `reach` `domain` oder `proxy`. `sonarr`, `radarr` und `jellyfin` fügen `seerr` hinzu. Mail, Musik, Displays, Webhooks und der Coding-Executor richtest du nach dem Installer ein. |
+| `printerName`, `printerUrl` | bei `printers` | keiner | Ein Drucker (interaktiv beliebig viele). |
+| `searxngUrl` | bei `searxng` | keiner | Die URL deines SearXNG. |
+| `freshrssUrl`, `freshrssUser` | bei `freshrss` | keiner | Die URL und der Benutzer von FreshRSS. |
+| `caldavAccount`, `caldavUrl`, `caldavUser` | bei `caldav` | keiner | Ein CalDAV-Konto (interaktiv beliebig viele). |
+| `notesRemote`, `notesBranch` | bei `notes` | Branch `main` | Das Git-Repository der Notizen. |
+| `seerrUrl`, `sonarrUrl`, `radarrUrl`, `jellyfinUrl` | beim Dienst | keiner | Die Adressen der Medien-Dienste. |
+| `githubRepo`, `githubId` | bei `github` | keiner | Ein Repository als `owner/name` und der Name, den das Modell dafür nutzt (interaktiv beliebig viele). |
+| `proxmoxUrl`, `proxmoxTokenId`, `proxmoxFingerprint` | bei `proxmox` | keiner | Die https-Adresse, die Token-ID (`user@realm!name`) und für ein selbst signiertes Zertifikat dessen SHA-256-Fingerabdruck. |
+| `mcpId`, `mcpUrl`, `mcpDescription` | bei `mcp` | keiner | Ein MCP-Server über HTTP (interaktiv beliebig viele). Die ID besteht aus Kleinbuchstaben und Ziffern, ist eindeutig und nicht `ha`. Der Server wird als `config/mcp/<id>.yaml` mit `untrusted: true` geschrieben. |
+| `oidcAuthority`, `oidcClientId`, `oidcAdminGroup` | bei `sso` | Client-ID `marshal`, Gruppe `marshal-admins` | Die Aussteller-URL, die Client-ID und die Gruppe, deren Mitglieder Administratoren sind. Single Sign-on kommt neben die lokale Anmeldung. |
 | `demo` | immer | `no` | Schaltet den [Demo-Modus](../guides/demo-mode.md) ein. Home Assistant und die Integrationen können leer bleiben. |
-| `searxngUrl` | immer | keiner (übersprungen) | Die URL deines SearXNG für die Websuche. Weitere Integrationen richtest du in `config/marshal.yaml` ein. |
 
-Secrets werden getrennt gefragt und verdeckt eingegeben: `anthropic_key` (Anthropic-API-Schlüssel, Pflicht bei `anthropic`), `openai_key` (optional bei `openai-compatible`), `ha_token` (Pflicht, wenn `haUrl` gesetzt ist) und `oidc_client` (Pflicht bei `oidc`).
+Secrets werden getrennt gefragt und verdeckt eingegeben: `anthropic_key` (Anthropic-API-Schlüssel, Pflicht bei `anthropic`), `openai_key` (optional bei `openai-compatible`), `embedding_key` (optional, für einen anderen OpenAI-kompatiblen Embedding-Server), `ha_token` (Pflicht, wenn `haUrl` gesetzt ist) und die Secrets der gewählten Dienste: `oidc_client`, `searxng_auth` (optional), `freshrss_api`, `moonraker_<drucker>` (optional), `caldav_<konto>`, `notes_token` (optional), `seerr_api_key`, `sonarr_api_key`, `radarr_api_key`, `github_pat` und `proxmox_token` und `mcp_<id>` (optional).
 
 ### Dateien
 
 | Datei | Inhalt |
 |---|---|
-| `compose.yaml` | Marshal auf die Version des Images festgelegt, das den Assistenten ausgeführt hat, `./config` schreibgeschützt eingehängt, das Datenvolume und die Secrets als Docker-Secrets. Ein Ollama-Dienst, wenn die Endpunkte auf `ollama` zeigen. |
+| `compose.yaml` | Marshal auf die Version des Images festgelegt, das den Assistenten ausgeführt hat, `./config` beschreibbar eingehängt (schreibgeschützt, wenn du den Konfigurationseditor ausschaltest), das Datenvolume und die Secrets als Docker-Secrets. Ein Ollama-Dienst, wenn die Endpunkte auf `ollama` zeigen. |
 | `config/` | Die Beispielkonfiguration des Images mit deinen Antworten und ihren Kommentaren. Sie enthält nur Secret-Namen (zum Beispiel `tokenSecret: ha_token`), nie Werte. `config/mcp/ha.yaml` wird nur geschrieben, wenn Home Assistant gesetzt ist. |
 | `secrets/<name>` | Eine Datei pro Secret, Modus `600`, im Besitz des Benutzers, unter dem Marshal im Image läuft. |
 | `update.sh` | Das Update-Skript derselben Version, ausführbar. |
 
-Dateien in deinem Besitz: `config/`, `compose.yaml` und `update.sh` bekommen die Benutzer-ID aus `--host-uid`, damit du sie bearbeiten kannst. Der Assistent überschreibt eine vorhandene `compose.yaml`, `update.sh`, `config/marshal.yaml` oder Secret-Datei nie, außer du bestätigst diese Datei (oder gibst `--force` an); andere vorhandene Beispieldateien bleiben erhalten und werden aufgelistet.
+Dateien in deinem Besitz: `config/`, `compose.yaml` und `update.sh` bekommen die Benutzer-ID aus `--host-uid`, damit du sie bearbeiten kannst. `--host-gid` ist deine primäre Gruppe. Bei eingeschaltetem Konfigurationseditor gehört `config/` dieser Gruppe, und `compose.yaml` fügt sie dem Marshal-Container hinzu (`group_add`). Eine Datei, die Marshal speichert, gehört danach Marshals Benutzer, aber deiner Gruppe, sodass du sie weiter direkt bearbeiten kannst. Eine Installation als root hat keine eigene Gruppe und nutzt die Gruppe `1654`. Der Assistent überschreibt eine vorhandene `compose.yaml`, `update.sh`, `config/marshal.yaml` oder Secret-Datei nie, außer du bestätigst diese Datei (oder gibst `--force` an); andere vorhandene Beispieldateien bleiben erhalten und werden aufgelistet. Was er ersetzt, kopiert er vorher nach `backups/<Datum>-<Uhrzeit>/`; scheitert diese Kopie, schreibt er nichts.
 
 Wenn die Dateien geschrieben sind, prüft der Assistent sie mit denselben Regeln, die Marshal beim Start anwendet. Ein Fehler erscheint mit dem Konfigurationsschlüssel, zum Beispiel `marshal.yaml: agent.maxSteps must be between 1 and 50.`, und der Befehl endet mit `1`.
+
+### Erneut ausführen
+
+In einem Ordner mit einer Installation (ein `compose.yaml` von Marshal und `config/marshal.yaml`) ändert der Assistent Einstellungen. Er liest die Installation, sodass jede Frage mit dem aktuellen Wert beginnt; ein Secret bleibt erhalten, ohne angezeigt zu werden, und ein neu eingegebenes ersetzt es. Die Ports der Installation selbst gelten nicht als „belegt“, und ihr festgelegtes Docker-Subnetz bleibt.
+
+Installer und Installation müssen dieselbe Version haben. Weichen sie ab, ändert der Assistent nichts und beendet sich mit `1`: Nach einer neueren Version zuerst `./update.sh` ausführen; bei einem Installer, der älter ist als die Installation, den Installer der passenden Version verwenden.
+
+Bevor er etwas schreibt, kopiert er `compose.yaml`, die Caddyfile und `config/` nach `backups/<Datum>-<Uhrzeit>/`, im selben Aufbau wie `update.sh`. Danach ändert er in `config/marshal.yaml` nur die Schlüssel, deren Wert abweicht; deine Kommentare und Änderungen bleiben.
+
+`compose.yaml` wird nur ersetzt, wenn es noch dem entspricht, was Marshal für die alten Antworten geschrieben hat. Hast du die Datei bearbeitet, bleibt sie unverändert, die neue Fassung liegt in `compose.yaml.new`, und der Assistent gibt die abweichenden Zeilen aus (`-` alt, `+` neu), damit du sie übernehmen kannst. Eine Änderung, die `compose.yaml` nicht betrifft, lässt eine bearbeitete Datei in Ruhe und schreibt keine `compose.yaml.new`.
+
+Ändert sich nichts, sagt der Assistent „Nothing changed“ und schreibt weder Datei noch Sicherung. Er meldet nicht, dass die Einstellungen geändert sind, wenn er eine Antwort nicht umsetzen konnte (eine bearbeitete `compose.yaml`, ein Dienst, den er nicht entfernen kann): Er listet sie als „Not applied“ auf und beendet sich mit `3`. Exit-Codes: `0` fertig, `1` fehlgeschlagen, `2` Aufruffehler, `3` geändert, aber ein Teil der Antworten wurde nicht umgesetzt.
 
 ### Nicht interaktiver Modus
 
@@ -89,6 +116,8 @@ Wenn die Dateien geschrieben sind, prüft der Assistent sie mit denselben Regeln
 marshal init --non-interactive --out /out --provider anthropic --ha-url http://homeassistant.local:8123 \
   --secret anthropic_key=@/run/keys/anthropic --secret ha_token=-  < ha-token.txt
 ```
+
+Ältere Skripte laufen weiter: `--public-domain` ohne `--reach` bedeutet `--reach domain`, und mit `--trusted-proxies` einen Proxy auf einem anderen Rechner unter diesen Adressen. Das Installationsskript übergibt außerdem Fakten über den Host (`--host-address`, `--host-name`, `--host-timezone`, `--gpu`, `--free-disk`, `--memory`, `--used-ports`, `--networks`, `--network-subnet`); jede ist optional.
 
 Secret-Werte kommen nie aus Optionen oder der Antwortdatei: `--secret <name>=@<file>` liest eine Datei, `--secret <name>=-` liest die Standardeingabe (für ein Secret), und `--secret <name>=<value>` wird abgelehnt.
 

@@ -6,11 +6,13 @@ namespace Marshal.Core.Configuration.Editing;
 
 /// <summary>
 /// <see cref="IConfigFileStore"/> over a directory. A write goes to <c>.&lt;name&gt;.&lt;guid&gt;.tmp</c> in the same directory
-/// and replaces the file by rename, keeping its file mode, so readers and the watcher see the old or the new content and the
+/// and replaces the file by rename, keeping its file mode (its group comes from a setgid folder), so readers and the watcher see the old or the new content and the
 /// temporary name never matches a watched pattern. Outside editors are covered by the version check alone.
 /// </summary>
 public sealed class FileConfigFileStore : IConfigFileStore
 {
+    private const UnixFileMode GroupWritableFile = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.OtherRead;
+
     private static readonly UTF8Encoding _utf8 = new(encoderShouldEmitUTF8Identifier: false);
     private readonly string _root;
     private readonly IConfigFileKind[] _kinds;
@@ -218,7 +220,7 @@ public sealed class FileConfigFileStore : IConfigFileStore
     private static void ReplaceAtomically(string path, byte[] bytes)
     {
         string directory = Path.GetDirectoryName(path)!;
-        Directory.CreateDirectory(directory);
+        CreateFolders(directory);
         string temp = Path.Combine(directory, TempName(Path.GetFileName(path)));
         try
         {
@@ -228,8 +230,15 @@ public sealed class FileConfigFileStore : IConfigFileStore
                 stream.Flush(flushToDisk: true);
             }
 
-            if (!OperatingSystem.IsWindows() && File.Exists(path))
-                File.SetUnixFileMode(temp, File.GetUnixFileMode(path));
+            // The file keeps its mode. A new file in a folder that Marshal's group may write is group-writable too: the
+            // umask of the process would otherwise lock out the host user's group.
+            if (!OperatingSystem.IsWindows())
+            {
+                if (File.Exists(path))
+                    File.SetUnixFileMode(temp, File.GetUnixFileMode(path));
+                else if (File.GetUnixFileMode(directory).HasFlag(UnixFileMode.GroupWrite))
+                    File.SetUnixFileMode(temp, GroupWritableFile);
+            }
 
             File.Move(temp, path, overwrite: true);
         }
@@ -246,6 +255,22 @@ public sealed class FileConfigFileStore : IConfigFileStore
 
             throw;
         }
+    }
+
+    // A new folder gets the mode of its parent. The group comes from the parent by itself when that has setgid (the install
+    // sets it), so a file Marshal writes keeps the group of the host user's config folder.
+    private static void CreateFolders(string directory)
+    {
+        if (Directory.Exists(directory))
+            return;
+
+        string? parent = Path.GetDirectoryName(directory);
+        if (parent is not null)
+            CreateFolders(parent);
+
+        Directory.CreateDirectory(directory);
+        if (!OperatingSystem.IsWindows() && parent is not null)
+            File.SetUnixFileMode(directory, File.GetUnixFileMode(parent));
     }
 
     // Hidden, so neither the watcher globs (*.yaml, *.md) nor the file lists see it.

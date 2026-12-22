@@ -20,6 +20,8 @@
 
   <ItemGroup>
     <None Include="..\..\deploy\config.example\**" LinkBase="config.example" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Cli\Setup\Golden\**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\templates\plugins\**" LinkBase="templates\plugins" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

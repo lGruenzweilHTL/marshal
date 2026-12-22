@@ -34,7 +34,7 @@ Any other arguments go to the ASP.NET Core host as configuration arguments. Mars
 ## `marshal init`
 
 ```sh
-marshal init [--out <dir>] [--force] [--host-uid <uid>]
+marshal init [--out <dir>] [--force] [--host-uid <uid>] [--host-gid <gid>]
 marshal init --non-interactive [--out <dir>] [--answers <file.yaml>] [--<answer> <value>]... [--secret <name>=@<file>|-]...
 ```
 
@@ -55,31 +55,58 @@ The wizard asks in this order, and every question has a default. An answer is ch
 | `language` | always | `en` | `en` or `de`; the language of the owner. |
 | `provider` | always | `ollama` | `ollama`, `anthropic` or `openai-compatible` (llama.cpp, vLLM, LM Studio). |
 | `modelEndpoint` | not for `anthropic` | `http://ollama:11434` for Ollama | The model server's URL. With the Ollama default the written `compose.yaml` also starts an Ollama container. Required for `openai-compatible`. |
-| `fastModel`, `standardModel` | always | `qwen3:8b`, `qwen3:30b` (Anthropic: `claude-haiku-5-5`, `claude-sonnet-5-5`) | Model names for the fast and the standard tier. |
-| `embeddingEndpoint` | `anthropic` only | `http://ollama:11434` | Anthropic has no embeddings, so memory uses a multilingual model on Ollama. Other providers use `modelEndpoint`. |
+| `fastModel`, `standardModel` | always | `qwen3:8b`, `qwen3:30b` (Anthropic: `claude-haiku-5-5`, `claude-sonnet-5-5`) | Model names for the fast and the standard tier. Models the server lists are offered as choices; any other name stays possible. Without a GPU the wizard warns that local models are slow and shows the download size, and you can continue or go back. Known Claude models get `vision: true` and their price. |
+| `embeddingSource` | not for `ollama` | `same` (OpenAI-compatible), `bundled` (Anthropic) | Where the memory model runs: `same` (the chat server), `bundled` (the Ollama of this install) or `other`. Anthropic has no embeddings, so it offers `bundled` and `other` only. |
+| `embeddingProvider`, `embeddingEndpoint` | `other` | `ollama`, none | The kind and URL of the other embedding server. An OpenAI-compatible one can have its own key (`embedding_key`). `--embedding-endpoint` alone still means `other`. |
 | `embeddingModel` | always | `bge-m3` | A multilingual embedding model. |
 | `haUrl` | always | none (skipped) | The Home Assistant URL. |
-| `publicDomain` | always | none (skipped) | The host name Marshal is reached under, without scheme. Sets `notifications.publicUrl` and, for the local login, the passkey domain. |
-| `trustedProxies` | with a domain | none | Reverse proxy addresses or CIDR networks, separated by commas. |
-| `loginProvider` | always | `local` | `local` (passkeys and password) or `oidc`. |
-| `oidcAuthority`, `oidcClientId`, `oidcAdminGroup` | with `oidc` | client id `marshal`, group `marshal-admins` | The issuer URL, the client id and the group whose members are administrators. |
+| `reach` | always | `lan` | How you open Marshal: `lan` (Marshal serves HTTPS itself with its own certificate), `domain` (adds Caddy with a public certificate) or `proxy` (your existing reverse proxy). Always sets `notifications.publicUrl`. |
+| `hostAddress`, `httpsPort` | `lan` | detected address, first free port from `8443` | The address in the certificate and the HTTPS port on the host. Port `8080` stays published in every way. |
+| `httpPort` | port `8080` is in use on the host | first free port from `8080` | The host port of the plain HTTP address for Home Assistant and other clients with a token. The container's port stays `8080`. |
+| `publicDomain` | `domain`, `proxy` | none | The domain (for `proxy` also a full `https://` URL with a path). Sets the passkey domain for the local login when it is a real name. |
+| `proxyLocation` | `proxy` | `host` | Where the proxy runs: `host`, `container` or `machine`. Marshal trusts only the address that follows from it. |
+| `proxyNetwork`, `proxySubnet` | `container` | none | The Docker network of the proxy and, if the installer does not know it, its subnet. |
+| `proxyAddress` | `machine` | none | Addresses or CIDR networks of the proxy, separated by commas. |
+| `configEditor` | always | `yes` | Whether admins can change the configuration in the web UI. Yes mounts `./config` writable and gives it to your primary group (`--host-gid`) with group write and setgid, and adds that group to the Marshal container; you stay the owner. No mounts it read-only. |
+| `services` | always | none | A comma list of the services to connect: `printers`, `searxng`, `freshrss`, `caldav`, `notes`, `seerr`, `sonarr`, `radarr`, `jellyfin`, `github`, `proxmox`, `sso`, `mcp` (another MCP server) and `plugin` (the example plugin). `sso` needs `reach` `domain` or `proxy`. `sonarr`, `radarr` and `jellyfin` add `seerr`. Mail, music, displays, webhooks and the coding executor are set up after the installer. |
+| `printerName`, `printerUrl` | with `printers` | none | One printer (interactively as many as you want). |
+| `searxngUrl` | with `searxng` | none | The URL of your SearXNG. |
+| `freshrssUrl`, `freshrssUser` | with `freshrss` | none | The URL and the user of FreshRSS. |
+| `caldavAccount`, `caldavUrl`, `caldavUser` | with `caldav` | none | One CalDAV account (interactively as many as you want). |
+| `notesRemote`, `notesBranch` | with `notes` | branch `main` | The git repository of the notes. |
+| `seerrUrl`, `sonarrUrl`, `radarrUrl`, `jellyfinUrl` | with the service | none | The addresses of the media services. |
+| `githubRepo`, `githubId` | with `github` | none | One repository as `owner/name` and the name the model uses for it (interactively as many as you want). |
+| `proxmoxUrl`, `proxmoxTokenId`, `proxmoxFingerprint` | with `proxmox` | none | The https address, the token id (`user@realm!name`) and, for a self-signed certificate, its SHA-256 fingerprint. |
+| `mcpId`, `mcpUrl`, `mcpDescription` | with `mcp` | none | One MCP server over HTTP (interactively as many as you want). The id is lowercase letters and digits, unique, and not `ha`. The server is written as `config/mcp/<id>.yaml` with `untrusted: true`. |
+| `oidcAuthority`, `oidcClientId`, `oidcAdminGroup` | with `sso` | client id `marshal`, group `marshal-admins` | The issuer URL, the client id and the group whose members are administrators. Single sign-on is added next to the local login. |
 | `demo` | always | `no` | Enables [demo mode](../guides/demo-mode.md). Home Assistant and the integrations can stay empty. |
-| `searxngUrl` | always | none (skipped) | The URL of your SearXNG, for web search. Other integrations are set up in `config/marshal.yaml`. |
 
-Secrets are asked separately and typed hidden: `anthropic_key` (Anthropic API key, required with `anthropic`), `openai_key` (optional with `openai-compatible`), `ha_token` (required when `haUrl` is set) and `oidc_client` (required with `oidc`).
+Secrets are asked separately and typed hidden: `anthropic_key` (Anthropic API key, required with `anthropic`), `openai_key` (optional with `openai-compatible`), `embedding_key` (optional, for another OpenAI-compatible embedding server), `ha_token` (required when `haUrl` is set) and the secrets of the ticked services: `oidc_client`, `searxng_auth` (optional), `freshrss_api`, `moonraker_<printer>` (optional), `caldav_<account>`, `notes_token` (optional), `seerr_api_key`, `sonarr_api_key`, `radarr_api_key`, `github_pat` and `proxmox_token` and `mcp_<id>` (optional).
 
 ### Files
 
 | File | Content |
 |---|---|
-| `compose.yaml` | Marshal pinned to the version of the image that ran the wizard, `./config` mounted read-only, the data volume, and the secrets as Docker secrets. An Ollama service when the endpoints point at `ollama`. |
+| `compose.yaml` | Marshal pinned to the version of the image that ran the wizard, `./config` mounted writable (read-only when you turn the config editor off), the data volume, and the secrets as Docker secrets. An Ollama service when the endpoints point at `ollama`. |
 | `config/` | The example configuration of the image with your answers filled in and its comments kept. It holds secret names only (for example `tokenSecret: ha_token`), never values. `config/mcp/ha.yaml` is written only when Home Assistant is set. |
 | `secrets/<name>` | One file per secret, mode `600`, owned by the user Marshal runs as in the image. |
 | `update.sh` | The update script of the same release, executable. |
 
-Files owned by you: `config/`, `compose.yaml` and `update.sh` get the user id from `--host-uid`, so you can edit them. The wizard never overwrites an existing `compose.yaml`, `update.sh`, `config/marshal.yaml` or secret file unless you confirm that file (or pass `--force`); other existing example files are kept and listed.
+Files owned by you: `config/`, `compose.yaml` and `update.sh` get the user id from `--host-uid`, so you can edit them. `--host-gid` is your primary group. With the config editor on, `config/` belongs to that group and `compose.yaml` adds it to the Marshal container (`group_add`), so a file that Marshal saves belongs to Marshal's user but to your group, and you can still edit it in place. An install as root has no group of its own and uses group `1654`. The wizard never overwrites an existing `compose.yaml`, `update.sh`, `config/marshal.yaml` or secret file unless you confirm that file (or pass `--force`); other existing example files are kept and listed. Whatever it replaces is copied to `backups/<date>-<time>/` first; if that copy fails, nothing is written.
 
 When the files are written, the wizard validates them with the same rules Marshal applies at startup. An error is shown with the config key, for example `marshal.yaml: agent.maxSteps must be between 1 and 50.`, and the command exits with `1`.
+
+### Running it again
+
+In a folder with an install (a `compose.yaml` of Marshal and `config/marshal.yaml`) the wizard changes settings. It reads the install, so every question starts with the current value; a secret is kept without being shown, and typing a new one replaces it. The ports of the install itself are not "in use", and its pinned network subnet stays.
+
+The installer and the install must have the same version. When they differ, the wizard changes nothing and exits with `1`: after a newer release, run `./update.sh` first; with an installer older than the install, use the installer of the matching version.
+
+Before it writes anything, it copies `compose.yaml`, the Caddyfile and `config/` to `backups/<date>-<time>/`, the folder layout `update.sh` uses. It then changes only the keys of `config/marshal.yaml` whose value differs, so your comments and edits stay.
+
+`compose.yaml` is replaced only when it is still what Marshal wrote for the old answers. If you edited it, the file stays as it is, the new version goes to `compose.yaml.new`, and the wizard prints the lines that differ (`-` old, `+` new) so you can merge them. A change that does not touch `compose.yaml` leaves an edited file alone and writes no `compose.yaml.new`.
+
+When nothing changes, the wizard says "Nothing changed" and writes no file and no backup. It does not say that the settings are changed when it could not apply an answer (an edited `compose.yaml`, a service it cannot remove): it lists them as "Not applied" and exits with `3`. Exit codes: `0` done, `1` failed, `2` usage error, `3` changed, but part of the answers was not applied.
 
 ### Non-interactive mode
 
@@ -89,6 +116,8 @@ When the files are written, the wizard validates them with the same rules Marsha
 marshal init --non-interactive --out /out --provider anthropic --ha-url http://homeassistant.local:8123 \
   --secret anthropic_key=@/run/keys/anthropic --secret ha_token=-  < ha-token.txt
 ```
+
+Older scripts keep working: `--public-domain` without `--reach` means `--reach domain`, and with `--trusted-proxies` it means a proxy on another machine at those addresses. The install script also passes facts about the host (`--host-address`, `--host-name`, `--host-timezone`, `--gpu`, `--free-disk`, `--memory`, `--used-ports`, `--networks`, `--network-subnet`); each one is optional.
 
 Secret values are never taken from options or the answers file: `--secret <name>=@<file>` reads a file, `--secret <name>=-` reads standard input (for one secret), and `--secret <name>=<value>` is refused.
 
