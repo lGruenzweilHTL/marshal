@@ -35,6 +35,7 @@ Alle anderen Argumente gehen als Konfigurationsargumente an den ASP.NET-Core-Hos
 
 ```sh
 marshal init [--out <dir>] [--force] [--host-uid <uid>] [--host-gid <gid>] [--from-installer] [--result <file>]
+marshal init --upgrade [--out <dir>] [--host-uid <uid>] [--host-gid <gid>] [--result <file>]
 marshal init --non-interactive [--out <dir>] [--answers <file.yaml>] [--<answer> <value>]... [--secret <name>=@<file>|-]...
 ```
 
@@ -122,6 +123,18 @@ marshal init --non-interactive --out /out --provider anthropic --ha-url http://h
 `--from-installer` sagt, dass `install.sh` den Assistenten gestartet hat und den Rest übernimmt (Start, Modelle, Prüfungen und den Abschluss): Der Assistent druckt dann keine nächsten Schritte. `--result <Datei>` schreibt nach jedem erfolgreichen Lauf (auch wenn ein erneuter Lauf nichts geändert hat), was das Skript braucht, als `key=value`-Zeilen und nie ein Secret: `changed` (`yes` oder `no`), `reach`, `http_port`, `https_port`, `public_url`, `token_url`, je eine `link`-Zeile pro Adresse zum Öffnen, je eine `ollama_model`-Zeile pro Modell, das das Ollama der Installation haben muss, und `todo`-Zeilen für Dienste, die später einen Schritt brauchen. Keine der beiden Optionen ändert die Dateien, die der Assistent schreibt.
 
 Secret-Werte kommen nie aus Optionen oder der Antwortdatei: `--secret <name>=@<file>` liest eine Datei, `--secret <name>=-` liest die Standardeingabe (für ein Secret), und `--secret <name>=<value>` wird abgelehnt.
+
+### Eine Installation hochziehen
+
+`marshal init --upgrade` führt [`update.sh`](../installation/upgrading.md) in einem Einmal-Container des neuen Images aus, nachdem es die Image-Zeile geändert hat und bevor es Marshal neu startet. Der Befehl fragt nichts und nimmt keine Antworten. Er bringt `compose.yaml` (und die Einstellungen, die dazugehören) vom Layout eines älteren Releases auf das Layout dieses Releases und legt keine Sicherung an: `update.sh` hat `compose.yaml`, `config/` und die Proxy-Dateien vorher nach `backups/` kopiert.
+
+- **Eine LAN-Installation von 0.2.0** bekommt Marshals eigenes HTTPS: Port `8443` wird veröffentlicht, `http.localCertificate` deckt die Adresse des Hosts, seinen Namen und `localhost` ab, und `notifications.publicUrl` wird `https://<Adresse>:8443/`. Port `8080` bleibt. Der Konfigurationsordner bleibt schreibgeschützt.
+- **Eine Installation hinter einem Proxy** (eine öffentliche URL auf einer Domain oder vertrauenswürdige Proxys) behält `http.trustedProxies`, die öffentliche URL und den Passkey-Namen unverändert und bekommt keinen HTTPS-Port.
+- **Ein bearbeitetes `compose.yaml`** wird nie überschrieben. Es behält seinen Inhalt (`update.sh` hat nur die Image-Zeile geändert), das neue Layout kommt mit den abweichenden Zeilen nach `compose.yaml.new`, und `config/marshal.yaml` bleibt unberührt, damit kein HTTPS-Link versprochen wird, der nicht veröffentlicht ist. Die Meldung nennt die zwei Schlüssel, die du nach dem Zusammenführen der Datei setzt.
+- **Ein belegter Port 8443** stoppt das Update nicht: Das neue Layout wird ohne HTTPS geschrieben, und die Meldung sagt, wie du es fertigstellst (den Port freimachen und den Installer der neuen Version im Ordner ausführen, der auf Wunsch nach einem anderen Port fragt).
+- **Ein zweiter Lauf** ändert nichts. Eine Installation mit dem aktuellen Layout, auch eine, die wegen eines belegten Ports ohne HTTPS blieb, bleibt, wie sie ist.
+
+Der Kopf des neuen `compose.yaml` nennt das Release, das die Datei geschrieben hat; ein späteres `marshal init` liest das Layout deshalb richtig und nennt die Datei nicht bearbeitet. Exit-Codes: `0` hochgezogen oder nichts zu tun, `1` fehlgeschlagen (nichts wird geschrieben), `2` falsche Aufrufargumente, `3` hochgezogen, aber etwas fehlt (der Port ist belegt, `compose.yaml` wurde bearbeitet). `update.sh` macht bei `0` und `3` weiter. `--result <Datei>` ergänzt die oben beschriebenen Zeilen um `layout` (`upgraded`, `current` oder `edited`) und `https` (`on`, `port`, `edited` oder `no`); die Links nennen HTTPS nur, wenn es eingerichtet ist.
 
 ### Darstellung
 

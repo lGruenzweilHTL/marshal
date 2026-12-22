@@ -88,7 +88,8 @@ internal static partial class SetupStateReader
     {
         draft.Language = Or(config.Text("owner.language"), "en");
         draft.HaUrl = config.Text("ha.url");
-        draft.HaTimeZone = config.Text("instance.timeZone");
+        draft.InstalledTimeZone = config.Text("instance.timeZone");
+        draft.PublicUrl = config.Text("notifications.publicUrl");
         draft.Demo = config.Flag("demo.enabled");
         foreach (ConfigDocument provider in config.Items("auth.providers").Where(provider => provider.Text("name") == "local"))
             draft.ServerDomain = provider.Text("serverDomain");

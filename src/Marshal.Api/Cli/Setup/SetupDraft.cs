@@ -108,6 +108,18 @@ internal sealed record SetupDraft
     /// <summary>The host's time zone (used when Home Assistant gives none).</summary>
     public string HostTimeZone { get; set; } = "";
 
+    /// <summary>The time zone an existing install is set to. It stays: only the operator changes it.</summary>
+    public string InstalledTimeZone { get; set; } = "";
+
+    /// <summary>The answers of the install that is changed (null for a new one), to tell which answers are different.</summary>
+    public SetupDraft? Installed { get; set; }
+
+    /// <summary>True when Marshal is reached the way it is installed, so what was worked out from those answers (and tuned since) stays.</summary>
+    public bool ReachIsInstalled => Installed is { } old
+        && (Reach, HostAddress, HttpsPort, PublicDomain) == (old.Reach, old.HostAddress, old.HttpsPort, old.PublicDomain)
+        && (ProxyLocation, ProxyNetwork, ProxySubnet, ProxyAddress) == (old.ProxyLocation, old.ProxyNetwork, old.ProxySubnet, old.ProxyAddress)
+        && (Reach != "lan" || (old.LocalCertificate && old.LocalNames.Count > 0));
+
     public bool Demo { get; set; }
 
     /// <summary>True when admins may change the configuration in the web UI: <c>config/</c> is writable for Marshal.</summary>

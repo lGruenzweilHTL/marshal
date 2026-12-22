@@ -10,9 +10,13 @@
 #   --rollback       go back to the state before the last update (compose.yaml and config/ from backups/)
 #
 # It reads the version from the image tag of the marshal service in compose.yaml, shows the changelog sections in between,
-# backs up (marshal backup in the running container, plus compose.yaml and config/ into backups/<date>/), applies config
-# changes in a one-shot container of the new image, changes only that image tag, restarts and waits for GET /health.
-# When something fails it puts the old files back and starts the old version again.
+# backs up (marshal backup in the running container, plus compose.yaml, config/ and the proxy files into backups/<date>/),
+# applies config changes in a one-shot container of the new image, changes the image tag, moves compose.yaml and config/ to the
+# layout of the new release without questions (marshal init --upgrade: a 0.2.0 LAN install gets HTTPS of its own; an edited
+# compose.yaml is never overwritten, the new one is written to compose.yaml.new), restarts and waits for GET /health. After that
+# it tests the links, runs marshal check and prints what is not working yet: those are warnings, never a reason to roll back.
+# When something fails before that it puts the old files back (compose.yaml, config/, the Caddyfile) and starts the old version
+# again. Exit code: 0 when the update is done (also with warnings), 1 when it failed or was rolled back, 130 when interrupted.
 #
 # Needs: Docker with Compose, curl, and Marshal running (the backup runs inside it).
 #
@@ -20,6 +24,9 @@
 # MARSHAL_ASSET_BASE replaces the base of the release downloads (<base>/v<version>/update.sh), and
 # MARSHAL_HEALTH_TIMEOUT sets the seconds to wait for /health (default 180).
 #
+# The blocks copied from scripts/ set more variables than each of the two scripts reads.
+# shellcheck disable=SC2034
+
 # The release replaces the placeholder in the next line with the version; marshal init does the same when it copies this file.
 MARSHAL_VERSION=__VERSION__
 
@@ -29,6 +36,10 @@ releases_url=${MARSHAL_RELEASES_URL:-https://api.github.com/repos/lGruenzweilHTL
 asset_base=${MARSHAL_ASSET_BASE:-https://github.com/lGruenzweilHTL/marshal/releases/download}
 health_timeout=${MARSHAL_HEALTH_TIMEOUT:-180}
 guide=https://lgruenzweilhtl.github.io/marshal/guides/backups-and-restore/
+docs=https://lgruenzweilhtl.github.io/marshal/getting-started/requirements/
+upgrade_result=.marshal-upgrade-result
+# The files the layout step may write besides compose.yaml and config/: put back from the backup, or removed when the update made them.
+layout_files="compose.yaml.new caddy/Caddyfile caddy/Caddyfile.new"
 
 # The look of the wizard: copied from scripts/style.sh (a test keeps the copies equal).
 # --- style:begin
@@ -73,12 +84,16 @@ ui_summary() { printf '%s  %s\n' "$(ui_paint gray └)" "$(ui_strong "$1")"; }
 # --- style:end
 tmp=${MARSHAL_UPDATE_TMP:-}
 [ -n "$tmp" ] || tmp=$(mktemp -d)
-cleanup() { rm -rf "$tmp"; }
+cleanup() {
+  rm -f "$upgrade_result"
+  rm -rf "$tmp"
+}
 trap cleanup EXIT
 
 # 0 while nothing of the install was changed; 1 from the first change until the update succeeded.
 touched=0
 config_touched=0
+update_since=
 backup_dir=
 data_backup=
 current=
@@ -191,6 +206,367 @@ wait_healthy() {
 }
 # --- health:end
 
+# The host facts: copied from scripts/hostfacts.sh (a test keeps the copies equal).
+# --- hostfacts:begin
+# ---- Host facts: only the host knows them, the wizard runs in a container. All of them answer nothing when unknown.
+
+etc_dir=${MARSHAL_TEST_ETC:-/etc}
+proc_dir=${MARSHAL_TEST_PROC:-/proc}
+
+host_os() { uname -s 2>/dev/null || printf 'unknown'; }
+
+# valid_ipv4 <text>: 0 for a.b.c.d with every part 0 to 255.
+valid_ipv4() {
+  [ -n "$1" ] || return 1
+  printf '%s\n' "$1" | awk -F. 'NF == 4 { for (i = 1; i <= 4; i++) if ($i !~ /^[0-9]+$/ || $i > 255) exit 1; exit 0 } { exit 1 }'
+}
+
+# ip_in_cidr <address> <a.b.c.d/n>
+ip_in_cidr() {
+  awk -v ip="$1" -v cidr="$2" '
+    function num(a,  p) { split(a, p, "."); return ((p[1] * 256 + p[2]) * 256 + p[3]) * 256 + p[4] }
+    BEGIN { split(cidr, c, "/"); size = 2 ^ (32 - c[2]); start = int(num(c[1]) / size) * size; n = num(ip); exit !(n >= start && n < start + size) }'
+}
+
+# cidr_overlap <a.b.c.d/n> <a.b.c.d/n>: 0 when the two networks share an address.
+cidr_overlap() {
+  awk -v a="$1" -v b="$2" '
+    function num(x,  p) { split(x, p, "."); return ((p[1] * 256 + p[2]) * 256 + p[3]) * 256 + p[4] }
+    function first(c,  q, s) { split(c, q, "/"); s = 2 ^ (32 - q[2]); return int(num(q[1]) / s) * s }
+    function size(c,  q) { split(c, q, "/"); return 2 ^ (32 - q[2]) }
+    BEGIN { exit !(first(a) < first(b) + size(b) && first(b) < first(a) + size(a)) }'
+}
+
+# The IPv4 subnets of the Docker bridge networks, one per line.
+docker_subnets() {
+  for net in $(docker network ls --filter driver=bridge --format '{{.Name}}' 2>/dev/null || true); do
+    for subnet in $(docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}' "$net" 2>/dev/null || true); do
+      case $subnet in *:* | '') ;; *) printf '%s\n' "$subnet" ;; esac
+    done
+  done
+}
+
+# The LAN address: the source address of the route to the internet (nothing is sent), else the first address outside the Docker networks.
+host_address() {
+  addr=
+  case $(host_os) in
+    Darwin)
+      iface=$(route -n get default 2>/dev/null | awk '/interface:/ { print $2; exit }') || iface=
+      [ -z "$iface" ] || addr=$(ipconfig getifaddr "$iface" 2>/dev/null) || addr=
+      ;;
+    *)
+      addr=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{ for (i = 1; i < NF; i++) if ($i == "src") { print $(i + 1); exit } }') || addr=
+      ;;
+  esac
+  if ! valid_ipv4 "$addr"; then
+    addr=
+    subnets=$(docker_subnets)
+    for candidate in $(hostname -I 2>/dev/null || true); do
+      valid_ipv4 "$candidate" || continue
+      inside=0
+      for subnet in $subnets 172.17.0.0/16; do
+        if ip_in_cidr "$candidate" "$subnet"; then inside=1; break; fi
+      done
+      [ "$inside" = 1 ] || { addr=$candidate; break; }
+    done
+  fi
+  [ -z "$addr" ] || printf '%s\n' "$addr"
+}
+
+host_name() {
+  name=$(hostname -s 2>/dev/null || hostname 2>/dev/null || true)
+  printf '%s\n' "$name"
+}
+
+# The IANA time zone of the host; only a plausible name is passed on.
+host_timezone() {
+  tz=
+  case ${TZ:-} in */*) tz=${TZ#:} ;; esac
+  [ -n "$tz" ] || tz=$(timedatectl show -p Timezone --value 2>/dev/null) || tz=
+  if [ -z "$tz" ] && [ -r "$etc_dir/timezone" ]; then tz=$(head -n 1 "$etc_dir/timezone"); fi
+  if [ -z "$tz" ]; then
+    link=$(readlink "$etc_dir/localtime" 2>/dev/null) || link=
+    case $link in */zoneinfo/*) tz=${link#*/zoneinfo/} ;; esac
+  fi
+  case $tz in
+    '' | *[!A-Za-z0-9_+/-]*) ;;
+    *) printf '%s\n' "$tz" ;;
+  esac
+}
+
+# yes when Docker has the NVIDIA runtime, else no.
+host_gpu() {
+  runtimes=$(docker info --format '{{range $name, $runtime := .Runtimes}}{{$name}} {{end}}' 2>/dev/null) || runtimes=
+  case " $runtimes" in *" nvidia "*) printf 'yes\n' ;; *) printf 'no\n' ;; esac
+}
+
+# host_free_disk_gb <install folder>: whole GB free where Docker keeps its data (the models go there), else in the install folder.
+host_free_disk_gb() {
+  docker_root=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null) || docker_root=
+  for path in "$docker_root" "$1"; do
+    [ -n "$path" ] && [ -d "$path" ] || continue
+    kb=$(df -Pk "$path" 2>/dev/null | awk 'NR == 2 { print $4 }') || kb=
+    case $kb in '' | *[!0-9]*) continue ;; esac
+    printf '%s\n' "$((kb / 1048576))"
+    return 0
+  done
+  return 0
+}
+
+host_memory_gb() {
+  if [ -r "$proc_dir/meminfo" ]; then
+    kb=$(awk '/^MemTotal:/ { print $2; exit }' "$proc_dir/meminfo")
+    case $kb in '' | *[!0-9]*) return 0 ;; esac
+    printf '%s\n' "$(((kb + 524288) / 1048576))"
+  else
+    bytes=$(sysctl -n hw.memsize 2>/dev/null) || bytes=
+    case $bytes in '' | *[!0-9]*) return 0 ;; esac
+    printf '%s\n' "$(((bytes + 536870912) / 1073741824))"
+  fi
+}
+
+# TCP ports something on the host listens on: sorted, without duplicates, separated by commas.
+host_used_ports() {
+  if command -v ss >/dev/null 2>&1; then
+    ports=$(ss -ltn 2>/dev/null | awk 'NR > 1 { n = split($4, a, ":"); print a[n] }')
+  elif command -v lsof >/dev/null 2>&1; then
+    ports=$(lsof -nP -iTCP -sTCP:LISTEN 2>/dev/null | awk 'NR > 1 { n = split($9, a, ":"); print a[n] }')
+  elif command -v netstat >/dev/null 2>&1; then
+    ports=$(netstat -an 2>/dev/null | awk '/LISTEN/ { n = split($4, a, /[.:]/); print a[n] }')
+  else
+    return 0
+  fi
+  printf '%s\n' "$ports" | grep -E '^[0-9]+$' | sort -un | paste -sd, - || true
+}
+
+# The Docker bridge networks as name=subnet,name=subnet: a reverse proxy in a container is found by its network.
+host_networks() {
+  out=
+  for net in $(docker network ls --filter driver=bridge --format '{{.Name}}' 2>/dev/null || true); do
+    case $net in *,* | *=*) continue ;; esac
+    for subnet in $(docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}' "$net" 2>/dev/null || true); do
+      case $subnet in *:* | '') ;; *) out="$out${out:+,}$net=$subnet"; break ;; esac
+    done
+  done
+  [ -z "$out" ] || printf '%s\n' "$out"
+}
+
+# The networks the host reaches through routes (VPNs, other LANs).
+host_routes() {
+  case $(host_os) in
+    Darwin) netstat -rn -f inet 2>/dev/null | awk '$1 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+\/[0-9]+$/ { print $1 }' ;;
+    *) ip -4 route show 2>/dev/null | awk '$1 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+\/[0-9]+$/ { print $1 }' ;;
+  esac
+}
+
+# A /24 for Marshal's own Docker network (a fixed list: the first that no Docker network and no route uses); nothing when all are taken.
+free_subnet() {
+  used=$(
+    docker_subnets
+    host_routes
+  )
+  for n in 77 78 79 80 81 82 83 84 85 86; do
+    candidate=172.29.$n.0/24
+    taken=0
+    for other in $used; do
+      if cidr_overlap "$candidate" "$other"; then taken=1; break; fi
+    done
+    [ "$taken" = 1 ] || { printf '%s\n' "$candidate"; return 0; }
+  done
+  return 0
+}
+
+facts_address=
+facts_name=
+facts_timezone=
+facts_gpu=
+facts_disk=
+facts_memory=
+facts_ports=
+facts_networks=
+facts_subnet=
+
+collect_host_facts() {
+  facts_address=$(host_address)
+  facts_name=$(host_name)
+  facts_timezone=$(host_timezone)
+  facts_gpu=$(host_gpu)
+  facts_disk=$(host_free_disk_gb "$1")
+  facts_memory=$(host_memory_gb)
+  facts_ports=$(host_used_ports)
+  facts_networks=$(host_networks)
+  facts_subnet=$(free_subnet)
+}
+# --- hostfacts:end
+
+# The checks after the start: copied from scripts/checks.sh (a test keeps the copies equal).
+# --- checks:begin
+open_problems=
+problem_count=0
+
+# add_problem <what is wrong> <how to fix it>: remembered for the ending, which then says "open problems" and exits with 2.
+add_problem() {
+  problem_count=$((problem_count + 1))
+  open_problems="$open_problems$1	$2
+"
+}
+
+# probe_link <url>: 0 when <url>api/v1/auth/antiforgery answers 200 with a trusted certificate, 2 when it answers only when the
+# certificate is not checked, 1 when nothing answers, 3 when there is no tool to ask with.
+probe_link() {
+  probe_target=${1}api/v1/auth/antiforgery
+  if command -v curl >/dev/null 2>&1; then
+    code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$probe_target" 2>/dev/null) || code=000
+    [ "$code" != 200 ] || return 0
+    code=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 10 "$probe_target" 2>/dev/null) || code=000
+    [ "$code" = 200 ] && return 2
+    return 1
+  elif command -v wget >/dev/null 2>&1; then
+    wget -q -O /dev/null -T 10 "$probe_target" 2>/dev/null && return 0
+    wget -q -O /dev/null -T 10 --no-check-certificate "$probe_target" 2>/dev/null && return 2
+    return 1
+  fi
+  return 3
+}
+
+setup_code=
+account_exists=no
+
+# The setup code: the code alone on line 2 of the output; no line 2 when the account exists already.
+fetch_setup_code() {
+  out=$(docker compose exec -T marshal marshal setup-code 2>/dev/null </dev/null) || out=
+  case $out in
+    "Setup code"*) setup_code=$(printf '%s\n' "$out" | sed -n '2p') ;;
+    *"already exists"*) account_exists=yes ;;
+  esac
+  [ -n "$setup_code" ] || [ "$account_exists" = yes ] || add_problem "No setup code could be created." "docker compose exec marshal marshal setup-code"
+}
+
+# Tests every link of the wizard's result; the ones that answer are offered in the ending.
+tested_links=
+test_links() {
+  ui_gap
+  ui_open "Links"
+  tries=5
+  [ "$r_reach" = lan ] || tries=20
+  while IFS= read -r link; do
+    [ -n "$link" ] || continue
+    attempt=0
+    while :; do
+      status=0
+      probe_link "$link" || status=$?
+      [ "$status" = 1 ] || break
+      attempt=$((attempt + 1))
+      [ "$attempt" -lt "$tries" ] || break
+      sleep 3
+    done
+    case $status in
+      0 | 3)
+        if [ "$status" = 0 ]; then ui_gutter "$link answers."; else ui_gutter "$link was not tested: neither curl nor wget is installed."; fi
+        tested_links="$tested_links$link
+"
+        ;;
+      2)
+        if [ "$r_reach" = lan ]; then ui_gutter "$link answers (with Marshal's own certificate)."; else ui_gutter "$link answers, but its certificate is not trusted."; fi
+        tested_links="$tested_links$link
+"
+        if [ "$r_reach" != lan ]; then
+          add_problem "$link answers, but its certificate is not trusted (the proxy may still be getting one)." "Wait a minute and open it again; with the bundled proxy, docker compose logs caddy shows the progress."
+        fi
+        ;;
+      *)
+        ui_warn "$link does not answer."
+        add_problem "$link does not answer." "Look at: docker compose logs marshal, and at the address, the port and the proxy ($docs)"
+        ;;
+    esac
+  done <<EOF
+$r_links
+EOF
+}
+
+# Runs `marshal check` in the container and files every failed line as a problem.
+run_check() {
+  ui_gap
+  ui_open "Check"
+  ui_gutter "$(ui_paint gray "\$ docker compose exec -T marshal marshal check")"
+  attempt=1
+  while :; do
+    status=0
+    docker compose exec -T marshal marshal check >"$tmp/check.out" 2>"$tmp/check.err" </dev/null || status=$?
+    if [ "$status" = 2 ] && [ "$attempt" = 1 ]; then
+      # A model that is still loading needs a moment.
+      ui_gutter "$(ui_paint gray "Something did not answer yet; trying once more in 15 seconds.")"
+      sleep 15
+      attempt=2
+      continue
+    fi
+    break
+  done
+  while IFS= read -r line; do
+    case $line in
+      '[FAIL]'*)
+        message=${line#\[FAIL\] }
+        ui_warn "$message"
+        # The check names its own fix at the end of the line.
+        case $message in
+          *" Fix: "*) add_problem "${message%% Fix: *}" "${message#* Fix: }" ;;
+          *) add_problem "$message" "Then run: docker compose exec marshal marshal check" ;;
+        esac
+        ;;
+      '') ;;
+      *) ui_gutter "$line" ;;
+    esac
+  done <"$tmp/check.out"
+  if [ "$status" != 0 ] && [ "$status" != 2 ]; then
+    while IFS= read -r line; do ui_gutter "$line"; done <"$tmp/check.err"
+    add_problem "marshal check did not run (exit code $status)." "docker compose exec marshal marshal check"
+  fi
+}
+
+# The result of the setup or the upgrade (key=value lines, no secrets): what the start and the ending need.
+r_changed=yes
+r_reach=
+r_http=8080
+r_token_url=
+r_links=
+r_models=
+r_todo=
+r_layout=
+r_https=
+
+read_result() {
+  [ -f "$1" ] || return 1
+  r_changed=yes
+  r_reach=''
+  r_http=8080
+  r_token_url=''
+  r_links=''
+  r_models=''
+  r_todo=''
+  r_layout=''
+  r_https=''
+  while IFS= read -r line || [ -n "$line" ]; do
+    key=${line%%=*}
+    value=${line#*=}
+    case $key in
+      changed) r_changed=$value ;;
+      reach) r_reach=$value ;;
+      http_port) r_http=$value ;;
+      token_url) r_token_url=$value ;;
+      link) r_links="$r_links$value
+" ;;
+      ollama_model) r_models="$r_models$value
+" ;;
+      todo) r_todo="$r_todo$value
+" ;;
+      layout) r_layout=$value ;;
+      https) r_https=$value ;;
+    esac
+  done <"$1"
+  return 0
+}
+# --- checks:end
+
 print_database_steps() {
   ui_warn "The new version may already have changed the database. If the old version does not run cleanly, restore the database from the backup made before the update:"
   ui_gutter "docker compose stop marshal"
@@ -200,9 +576,19 @@ print_database_steps() {
   ui_info "Details: $guide"
 }
 
-# Puts compose.yaml (and config/ when it was changed) back from backups/<stamp>/, starts the old version and reports.
+# save_layout_files: the files the layout step may write, copied to the backup when they exist. The marker says that this backup
+# knows them, so that a file missing from it is a file the update made.
+save_layout_files() {
+  : >"$backup_dir/.layout-files-saved" || return 1
+  [ ! -f compose.yaml.new ] || cp -p compose.yaml.new "$backup_dir/compose.yaml.new" || return 1
+  [ ! -d caddy ] || cp -pR caddy "$backup_dir/caddy" || return 1
+}
+
+# Puts compose.yaml (and config/ when it was changed) back from backups/<stamp>/, with the proxy files of the layout step: what the
+# backup holds is put back, what the update made is removed, and what was never named stays (your own files).
 restore_files() {
   [ -f "$backup_dir/compose.yaml" ] || return 1
+  # The content is copied into the file that is there, so its owner and mode stay.
   cat "$backup_dir/compose.yaml" >compose.yaml
   if [ "$config_touched" = 1 ] && [ -d "$backup_dir/config" ]; then
     # In place: the running container has config/ mounted, and a new folder would leave it looking at the old one.
@@ -211,6 +597,17 @@ restore_files() {
       rm -rf "$entry"
     done
     cp -pR "$backup_dir/config/." config/
+  fi
+  for entry in $layout_files; do
+    if [ -f "$backup_dir/$entry" ]; then
+      mkdir -p "$(dirname "$entry")"
+      cat "$backup_dir/$entry" >"$entry"
+    elif [ -f "$backup_dir/.layout-files-saved" ] && [ -f "$entry" ]; then
+      rm -f "$entry"
+    fi
+  done
+  if [ -f "$backup_dir/.layout-files-saved" ] && [ ! -d "$backup_dir/caddy" ]; then
+    rmdir caddy 2>/dev/null || true
   fi
 }
 
@@ -221,8 +618,13 @@ rollback() {
     ui_summary "Nothing was changed."
     exit 1
   fi
+  # Only what the new version logged counts: the old container's own start logged its migrations long ago. When the log cannot be read, assume the worst.
   migrated=0
-  docker compose logs --no-color marshal 2>&1 | grep -q 'Applied [0-9][0-9]* pending database migrations' && migrated=1 || true
+  if docker compose logs --no-color --since "$update_since" marshal >"$tmp/rollback.logs" 2>&1; then
+    ! grep -q 'Applied [0-9][0-9]* pending database migrations' "$tmp/rollback.logs" || migrated=1
+  else
+    migrated=1
+  fi
   ui_warn "Putting back compose.yaml and config/ and starting $current again."
   if ! restore_files; then
     ui_error "The copy in $backup_dir is missing; restore compose.yaml and config/ by hand."
@@ -264,7 +666,7 @@ while [ $# -gt 0 ]; do
     --yes | -y) assume_yes=1; shift ;;
     --rollback) rollback_only=1; shift ;;
     --resumed) resumed=1; shift ;;
-    --help | -h) sed -n '2,21p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --help | -h) sed -n '2,18p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) fail "Unknown option $1." "See --help." ;;
   esac
 done
@@ -296,11 +698,14 @@ printf '%s' "$current" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || fail "Cannot rea
 if [ "$rollback_only" = 1 ]; then
   [ -d backups ] || fail "There is no backups/ folder: nothing to roll back to."
   last=
+  # The installer saves files here too when it changes settings: only a copy with another version is from before an update.
   for saved in backups/*/; do
+    [ -f "$saved/compose.yaml" ] || continue
+    ! grep -qF "$image_repo:$current" "$saved/compose.yaml" || continue
     last=${saved#backups/}
     last=${last%/}
   done
-  [ -n "$last" ] && [ -f "backups/$last/compose.yaml" ] || fail "backups/ has no saved compose.yaml."
+  [ -n "$last" ] || fail "backups/ has no saved compose.yaml from before an update."
   backup_dir=backups/$last
   previous=$(awk -v n="$image_line" 'NR == n' "$backup_dir/compose.yaml")
   ui_info "Saved state: $backup_dir ($(printf '%s' "$previous" | sed 's/^ *//'))"
@@ -416,13 +821,14 @@ data_backup=$(tail -n 1 "$tmp/backup.out")
 data_backup=${data_backup##*/}
 [ -n "$data_backup" ] || fail "marshal backup printed no folder." "Nothing was changed."
 ui_gutter "Data backup: /data/backups/$data_backup"
-if ! { mkdir -p "$backup_dir" && cp -p compose.yaml "$backup_dir/compose.yaml" && cp -pR config "$backup_dir/config"; }; then
+if ! { mkdir -p "$backup_dir" && cp -p compose.yaml "$backup_dir/compose.yaml" && cp -pR config "$backup_dir/config" && save_layout_files; }; then
   rm -rf "$backup_dir"
-  fail "Could not copy compose.yaml and config/ to $backup_dir." "Nothing was changed."
+  fail "Could not copy compose.yaml, config/ and the proxy files to $backup_dir." "Nothing was changed."
 fi
 ui_gutter "Files: $backup_dir"
 
 touched=1
+update_since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
 ui_gap
 ui_open "Config"
@@ -441,6 +847,35 @@ changed=$(diff compose.yaml "$tmp/compose.new" | grep -c '^>' || true)
 cat "$tmp/compose.new" >compose.yaml
 ui_gutter "compose.yaml: $(printf '%s' "$old_line" | sed 's/^ *//') -> $(awk -v n="$image_line" 'NR == n { sub(/^ */, ""); print }' compose.yaml)"
 
+# The layout of the new release. It runs after the image line is changed, so the install already names the version that runs init.
+ui_gap
+ui_open "Layout"
+collect_host_facts "$PWD"
+set -- --upgrade --out /out --host-uid "$(id -u)" --host-gid "$(id -g)" --result "/out/$upgrade_result"
+[ -z "$facts_address" ] || set -- "$@" --host-address "$facts_address"
+[ -z "$facts_name" ] || set -- "$@" --host-name "$facts_name"
+[ -z "$facts_ports" ] || set -- "$@" --used-ports "$facts_ports"
+layout_status=0
+rm -f "$upgrade_result"
+run docker run --rm --user 0 -v "$PWD:/out" "$new_image" init "$@" || layout_status=$?
+case $layout_status in
+  0 | 3) ;;
+  *) rollback "Moving compose.yaml to the layout of $target failed." ;;
+esac
+read_result "$upgrade_result" || rollback "The layout step of $target wrote no result."
+rm -f "$upgrade_result"
+case $r_https in
+  edited)
+    add_problem "Your compose.yaml was edited, so it keeps its content and Marshal's own HTTPS is not set up." "Merge compose.yaml.new into compose.yaml (diff compose.yaml compose.yaml.new), set the keys named above in config/marshal.yaml, then run: docker compose up -d"
+    ;;
+  port)
+    add_problem "Port 8443 is in use on this host, so Marshal's own HTTPS is not set up (logins need HTTPS)." "Free the port, then run the installer of $target in this folder: curl -fsSL $asset_base/v$target/install.sh | sh -s -- --dir $PWD (it asks for another port if you like)"
+    ;;
+esac
+if [ "$r_layout" = edited ] && [ "$r_https" != edited ]; then
+  add_problem "Your compose.yaml was edited, so it keeps its content; the layout of $target is in compose.yaml.new." "Merge it (diff compose.yaml compose.yaml.new), then run: docker compose up -d"
+fi
+
 ui_gap
 ui_open "Restart"
 run docker compose up -d || rollback "docker compose up failed."
@@ -452,6 +887,51 @@ if ! cmp -s "$self" update.sh 2>/dev/null; then
   cp "$self" update.sh.next && chmod +x update.sh.next && mv update.sh.next update.sh || true
 fi
 
+# Marshal is healthy: what follows is information. A failure here is a warning with its fix, never a rollback.
+test_links
+run_check
+fetch_setup_code
+
 ui_gap
-ui_info "Backups: /data/backups/$data_backup (data), $backup_dir (compose.yaml and config/)"
-ui_summary "Marshal is now at $target."
+if [ "$problem_count" -eq 0 ]; then ui_open "Marshal $target is running"; else ui_open "Marshal $target is running, with open problems"; fi
+if [ -n "$tested_links" ]; then
+  if [ -n "$setup_code" ]; then
+    ui_gutter "Open one of these and create the admin account:"
+  elif [ "$account_exists" = yes ]; then
+    ui_gutter "The admin account exists already. Open:"
+  else
+    ui_gutter "Open:"
+  fi
+  while IFS= read -r link; do
+    [ -n "$link" ] || continue
+    if [ -n "$setup_code" ]; then ui_gutter "  ${link}setup#code=$setup_code"; else ui_gutter "  $link"; fi
+  done <<EOF
+$tested_links
+EOF
+fi
+[ -z "$setup_code" ] || ui_gutter "Setup code: $setup_code (works once; a new one: docker compose exec marshal marshal setup-code)"
+if [ "$r_reach" = lan ] && [ "$r_https" = on ]; then
+  ui_muted "Your browser warns about the certificate once per device: Marshal made it itself. Accept it, or install the root certificate: docker compose exec -T marshal marshal tls export"
+fi
+if [ -n "$r_token_url" ]; then
+  ui_gutter "Home Assistant and other clients with a token keep using $r_token_url (plain HTTP)."
+fi
+if [ "$problem_count" -gt 0 ]; then
+  ui_gap
+  ui_open "Open problems"
+  while IFS="	" read -r what fix; do
+    [ -n "$what" ] || continue
+    ui_warn "$what"
+    [ -z "$fix" ] || ui_gutter "  Fix: $fix"
+  done <<EOF
+$open_problems
+EOF
+fi
+
+ui_gap
+ui_info "Backups: /data/backups/$data_backup (data), $backup_dir (compose.yaml, config/ and the proxy files)"
+if [ "$problem_count" -eq 0 ]; then
+  ui_summary "Marshal is now at $target."
+else
+  ui_summary "Marshal is now at $target, with $problem_count open problem$([ "$problem_count" -eq 1 ] || printf s)."
+fi

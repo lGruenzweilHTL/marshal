@@ -84,10 +84,10 @@ internal sealed class SetupRenderer(IYamlPatcher patcher, string exampleDirector
         return a.Secrets.ContainsKey(SetupWizard.EmbeddingKey) ? SetupWizard.EmbeddingKey : null;
     }
 
-    // Home Assistant's time zone, else the host's; one that this system does not know is left out (the instance then uses UTC).
+    // The one an install already has, else Home Assistant's, else the host's; one that this system does not know is left out (the instance then uses UTC).
     private static string? TimeZone(SetupDraft a)
     {
-        string zone = a.HaTimeZone.Length > 0 ? a.HaTimeZone : a.HostTimeZone;
+        string zone = a.InstalledTimeZone.Length > 0 ? a.InstalledTimeZone : a.HaTimeZone.Length > 0 ? a.HaTimeZone : a.HostTimeZone;
         return zone.Length > 0 && TimeZoneInfo.TryFindSystemTimeZoneById(zone, out _) ? zone : null;
     }
 

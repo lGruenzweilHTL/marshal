@@ -23,7 +23,11 @@ internal static class ComposeRenderer
     // Docker keeps every log line of a container forever by default: 3 files of 10 MB per service are enough.
     private const string Logging = "    logging:\n      driver: json-file\n      options:\n        max-size: \"10m\"\n        max-file: \"3\"\n";
 
-    public static string Compose(SetupDraft a, string tag)
+    /// <param name="a">The answers.</param>
+    /// <param name="tag">The image tag.</param>
+    /// <param name="writtenBy">The version named in the header, which decides the layout the file is read as later; the image tag unless
+    /// an upgrade writes the layout of a release while the image line still names another.</param>
+    public static string Compose(SetupDraft a, string tag, string? writtenBy = null)
     {
         bool ollama = new[] { a.ModelEndpoint, a.EmbeddingEndpoint }.Any(IsOllamaService);
         string[] secrets = [.. a.Secrets.Keys.Order(StringComparer.Ordinal)];
@@ -31,7 +35,7 @@ internal static class ComposeRenderer
 
         var text = new StringBuilder();
         text.Append(CultureInfo.InvariantCulture, $"""
-            # Written by `marshal init` for Marshal {tag}. Marshal and its data volume, with the secrets in ./secrets as Docker secrets
+            # Written by `marshal init` for Marshal {writtenBy ?? tag}. Marshal and its data volume, with the secrets in ./secrets as Docker secrets
             # (files, never part of ./config). Update with ./update.sh; to pin another version change the image tag.
             services:
               marshal:
@@ -238,9 +242,10 @@ internal static class ComposeRenderer
     public static string ComposeOf(string writtenBy, SetupDraft a) => ComposeOf(writtenBy, a, writtenBy);
 
     /// <summary>The template of the version <paramref name="writtenBy"/>, with <paramref name="tag"/> as the image tag.</summary>
-    public static string ComposeOf(string writtenBy, SetupDraft a, string tag) => IsBefore030(writtenBy) ? Compose020(a, tag) : Compose(a, tag);
+    public static string ComposeOf(string writtenBy, SetupDraft a, string tag) => IsLegacyLayout(writtenBy) ? Compose020(a, tag) : Compose(a, tag);
 
-    private static bool IsBefore030(string tag) =>
+    /// <summary>True for a file written before 0.3.0: no HTTPS port, no log rotation.</summary>
+    public static bool IsLegacyLayout(string tag) =>
         Version.TryParse(tag.Split('-', '+')[0], out Version? version) && version < new Version(0, 3, 0);
 
     // The comment must be a recipe that works: rw, the group under group_add (unless it is Marshal's own), and the folder's group.

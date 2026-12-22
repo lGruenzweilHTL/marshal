@@ -12,20 +12,31 @@ namespace Marshal.Api.Cli.Setup;
 [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
 internal static class InstallResult
 {
-    public static void Write(string? path, SetupDraft draft, string hostAddress, bool changed)
+    public static void Write(string? path, SetupDraft draft, string hostAddress, bool changed, UpgradeOutcome? upgrade = null)
     {
         if (path is null)
             return;
 
-        File.WriteAllText(path, Render(draft, hostAddress, changed));
+        File.WriteAllText(path, Render(draft, hostAddress, changed, upgrade));
     }
 
-    public static string Render(SetupDraft draft, string hostAddress, bool changed)
+    /// <summary>What <c>marshal init --upgrade</c> did with the layout, for <c>update.sh</c>.</summary>
+    /// <param name="Layout"><c>upgraded</c>, <c>current</c> (nothing to do) or <c>edited</c> (the new layout is in <c>compose.yaml.new</c>).</param>
+    /// <param name="Https"><c>on</c>, <c>port</c> (the port is taken), <c>edited</c> (not applied because <c>compose.yaml</c> was edited) or <c>no</c> (not part of this install).</param>
+    internal sealed record UpgradeOutcome(string Layout, string Https);
+
+    public static string Render(SetupDraft draft, string hostAddress, bool changed, UpgradeOutcome? upgrade = null)
     {
         var text = new StringBuilder();
         void Line(string key, string value) => text.Append(key).Append('=').Append(value.Replace('\n', ' ')).Append('\n');
 
         Line("changed", changed ? "yes" : "no");
+        if (upgrade is not null)
+        {
+            Line("layout", upgrade.Layout);
+            Line("https", upgrade.Https);
+        }
+
         Line("reach", draft.Reach);
         Line("http_port", draft.HttpPort.ToString(CultureInfo.InvariantCulture));
         if (draft.LocalCertificate)
