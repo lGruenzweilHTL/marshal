@@ -148,6 +148,21 @@ public sealed class InitCommandTests : IDisposable
         Assert.False(Directory.Exists(_out));
     }
 
+    [Theory]
+    [InlineData("marshal.test:9443")]
+    [InlineData("")]
+    public void NonInteractive_ProxyWithAnInvalidOrMissingDomain_FailsNamingTheAnswer_NoStackTrace(string domain)
+    {
+        string[] domainOption = domain.Length == 0 ? [] : ["--public-domain", domain];
+
+        int exit = Command().Run(["--out", _out, "--non-interactive", "--reach", "proxy", "--proxy-location", "host", .. domainOption]);
+
+        Assert.Equal(1, exit);
+        Assert.Contains("publicDomain", _terminal.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Exception", _terminal.Output, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(_out));
+    }
+
     [Fact]
     public void NonInteractive_HostFacts_FeedTheLanAddressAndTheNames()
     {

@@ -271,7 +271,11 @@ internal sealed class ReachStep(HostFacts host) : ISetupStep
 
     private void PlanProxy(SetupDraft draft, ISetupPrompter prompter)
     {
-        Uri url = draft.PublicDomain.Contains("://", StringComparison.Ordinal) ? new Uri(draft.PublicDomain) : new Uri($"https://{draft.PublicDomain}/");
+        // A missing or invalid answer was reported by the prompter (the run fails after the last step): nothing to plan from it.
+        string address = draft.PublicDomain.Contains("://", StringComparison.Ordinal) ? draft.PublicDomain : $"https://{draft.PublicDomain}/";
+        if (!Uri.TryCreate(address, UriKind.Absolute, out Uri? url))
+            return;
+
         draft.PublicUrl = url.GetLeftPart(UriPartial.Path).EndsWith('/') ? url.GetLeftPart(UriPartial.Path) : url.GetLeftPart(UriPartial.Path) + "/";
         draft.PathBase = url.AbsolutePath.TrimEnd('/');
         draft.ServerDomain = RealName(url.Host);
