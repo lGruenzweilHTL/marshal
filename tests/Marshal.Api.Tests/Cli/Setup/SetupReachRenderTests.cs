@@ -94,6 +94,24 @@ public sealed class SetupReachRenderTests
             Assert.Contains("reverse_proxy marshal:8080", result.Files["caddy/Caddyfile"].Content, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [MemberData(nameof(Ways))]
+    public void EveryService_RotatesItsLogs(string way)
+    {
+        Result result = Install(For(way));
+
+        YamlMappingNode services = Map(result.Compose, "services");
+        Assert.NotEmpty(services.Children);
+        foreach ((YamlNode name, YamlNode service) in services.Children)
+        {
+            YamlMappingNode logging = Map(service, "logging");
+            Assert.Equal("json-file", ((YamlScalarNode)logging["driver"]).Value);
+            YamlMappingNode options = Map(logging, "options");
+            Assert.Equal(("10m", "3"), (((YamlScalarNode)options["max-size"]).Value, ((YamlScalarNode)options["max-file"]).Value));
+            Assert.NotNull(name);
+        }
+    }
+
     [Fact]
     public void Lan_PublishesTheHttpsPortAndEnablesTheCertificate()
     {

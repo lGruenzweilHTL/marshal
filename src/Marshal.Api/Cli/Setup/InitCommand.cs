@@ -20,7 +20,7 @@ namespace Marshal.Api.Cli.Setup;
 internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, InitEnvironment environment, SetupProbes? probes = null)
 {
     private static readonly string _usage = $$"""
-        Usage: marshal init [--out <dir>] [--force] [--host-uid <uid>] [--host-gid <gid>]
+        Usage: marshal init [--out <dir>] [--force] [--host-uid <uid>] [--host-gid <gid>] [--from-installer] [--result <file>]
                marshal init --non-interactive [--out <dir>] [--answers <file.yaml>] [--<answer> <value>]...
                                                [--secret <name>=@<file> | --secret <name>=-]...
         Answers: language, provider, model-endpoint, fast-model, standard-model, embedding-source (same, bundled or other),
@@ -34,6 +34,8 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
                  --gpu yes|no, --free-disk <GB>, --memory <GB>, --used-ports <p,p,...>, --networks <name=subnet,...>,
                  --network-subnet <subnet pinned for the Marshal network>,
                  --host-gid <primary group of the host user: the group of config/, added to the Marshal container>.
+        --from-installer: install.sh started the wizard and does the rest, so no next steps are printed.
+        --result <file>: writes what install.sh needs after a successful run (ports, links, models) as key=value lines, no secrets.
         Secrets ({{string.Join(", ", SetupWizard.SecretNames)}}) are read from files or standard input, never from options.
         """;
 
@@ -152,6 +154,7 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
         }
 
         Report(reporter, options, answers, outcome);
+        InstallResult.Write(options.ResultFile, answers, options.Host.Address, changed: true);
         return 0;
     }
 
@@ -201,6 +204,7 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
         {
             reporter.Note(SetupNoteKind.Info, "Nothing changed: the answers are what this install already has. No file was written.");
             reporter.End("Nothing to do.");
+            InstallResult.Write(options.ResultFile, answers, options.Host.Address, changed: false);
             return 0;
         }
 
@@ -223,7 +227,7 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
             return 1;
         }
 
-        if (outcome.Changed.Count > 0)
+        if (outcome.Changed.Count > 0 && !options.FromInstaller)
         {
             reporter.Note(SetupNoteKind.Info, "To apply the change: docker compose up -d, then docker compose restart marshal (the settings of config/ are read at the start).");
             string[] pull = [.. PullModels(answers).Except(PullModels(existing.Draft))];
@@ -231,6 +235,7 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
                 reporter.Note(SetupNoteKind.Info, $"Pull the new models: {string.Join(" && ", pull.Select(model => $"docker compose exec ollama ollama pull {model}"))}");
         }
 
+        InstallResult.Write(options.ResultFile, answers, options.Host.Address, changed: true);
         if (outcome.NotApplied.Count > 0)
         {
             reporter.End("Part of the answers was not applied (see above).");
@@ -242,7 +247,7 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
     }
 
     // The models the Ollama of this install has to have.
-    private static IEnumerable<string> PullModels(SetupDraft a)
+    internal static IEnumerable<string> PullModels(SetupDraft a)
     {
         bool chat = a.Provider == "ollama" && ComposeRenderer.IsOllamaService(a.ModelEndpoint);
         bool embedding = ComposeRenderer.IsOllamaService(a.EmbeddingEndpoint);
@@ -257,6 +262,12 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
             reporter.Note(SetupNoteKind.Warning, $"Kept existing files (use --force to replace): {string.Join(", ", outcome.Kept)}");
         foreach (string note in outcome.Notes)
             reporter.Note(SetupNoteKind.Warning, note);
+
+        if (options.FromInstaller)
+        {
+            reporter.End("The files are written.");
+            return;
+        }
 
         reporter.Note(SetupNoteKind.Info, "Next steps:");
         int step = 1;
@@ -283,7 +294,7 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
 }
 
 /// <summary>The parsed command line of <c>marshal init</c>.</summary>
-internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, int? HostUid, IReadOnlyDictionary<string, string> Answers, IReadOnlyDictionary<string, string> Secrets, HostFacts Host)
+internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, int? HostUid, IReadOnlyDictionary<string, string> Answers, IReadOnlyDictionary<string, string> Secrets, HostFacts Host, bool FromInstaller = false, string? ResultFile = null)
 {
     private const string LegacyTrustedProxies = "trusted-proxies";
 
@@ -292,6 +303,8 @@ internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, 
         string output = ".";
         bool nonInteractive = false;
         bool force = false;
+        bool fromInstaller = false;
+        string? result = null;
         int? hostUid = null;
         string? answersFile = null;
         var fromOptions = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -312,7 +325,11 @@ internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, 
             {
                 force = true;
             }
-            else if (arg is "--out" or "--answers" or "--secret" or "--host-uid" or "--" + LegacyTrustedProxies
+            else if (arg is "--from-installer")
+            {
+                fromInstaller = true;
+            }
+            else if (arg is "--out" or "--answers" or "--secret" or "--host-uid" or "--result" or "--" + LegacyTrustedProxies
                 || (arg.StartsWith("--", StringComparison.Ordinal) && (HostFacts.OptionNames.Contains(arg[2..]) || optionNames.ContainsKey(arg[2..]))))
             {
                 if (i + 1 >= args.Count)
@@ -325,6 +342,9 @@ internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, 
                         break;
                     case "--answers":
                         answersFile = value;
+                        break;
+                    case "--result":
+                        result = value;
                         break;
                     case "--secret":
                         secretSpecs.Add(value);
@@ -407,7 +427,7 @@ internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, 
             }
         }
 
-        return new InitOptions(output, nonInteractive, force, hostUid, answers, secrets, host.Value);
+        return new InitOptions(output, nonInteractive, force, hostUid, answers, secrets, host.Value, fromInstaller, result);
 
         static Result<InitOptions> Fail(string message) => Result.Failure<InitOptions>(new Error("setup.usage", message, ErrorType.Validation));
     }
