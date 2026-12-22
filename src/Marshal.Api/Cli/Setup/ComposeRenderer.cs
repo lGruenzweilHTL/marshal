@@ -39,11 +39,12 @@ internal static class ComposeRenderer
             text.Append(CultureInfo.InvariantCulture, $"      - \"{a.HttpsPort}:{ContainerHttpsPort}\"\n");
         text.Append("""
                 volumes:
-                  # ro: the config editor in the web UI is read-only. rw enables it; edit the files from outside with `ro` if you prefer.
-                  - ./config:/config:ro
-                  - marshal-data:/data
 
             """);
+        text.Append(a.ConfigEditor
+            ? "      # rw: admins can change the configuration in the web UI (the folder belongs to group 1654, group write, setgid).\n      - ./config:/config:rw\n"
+            : "      # ro: the config editor in the web UI cannot save. Change it to rw (and run: sudo chown -R :1654 config && sudo chmod -R g+w config\n      # && sudo find config -type d -exec chmod g+s {} +) to let admins edit the configuration there.\n      - ./config:/config:ro\n");
+        text.Append("      - marshal-data:/data\n");
         if (secrets.Length > 0)
             text.Append("    secrets:\n").AppendJoin("", secrets.Select(name => $"      - {name}\n"));
         if (a.UsesHostGateway)

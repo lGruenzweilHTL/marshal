@@ -89,8 +89,9 @@ internal sealed class MigrateConfigCommand(
         foreach (string file in result.Value.WrittenFiles)
         {
             string path = Path.Combine(directory, file);
-            if (hostUid is { } uid && !chown(path, uid, uid))
-                await output.WriteLineAsync($"Could not set the owner of {file}; run: sudo chown {uid}:{uid} {path}");
+            // Only the owner: the group stays, so a config folder shared with Marshal's group keeps working for the config editor.
+            if (hostUid is { } uid && !chown(path, uid, Setup.SystemOwnership.KeepGroup))
+                await output.WriteLineAsync($"Could not set the owner of {file}; run: sudo chown {uid} {path}");
         }
 
         await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"Migrated {result.Value.WrittenFiles.Count} config files."));

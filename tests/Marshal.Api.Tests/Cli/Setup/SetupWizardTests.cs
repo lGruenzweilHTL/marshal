@@ -9,7 +9,7 @@ public sealed class SetupWizardTests
     private static readonly string[] _defaultOrder =
     [
         "language", "demo", "haUrl", "provider", "modelEndpoint", "fastModel", "standardModel", "embeddingModel",
-        "reach", "hostAddress", "httpsPort", "loginProvider", "searxngUrl", "review",
+        "reach", "hostAddress", "httpsPort", "configEditor", "loginProvider", "searxngUrl", "review",
     ];
 
     [Fact]
@@ -95,7 +95,7 @@ public sealed class SetupWizardTests
 
         new SetupWizard(prompter).Run();
 
-        Assert.Equal(["httpsPort", "review", "httpsPort", "review"], prompter.Asked.Skip(prompter.Asked.IndexOf("httpsPort")).ToList());
+        Assert.Equal(["configEditor", "review", "configEditor", "review"], prompter.Asked.Skip(prompter.Asked.IndexOf("configEditor")).ToList());
     }
 
     [Fact]
@@ -180,7 +180,7 @@ public sealed class SetupWizardTests
     [Fact]
     public void Steps_AreAnOrderedListOfIds()
     {
-        Assert.Equal(["language", "demo", "homeAssistant", "models", "reach", "services"], SetupWizard.StepIds);
+        Assert.Equal(["language", "demo", "homeAssistant", "models", "reach", "editor", "services"], SetupWizard.StepIds);
     }
 
     [Fact]

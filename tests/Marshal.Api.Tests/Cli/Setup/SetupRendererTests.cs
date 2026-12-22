@@ -163,7 +163,7 @@ public sealed class SetupRendererTests
     [Fact]
     public void Config_AndComposeAreOwnedByTheOperator()
     {
-        Dictionary<string, SetupFile> files = Render(Ollama());
+        Dictionary<string, SetupFile> files = Render(Ollama() with { ConfigEditor = false });
 
         Assert.All(files.Values.Where(file => !file.Path.StartsWith("secrets/", StringComparison.Ordinal)), file => Assert.Equal(SetupFileOwner.Operator, file.Owner));
         Assert.Contains("config/risk.yaml", files.Keys);
@@ -180,7 +180,7 @@ public sealed class SetupRendererTests
 
         Assert.Contains("image: ghcr.io/lgruenzweilhtl/marshal:1.2.3\n", compose, StringComparison.Ordinal);
         Assert.DoesNotContain("marshal:latest", compose, StringComparison.Ordinal);
-        Assert.Contains("      - ./config:/config:ro\n", compose, StringComparison.Ordinal);
+        Assert.Contains("      - ./config:/config:rw\n", compose, StringComparison.Ordinal);
         Assert.Contains("      - marshal-data:/data\n", compose, StringComparison.Ordinal);
         Assert.Contains("      - ha_token\n", compose, StringComparison.Ordinal);
         Assert.Contains("  ha_token:\n    file: ./secrets/ha_token\n", compose, StringComparison.Ordinal);

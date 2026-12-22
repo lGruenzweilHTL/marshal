@@ -66,6 +66,7 @@ Der Assistent fragt in dieser Reihenfolge, und jede Frage hat einen Vorschlag. E
 | `proxyLocation` | `proxy` | `host` | Wo der Proxy läuft: `host`, `container` oder `machine`. Marshal vertraut nur der Adresse, die sich daraus ergibt. |
 | `proxyNetwork`, `proxySubnet` | `container` | keiner | Das Docker-Netz des Proxys und, falls der Installer es nicht kennt, sein Subnetz. |
 | `proxyAddress` | `machine` | keiner | Adressen oder CIDR-Netze des Proxys, durch Kommas getrennt. |
+| `configEditor` | immer | `yes` | Ob Admins die Konfiguration in der Web-Oberfläche ändern dürfen. Ja hängt `./config` beschreibbar ein und gibt es der Gruppe `1654` (Marshals Gruppe) mit Gruppenschreibrecht und setgid; du bleibst Eigentümer. Nein hängt es schreibgeschützt ein. |
 | `loginProvider` | immer | `local` | `local` (Passkeys und Passwort) oder `oidc`. |
 | `oidcAuthority`, `oidcClientId`, `oidcAdminGroup` | bei `oidc` | Client-ID `marshal`, Gruppe `marshal-admins` | Die Aussteller-URL, die Client-ID und die Gruppe, deren Mitglieder Administratoren sind. |
 | `demo` | immer | `no` | Schaltet den [Demo-Modus](../guides/demo-mode.md) ein. Home Assistant und die Integrationen können leer bleiben. |
@@ -77,12 +78,12 @@ Secrets werden getrennt gefragt und verdeckt eingegeben: `anthropic_key` (Anthro
 
 | Datei | Inhalt |
 |---|---|
-| `compose.yaml` | Marshal auf die Version des Images festgelegt, das den Assistenten ausgeführt hat, `./config` schreibgeschützt eingehängt, das Datenvolume und die Secrets als Docker-Secrets. Ein Ollama-Dienst, wenn die Endpunkte auf `ollama` zeigen. |
+| `compose.yaml` | Marshal auf die Version des Images festgelegt, das den Assistenten ausgeführt hat, `./config` beschreibbar eingehängt (schreibgeschützt, wenn du den Konfigurationseditor ausschaltest), das Datenvolume und die Secrets als Docker-Secrets. Ein Ollama-Dienst, wenn die Endpunkte auf `ollama` zeigen. |
 | `config/` | Die Beispielkonfiguration des Images mit deinen Antworten und ihren Kommentaren. Sie enthält nur Secret-Namen (zum Beispiel `tokenSecret: ha_token`), nie Werte. `config/mcp/ha.yaml` wird nur geschrieben, wenn Home Assistant gesetzt ist. |
 | `secrets/<name>` | Eine Datei pro Secret, Modus `600`, im Besitz des Benutzers, unter dem Marshal im Image läuft. |
 | `update.sh` | Das Update-Skript derselben Version, ausführbar. |
 
-Dateien in deinem Besitz: `config/`, `compose.yaml` und `update.sh` bekommen die Benutzer-ID aus `--host-uid`, damit du sie bearbeiten kannst. Der Assistent überschreibt eine vorhandene `compose.yaml`, `update.sh`, `config/marshal.yaml` oder Secret-Datei nie, außer du bestätigst diese Datei (oder gibst `--force` an); andere vorhandene Beispieldateien bleiben erhalten und werden aufgelistet.
+Dateien in deinem Besitz: `config/`, `compose.yaml` und `update.sh` bekommen die Benutzer-ID aus `--host-uid`, damit du sie bearbeiten kannst. Bei eingeschaltetem Konfigurationseditor gehört `config/` außerdem der Gruppe `1654`; eine Datei, die Marshal speichert, gehört danach Marshals Benutzer. Ersetze sie dann (zum Beispiel mit `mv`) oder tritt der Gruppe `1654` bei, um sie direkt zu bearbeiten. Der Assistent überschreibt eine vorhandene `compose.yaml`, `update.sh`, `config/marshal.yaml` oder Secret-Datei nie, außer du bestätigst diese Datei (oder gibst `--force` an); andere vorhandene Beispieldateien bleiben erhalten und werden aufgelistet.
 
 Wenn die Dateien geschrieben sind, prüft der Assistent sie mit denselben Regeln, die Marshal beim Start anwendet. Ein Fehler erscheint mit dem Konfigurationsschlüssel, zum Beispiel `marshal.yaml: agent.maxSteps must be between 1 and 50.`, und der Befehl endet mit `1`.
 

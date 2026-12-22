@@ -33,13 +33,15 @@ internal sealed class SetupRenderer(IYamlPatcher patcher, string exampleDirector
         if (main.IsFailure)
             return Result.Failure<IReadOnlyList<SetupFile>>(main.Error);
 
+        // With the config editor Marshal's group may write the files; without it nothing changes for the operator.
+        (SetupFileOwner configOwner, UnixFileMode configMode) = answers.ConfigEditor ? (SetupFileOwner.Shared, ReadableFile | UnixFileMode.GroupWrite) : (SetupFileOwner.Operator, ReadableFile);
         var files = new List<SetupFile>();
         if (updateScript is not null)
             files.Add(new SetupFile("update.sh", updateScript.Replace("__VERSION__", tag, StringComparison.Ordinal), SetupFileOwner.Operator, ExecutableFile));
         files.Add(new SetupFile("compose.yaml", ComposeRenderer.Compose(answers, tag), SetupFileOwner.Operator, ReadableFile));
         if (answers.CaddyDomain.Length > 0)
             files.Add(new SetupFile(ComposeRenderer.CaddyfilePath, ComposeRenderer.Caddyfile(answers), SetupFileOwner.Operator, ReadableFile));
-        files.Add(new SetupFile($"config/{MainFile}", main.Value, SetupFileOwner.Operator, ReadableFile));
+        files.Add(new SetupFile($"config/{MainFile}", main.Value, configOwner, configMode));
 
         foreach (string path in Directory.EnumerateFiles(exampleDirectory, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
         {
@@ -48,7 +50,7 @@ internal sealed class SetupRenderer(IYamlPatcher patcher, string exampleDirector
             // install does not get them.
             if (relative == MainFile || relative == HaMcpFile || relative.StartsWith(ExampleTasksFolder, StringComparison.Ordinal))
                 continue;
-            files.Add(new SetupFile($"config/{relative}", File.ReadAllText(path), SetupFileOwner.Operator, ReadableFile));
+            files.Add(new SetupFile($"config/{relative}", File.ReadAllText(path), configOwner, configMode));
         }
 
         if (answers.HaUrl.Length > 0)
@@ -56,7 +58,7 @@ internal sealed class SetupRenderer(IYamlPatcher patcher, string exampleDirector
             Result<string> mcp = patcher.Apply(File.ReadAllText(Path.Combine(exampleDirectory, HaMcpFile)), [new YamlSetOperation("url", $"{answers.HaUrl.TrimEnd('/')}/api/mcp/assist")]);
             if (mcp.IsFailure)
                 return Result.Failure<IReadOnlyList<SetupFile>>(mcp.Error);
-            files.Add(new SetupFile($"config/{HaMcpFile}", mcp.Value, SetupFileOwner.Operator, ReadableFile));
+            files.Add(new SetupFile($"config/{HaMcpFile}", mcp.Value, configOwner, configMode));
         }
 
         foreach ((string name, string value) in answers.Secrets.OrderBy(secret => secret.Key, StringComparer.Ordinal))

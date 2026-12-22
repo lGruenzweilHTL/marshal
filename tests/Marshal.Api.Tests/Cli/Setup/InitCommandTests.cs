@@ -49,8 +49,8 @@ public sealed class InitCommandTests : IDisposable
     [Fact]
     public void Interactive_WritesTheFilesAndPrintsTheNextSteps()
     {
-        // language, demo, HA url, provider, endpoint, fast, standard, embedding, reach, address, port, login, searxng, review: all defaults
-        _terminal.Type("", "", "", "", "", "", "", "", "", "", "", "", "", "");
+        // language, demo, HA url, provider, endpoint, fast, standard, embedding, reach, address, port, editor, login, searxng, review: all defaults
+        _terminal.Type("", "", "", "", "", "", "", "", "", "", "", "", "", "", "");
 
         int exit = Command().Run(["--out", _out]);
 
@@ -66,7 +66,7 @@ public sealed class InitCommandTests : IDisposable
     public void Interactive_WithoutATerminal_TheLessThanInputGoesBack_AndTheOutputStaysPlain()
     {
         // language, demo, HA url, provider (back to the HA url), HA url, provider ... review
-        _terminal.Type("", "", "", "<", "http://ha.local:8123", "tok", "", "", "", "", "", "", "", "", "", "", "", "");
+        _terminal.Type("", "", "", "<", "http://ha.local:8123", "tok", "", "", "", "", "", "", "", "", "", "", "", "", "");
 
         int exit = Command().Run(["--out", _out]);
 
@@ -81,7 +81,7 @@ public sealed class InitCommandTests : IDisposable
     public void Interactive_AnswersAreUsed_AndSecretsStayOutOfTheOutput()
     {
         // language Deutsch, demo, HA url, provider Anthropic, key, fast, standard, embedding source, embedding, reach, address, port, login, searxng, review
-        _terminal.Type("2", "", "", "2", "sk-ant-secret", "", "", "", "", "", "", "", "", "", "");
+        _terminal.Type("2", "", "", "2", "sk-ant-secret", "", "", "", "", "", "", "", "", "", "", "");
 
         int exit = Command().Run(["--out", _out]);
 

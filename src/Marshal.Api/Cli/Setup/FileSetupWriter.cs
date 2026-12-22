@@ -15,6 +15,9 @@ internal sealed class FileSetupWriter(string root, int? hostUid, ImageUser image
     private const UnixFileMode PrivateDirectory = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
     private const UnixFileMode SharedDirectory = PrivateDirectory | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute;
 
+    // The group of the image's user may change the folder, and what is created in it keeps that group (setgid).
+    private const UnixFileMode GroupWritableDirectory = SharedDirectory | UnixFileMode.GroupWrite | UnixFileMode.SetGroup;
+
     private readonly string _root = Path.GetFullPath(root);
 
     public bool Exists(string path) => File.Exists(Resolve(path));
@@ -29,6 +32,8 @@ internal sealed class FileSetupWriter(string root, int? hostUid, ImageUser image
 
         List<string> notes = [];
         CreateFolders(Path.GetDirectoryName(target)!, file.Path.StartsWith("secrets/", StringComparison.Ordinal), notes);
+        if (file.Owner == SetupFileOwner.Shared)
+            ShareFolders(Path.GetDirectoryName(target)!, notes);
 
         string temporary = $"{target}.{Guid.NewGuid():N}.tmp";
         try
@@ -71,13 +76,36 @@ internal sealed class FileSetupWriter(string root, int? hostUid, ImageUser image
         }
     }
 
+    // Every folder from the top of the shared tree (the first level below the output folder) down to the file's folder.
+    private void ShareFolders(string folder, List<string> notes)
+    {
+        string relative = Path.GetRelativePath(_root, folder);
+        string[] segments = relative.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
+        string current = _root;
+        foreach (string segment in segments)
+        {
+            current = Path.Combine(current, segment);
+            int uid = hostUid ?? SystemOwnership.KeepOwner;
+            if (!chown(current, uid, imageUser.Gid))
+                notes.Add($"Could not set the group of {Path.GetRelativePath(_root, current)}; run: sudo chown {SystemOwnership.Spec(uid, imageUser.Gid)} {current} && sudo chmod 2775 {current}");
+
+            // After the owner: a change of owner can clear setgid.
+            File.SetUnixFileMode(current, GroupWritableDirectory);
+        }
+    }
+
     private void SetOwner(string path, SetupFile file, List<string> notes)
     {
-        (int uid, int gid)? owner = file.Owner == SetupFileOwner.Application ? (imageUser.Uid, imageUser.Gid) : hostUid is { } host ? (host, host) : null;
+        (int uid, int gid)? owner = file.Owner switch
+        {
+            SetupFileOwner.Application => (imageUser.Uid, imageUser.Gid),
+            SetupFileOwner.Shared => (hostUid ?? SystemOwnership.KeepOwner, imageUser.Gid),
+            _ => hostUid is { } host ? (host, host) : null,
+        };
         if (owner is not { } target || chown(path, target.uid, target.gid))
             return;
 
         // Without root a secret stays owned by the caller; the container's user then cannot read it until this is run.
-        notes.Add($"Could not set the owner of {file.Path}; run: sudo chown {target.uid}:{target.gid} {Path.Combine(_root, file.Path)}");
+        notes.Add($"Could not set the owner of {file.Path}; run: sudo chown {SystemOwnership.Spec(target.uid, target.gid)} {Path.Combine(_root, file.Path)}");
     }
 }

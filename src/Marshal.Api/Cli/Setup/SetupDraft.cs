@@ -111,6 +111,9 @@ internal sealed record SetupDraft
 
     public bool Demo { get; set; }
 
+    /// <summary>True when admins may change the configuration in the web UI: <c>config/</c> is writable for Marshal.</summary>
+    public bool ConfigEditor { get; set; } = true;
+
     /// <summary>Empty when web search is not configured.</summary>
     public string SearxngUrl { get; set; } = "";
 

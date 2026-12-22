@@ -66,6 +66,7 @@ The wizard asks in this order, and every question has a default. An answer is ch
 | `proxyLocation` | `proxy` | `host` | Where the proxy runs: `host`, `container` or `machine`. Marshal trusts only the address that follows from it. |
 | `proxyNetwork`, `proxySubnet` | `container` | none | The Docker network of the proxy and, if the installer does not know it, its subnet. |
 | `proxyAddress` | `machine` | none | Addresses or CIDR networks of the proxy, separated by commas. |
+| `configEditor` | always | `yes` | Whether admins can change the configuration in the web UI. Yes mounts `./config` writable and gives it to group `1654` (Marshal's group) with group write and setgid; you stay the owner. No mounts it read-only. |
 | `loginProvider` | always | `local` | `local` (passkeys and password) or `oidc`. |
 | `oidcAuthority`, `oidcClientId`, `oidcAdminGroup` | with `oidc` | client id `marshal`, group `marshal-admins` | The issuer URL, the client id and the group whose members are administrators. |
 | `demo` | always | `no` | Enables [demo mode](../guides/demo-mode.md). Home Assistant and the integrations can stay empty. |
@@ -77,12 +78,12 @@ Secrets are asked separately and typed hidden: `anthropic_key` (Anthropic API ke
 
 | File | Content |
 |---|---|
-| `compose.yaml` | Marshal pinned to the version of the image that ran the wizard, `./config` mounted read-only, the data volume, and the secrets as Docker secrets. An Ollama service when the endpoints point at `ollama`. |
+| `compose.yaml` | Marshal pinned to the version of the image that ran the wizard, `./config` mounted writable (read-only when you turn the config editor off), the data volume, and the secrets as Docker secrets. An Ollama service when the endpoints point at `ollama`. |
 | `config/` | The example configuration of the image with your answers filled in and its comments kept. It holds secret names only (for example `tokenSecret: ha_token`), never values. `config/mcp/ha.yaml` is written only when Home Assistant is set. |
 | `secrets/<name>` | One file per secret, mode `600`, owned by the user Marshal runs as in the image. |
 | `update.sh` | The update script of the same release, executable. |
 
-Files owned by you: `config/`, `compose.yaml` and `update.sh` get the user id from `--host-uid`, so you can edit them. The wizard never overwrites an existing `compose.yaml`, `update.sh`, `config/marshal.yaml` or secret file unless you confirm that file (or pass `--force`); other existing example files are kept and listed.
+Files owned by you: `config/`, `compose.yaml` and `update.sh` get the user id from `--host-uid`, so you can edit them. With the config editor on, `config/` also belongs to group `1654`; a file that Marshal saves is then owned by Marshal's user, so replace it (for example with `mv`) or join group `1654` to edit it in place. The wizard never overwrites an existing `compose.yaml`, `update.sh`, `config/marshal.yaml` or secret file unless you confirm that file (or pass `--force`); other existing example files are kept and listed.
 
 When the files are written, the wizard validates them with the same rules Marshal applies at startup. An error is shown with the config key, for example `marshal.yaml: agent.maxSteps must be between 1 and 50.`, and the command exits with `1`.
 

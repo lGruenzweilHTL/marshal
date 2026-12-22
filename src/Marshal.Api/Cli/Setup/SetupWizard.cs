@@ -21,7 +21,7 @@ internal sealed class SetupWizard
     public static readonly IReadOnlyList<string> AnswerIds =
     [
         "language", "provider", "modelEndpoint", "fastModel", "standardModel", "embeddingSource", "embeddingProvider", "embeddingEndpoint", "embeddingModel", "haUrl",
-        "reach", "hostAddress", "httpsPort", "publicDomain", "proxyLocation", "proxyNetwork", "proxySubnet", "proxyAddress", "loginProvider", "oidcAuthority", "oidcClientId", "oidcAdminGroup", "demo", "searxngUrl",
+        "reach", "hostAddress", "httpsPort", "configEditor", "publicDomain", "proxyLocation", "proxyNetwork", "proxySubnet", "proxyAddress", "loginProvider", "oidcAuthority", "oidcClientId", "oidcAdminGroup", "demo", "searxngUrl",
     ];
 
     /// <summary>The names of the secrets the wizard can ask for; their values are never taken from options.</summary>
@@ -51,6 +51,7 @@ internal sealed class SetupWizard
         new HomeAssistantStep(probes),
         new ModelsStep(probes, host),
         new ReachStep(host),
+        new EditorStep(),
         new ServicesStep(),
     ];
 
