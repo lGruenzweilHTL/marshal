@@ -558,8 +558,13 @@ run_check() {
   while IFS= read -r line; do
     case $line in
       '[FAIL]'*)
-        ui_warn "${line#\[FAIL\] }"
-        add_problem "${line#\[FAIL\] }" "Then run: docker compose exec marshal marshal check"
+        message=${line#\[FAIL\] }
+        ui_warn "$message"
+        # The check names its own fix at the end of the line.
+        case $message in
+          *" Fix: "*) add_problem "${message%% Fix: *}" "${message#* Fix: }" ;;
+          *) add_problem "$message" "Then run: docker compose exec marshal marshal check" ;;
+        esac
         ;;
       '') ;;
       *) ui_gutter "$line" ;;

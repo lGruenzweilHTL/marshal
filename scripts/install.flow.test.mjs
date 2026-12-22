@@ -189,6 +189,9 @@ test("a failing check is an open problem with its fix: exit 2", () => {
   assert.equal(r.code, 2, r.out);
   assert.match(r.out, /Open problems/);
   assert.match(r.out, /models\.standard: the model qwen3:30b is not on the server/);
+  assert.match(r.out, /Fix: ollama pull qwen3:30b/);
+  assert.doesNotMatch(r.out, /Then run: docker compose exec marshal marshal check/);
+  assert.match(r.out, /  Fix: ollama pull qwen3:30b/);
   assert.match(r.out, /running, with 1 open problem\./);
 });
 
