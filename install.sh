@@ -39,6 +39,8 @@ backup_docs=https://lgruenzweilhtl.github.io/marshal/guides/backups-and-restore/
 health_timeout=${MARSHAL_HEALTH_TIMEOUT:-180}
 tty_device=${MARSHAL_TTY:-/dev/tty}
 result_name=.marshal-install-result
+# Exists while written settings were not applied to a running Marshal yet, so a run that was interrupted is finished by the next.
+pending_name=.marshal-apply-pending
 
 # The look of the wizard: copied from scripts/style.sh (a test keeps the copies equal).
 # --- style:begin
@@ -490,6 +492,19 @@ show_not_running() {
   exit 1
 }
 
+# Compose names a project after its folder: a second folder of the same name would replace the containers of the first.
+refuse_foreign_project() {
+  project=$(docker compose config 2>/dev/null </dev/null | sed -n 's/^name: //p' | head -n 1) || project=
+  [ -n "$project" ] || return 0
+  here=$(pwd -P)
+  docker ps -a --filter "label=com.docker.compose.project=$project" --format '{{.Label "com.docker.compose.project.working_dir"}}' 2>/dev/null </dev/null >"$tmp/projects" || return 0
+  while IFS= read -r other; do
+    [ -n "$other" ] || continue
+    there=$(cd "$other" 2>/dev/null && pwd -P) || there=$other
+    [ "$there" = "$here" ] || fail "The Compose project \"$project\" already runs from $other, so nothing was started." "Install into a folder with another name: Compose names the project after the folder."
+  done <"$tmp/projects"
+}
+
 # Downloads the images that are not here yet, with docker's own progress.
 pull_images() {
   for ref in $(docker compose config --images 2>/dev/null); do
@@ -651,14 +666,21 @@ start_marshal() {
   cd "$dir"
   ui_gap
   ui_open "Start"
+  refuse_foreign_project
   pull_images
-  was_running=no
-  docker compose ps --status running --services 2>/dev/null | grep -qx marshal && was_running=yes
+  existed=no
+  [ -z "$(marshal_container_state)" ] || existed=yes
+  running=$(docker compose ps --status running --services 2>/dev/null </dev/null) || running=
   pull_models
-  run docker compose up -d || show_not_running "docker compose up failed."
-  # A running Marshal reads config/ only at its start.
-  if [ "$was_running" = yes ] && [ "$r_changed" = yes ]; then
+  # A service that is no longer in compose.yaml (Caddy after leaving a domain) must not keep its ports.
+  run docker compose up -d --remove-orphans || show_not_running "docker compose up failed."
+  # Marshal and Caddy read their configuration only at their start. A Marshal that kept crashing waits between its attempts,
+  # so it is started again with the configuration as it is now.
+  if [ "$existed" = yes ] && { [ -f "$dir/$pending_name" ] || ! health_ok; }; then
     run docker compose restart marshal || show_not_running "Marshal did not restart."
+  fi
+  if [ -f "$dir/$pending_name" ] && printf '%s\n' "$running" | grep -qx caddy && docker compose ps --services 2>/dev/null </dev/null | grep -qx caddy; then
+    run docker compose restart caddy || add_problem "Caddy did not restart, so it may still serve the old domain." "docker compose restart caddy"
   fi
   ui_gutter "Waiting for Marshal to become healthy (up to $health_timeout seconds)"
   status=0
@@ -669,6 +691,7 @@ start_marshal() {
     *) show_not_running "Marshal did not become healthy within $health_timeout seconds." ;;
   esac
   ui_gutter "Marshal is healthy."
+  rm -f "$dir/$pending_name"
 
   test_links
   run_check
@@ -830,6 +853,7 @@ main() {
   read_result "$dir/$result_name" || fail "The setup finished without a result file." "Run the installer again."
   rm -f "$dir/$result_name"
   phase=written
+  [ "$r_changed" != yes ] || : >"$dir/$pending_name"
   [ "$r_changed" = yes ] || ui_info "The setup changed nothing; checking that Marshal runs as set up."
 
   if [ "$start" = ask ]; then

@@ -71,7 +71,7 @@ test("Ollama is started first and every model is downloaded before Marshal is st
   const ollamaUp = log.findIndex((c) => c === "compose up -d ollama");
   const pull1 = log.findIndex((c) => c === "compose exec -T ollama ollama pull smollm2:135m");
   const pull2 = log.findIndex((c) => c === "compose exec -T ollama ollama pull all-minilm");
-  const up = log.findIndex((c) => c === "compose up -d");
+  const up = log.findIndex((c) => c === "compose up -d --remove-orphans");
   assert.ok(ollamaUp >= 0 && ollamaUp < pull1 && pull1 < pull2 && pull2 < up, log.join("\n"));
 });
 
@@ -275,7 +275,7 @@ test("with a terminal, the default of the start question is yes", () => {
   writeFileSync(tty, "\n");
   const r = s.run(["--dir", s.install, "--version", "0.3.0"], { env: { MARSHAL_TTY: tty } });
   assert.equal(r.code, 0, r.out);
-  assert.ok(calls(s).includes("compose up -d"));
+  assert.ok(calls(s).includes("compose up -d --remove-orphans"));
 });
 
 test("without a terminal and without --non-interactive the installer stops before anything is written", () => {
@@ -389,4 +389,52 @@ test("Ctrl+C before anything is changed says so", async () => {
   assert.equal(code, 130, out);
   assert.match(out, /Cancelled during the setup/);
   assert.doesNotMatch(out, /Marshal is running/);
+});
+
+test("after a crash loop the next run restarts Marshal with the fixed configuration, although the setup changed nothing", () => {
+  const s = scenario();
+  s.state("container_state", "restarting true 3\n");
+  s.remove("up_makes_healthy");
+  s.state("restart_makes_healthy");
+  s.state("result", readFileSync(join(s.fake, "result"), "utf8").replace("changed=yes", "changed=no"));
+  const r = s.run(baseArgs(s));
+  assert.equal(r.code, 0, r.out);
+  assert.ok(calls(s).includes("compose restart marshal"));
+});
+
+test("settings of a run that ended before the restart are applied by the next one", () => {
+  const s = scenario();
+  s.run(baseArgs(s));
+  assert.equal(s.run(["--dir", s.install, "--version", "0.3.0", "--no-start", "--", "--non-interactive"]).code, 0);
+  s.state("result", readFileSync(join(s.fake, "result"), "utf8").replace("changed=yes", "changed=no"));
+  writeFileSync(join(s.fake, "calls.log"), "");
+  assert.equal(s.run(baseArgs(s)).code, 0);
+  assert.ok(calls(s).includes("compose restart marshal"));
+  writeFileSync(join(s.fake, "calls.log"), "");
+  assert.equal(s.run(baseArgs(s)).code, 0);
+  assert.ok(!calls(s).includes("compose restart marshal"), "applied once");
+});
+
+test("a changed domain restarts the running Caddy too, because it reads the Caddyfile at its start", () => {
+  const s = scenario();
+  s.run(baseArgs(s));
+  s.state("caddy_running");
+  writeFileSync(join(s.fake, "calls.log"), "");
+  assert.equal(s.run(baseArgs(s)).code, 0);
+  assert.ok(calls(s).includes("compose restart caddy"));
+});
+
+test("a service that left compose.yaml is stopped: Caddy must not keep ports 80 and 443", () => {
+  const s = scenario();
+  s.run(baseArgs(s));
+  assert.ok(calls(s).includes("compose up -d --remove-orphans"));
+});
+
+test("another Compose project of the same name is not touched: the installer stops before it starts anything", () => {
+  const s = scenario();
+  s.state("project_dirs", "/srv/other/marshal\n");
+  const r = s.run(baseArgs(s));
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /\/srv\/other\/marshal/);
+  assert.ok(!calls(s).some((c) => c.startsWith("compose up")));
 });

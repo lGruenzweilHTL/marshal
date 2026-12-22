@@ -14,6 +14,7 @@ case "$1" in
     esac
     exit 0 ;;
   network) exit 0 ;;
+  ps) cat "$FAKE/project_dirs" 2>/dev/null; exit 0 ;;
   image) grep -qx "$3" "$FAKE/images" 2>/dev/null; exit $? ;;
   pull) echo "$2" >> "$FAKE/images"; echo "Pulling $2"; [ ! -f "$FAKE/pull.fail" ] || exit 1; exit 0 ;;
   inspect) cat "$FAKE/container_state" 2>/dev/null || echo "running false 0"; exit 0 ;;
@@ -38,11 +39,12 @@ case "$1" in
     shift
     case "$1" in
       version) exit 0 ;;
-      config) cat "$FAKE/images_needed" 2>/dev/null; exit 0 ;;
+      config) case "$*" in *--images*) cat "$FAKE/images_needed" 2>/dev/null ;; *) echo "name: install" ;; esac; exit 0 ;;
       ps)
         case "$*" in
-          *"-a -q"*) echo cid1 ;;
-          *"--status running"*) [ ! -f "$FAKE/running" ] || echo marshal ;;
+          *"-a -q"*) [ ! -f "$FAKE/running" ] && [ ! -f "$FAKE/container_state" ] || echo cid1 ;;
+          *"--status running"*) [ ! -f "$FAKE/running" ] || echo marshal; [ ! -f "$FAKE/caddy_running" ] || echo caddy ;;
+          *--services*) echo marshal; [ ! -f "$FAKE/caddy_running" ] || echo caddy ;;
           *) echo "NAME      STATE"; echo "marshal   $(cut -d' ' -f1 "$FAKE/container_state" 2>/dev/null || echo running)" ;;
         esac
         exit 0 ;;
@@ -53,7 +55,7 @@ case "$1" in
           *) touch "$FAKE/running"; [ ! -f "$FAKE/up_makes_healthy" ] || touch "$FAKE/healthy" ;;
         esac
         exit 0 ;;
-      restart) exit 0 ;;
+      restart) [ ! -f "$FAKE/restart_makes_healthy" ] || touch "$FAKE/healthy"; exit 0 ;;
       logs) cat "$FAKE/logs.out" 2>/dev/null; exit 0 ;;
       exec)
         shift

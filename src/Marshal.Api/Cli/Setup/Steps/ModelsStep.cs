@@ -210,6 +210,9 @@ internal sealed class ModelsStep(SetupProbes probes, HostFacts host) : ISetupSte
     private static string Size(List<string> models)
     {
         double total = models.Sum(model => KnownModels.DownloadGb(model) ?? 0);
+        if (total <= 0)
+            return "an unknown amount";
+
         string size = $"{Math.Ceiling(total).ToString(CultureInfo.InvariantCulture)} GB";
         return models.Any(model => KnownModels.DownloadGb(model) is null) ? $"at least {size}" : $"about {size}";
     }
