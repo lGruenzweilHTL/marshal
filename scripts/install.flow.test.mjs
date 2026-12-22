@@ -232,6 +232,15 @@ test("a link that does not answer is not offered, is an open problem, and gives 
   assert.match(r.out, /https:\/\/localhost:8443\/setup#code=ABCDEFGHIJ/);
 });
 
+test("when no link answers from this machine, the ending still names them with the code: the name may resolve only for the browsers", () => {
+  const s = scenario();
+  s.state("curl.rules", "10.0.0.35 down\nlocalhost down\n");
+  const r = s.run(baseArgs(s));
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /https:\/\/10\.0\.0\.35:8443\/setup#code=ABCDEFGHIJ/);
+  assert.match(r.out, /none of the links answered from this machine/i);
+});
+
 test("Marshal's own certificate is private on purpose: a link that answers only without the certificate check is fine on the LAN", () => {
   const s = scenario();
   s.state("curl.rules", "10.0.0.35 insecure\nlocalhost insecure\n");

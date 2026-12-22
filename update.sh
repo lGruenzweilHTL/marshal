@@ -482,6 +482,11 @@ test_links() {
   done <<EOF
 $r_links
 EOF
+  # A name that only the browsers resolve (split DNS, no hairpin) must still reach the person, with the code.
+  if [ -z "$tested_links" ]; then
+    ui_warn "None of the links answered from this machine; they are listed anyway."
+    tested_links=$r_links
+  fi
 }
 
 # Runs `marshal check` in the container and files every failed line as a problem.
