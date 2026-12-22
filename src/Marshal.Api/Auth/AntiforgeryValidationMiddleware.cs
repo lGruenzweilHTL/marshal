@@ -7,8 +7,8 @@ namespace Marshal.Api.Auth;
 
 /// <summary>
 /// Requires the antiforgery header (<c>X-XSRF-TOKEN</c>) on every state-changing API request that is not
-/// bearer-authenticated. Browsers cannot attach bearer tokens cross-site, so only cookie and anonymous requests (login,
-/// setup) need it. Runs after authorization, so unauthenticated calls to protected endpoints still get 401. The SPA
+/// bearer-authenticated, and on every state-changing request under <c>/api/v1/auth</c> whatever its headers. Browsers
+/// cannot attach bearer tokens cross-site, so only cookie and anonymous requests (login, setup) need it. Runs after authorization, so unauthenticated calls to protected endpoints still get 401. The SPA
 /// gets a token from <c>GET /api/v1/auth/antiforgery</c>.
 /// </summary>
 internal sealed partial class AntiforgeryValidationMiddleware(
@@ -92,7 +92,20 @@ internal sealed partial class AntiforgeryValidationMiddleware(
     private static bool NeedsToken(HttpRequest request) =>
         !HttpMethods.IsGet(request.Method) && !HttpMethods.IsHead(request.Method) && !HttpMethods.IsOptions(request.Method) && !HttpMethods.IsTrace(request.Method)
         && request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)
-        && !request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase);
+        && (IsAuthEndpoint(request.Path) || !request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// <c>/api/v&lt;n&gt;/auth/...</c>: login, setup, passkeys and logout. A bearer header skips nothing here, so a
+    /// made-up one cannot turn the HTTPS and antiforgery checks off.
+    /// </summary>
+    private static bool IsAuthEndpoint(PathString path)
+    {
+        string[] segments = path.Value?.Split('/', StringSplitOptions.RemoveEmptyEntries) ?? [];
+        return segments.Length >= 3
+            && segments[0].Equals("api", StringComparison.OrdinalIgnoreCase)
+            && segments[1].Length > 1 && segments[1][0] is 'v' or 'V' && char.IsAsciiDigit(segments[1][1])
+            && segments[2].Equals("auth", StringComparison.OrdinalIgnoreCase);
+    }
 }
 
 /// <summary>Failures of browser sessions shared by the antiforgery token endpoint and the validation middleware.</summary>

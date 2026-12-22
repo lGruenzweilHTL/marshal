@@ -21,7 +21,7 @@ internal static partial class LocalAuthEndpoints
         local.MapGet("/setup", GetSetupAsync).AllowAnonymous().WithName("GetLocalSetup")
             .WithDescription("200 while the instance owner is unclaimed and the first-run setup is available, otherwise 404.");
         local.MapPost("/setup", SetupAsync).AllowAnonymous().WithName("CompleteLocalSetup")
-            .WithDescription("Claims the instance owner: sets user name, display name and password, grants admin and signs in.");
+            .WithDescription("Claims the instance owner: needs the setup code, sets user name, display name and password, grants admin and signs in.");
         local.MapPost("/login", PasswordLoginAsync).AllowAnonymous().WithName("LocalPasswordLogin")
             .WithDescription("Signs in with user name and password.");
         local.MapPost("/passkey/options", PasskeyRequestOptionsAsync).AllowAnonymous().WithName("LocalPasskeyRequestOptions").Produces(StatusCodes.Status200OK)
@@ -34,6 +34,16 @@ internal static partial class LocalAuthEndpoints
             .WithDescription("Stores a passkey attestation for the signed-in user.");
         return group;
     }
+
+    private static readonly Error SetupCodeRequired = new(
+        "auth.setup_code_required",
+        "Claiming the admin account needs the setup code. Run 'marshal setup-code' in the container to get it.",
+        ErrorType.Validation);
+
+    private static readonly Error SetupCodeInvalid = new(
+        "auth.setup_code_invalid",
+        "The setup code is wrong, or it was replaced by a newer one. Run 'marshal setup-code' in the container to get a new code.",
+        ErrorType.Validation);
 
     private static async ValueTask<object?> RequireLocalProvider(EndpointFilterInvocationContext context, EndpointFilterDelegate next) =>
         LocalProvider(context.HttpContext) is null
@@ -65,13 +75,24 @@ internal static partial class LocalAuthEndpoints
             if (owner is null)
                 return SetupUnavailable();
 
+            if (string.IsNullOrWhiteSpace(request.SetupCode))
+                return SetupCodeRequired.ToProblem();
+            if (!SetupCode.Verify(request.SetupCode, owner.SetupCodeHash))
+                return SetupCodeInvalid.ToProblem();
+
+            // Saved together with the password; put back when the password is refused.
+            string? codeHash = owner.SetupCodeHash;
+            owner.SetupCodeHash = null;
             owner.UserName = request.UserName.Trim();
             owner.DisplayName = string.IsNullOrWhiteSpace(request.DisplayName) ? owner.UserName : request.DisplayName.Trim();
             owner.LockoutEnabled = true;
             // Validates password and user name together and saves only when both pass.
             IdentityResult result = await accounts.Users.AddPasswordAsync(owner, request.Password);
             if (!result.Succeeded)
+            {
+                owner.SetupCodeHash = codeHash;
                 return IdentityProblem("auth.setup_invalid", result);
+            }
 
             string[] roles = [Roles.Admin];
             await accounts.SyncRolesAsync(owner, roles);
@@ -251,7 +272,11 @@ internal static partial class LocalAuthEndpoints
 public sealed record LocalSetupStatus(bool Available);
 
 /// <summary>First-run setup: the instance owner's login.</summary>
-public sealed record LocalSetupRequest(string UserName, string? DisplayName, string Password);
+/// <param name="UserName">Name to sign in with.</param>
+/// <param name="DisplayName">Name shown in the app; the user name when empty.</param>
+/// <param name="Password">The password.</param>
+/// <param name="SetupCode">The one-time code that <c>marshal setup-code</c> (or the installer) printed. Optional in the schema, but the request is refused without it (<c>auth.setup_code_required</c>) or with a wrong one (<c>auth.setup_code_invalid</c>).</param>
+public sealed record LocalSetupRequest(string UserName, string? DisplayName, string Password, string? SetupCode = null);
 
 /// <summary>Password login.</summary>
 public sealed record LocalLoginRequest(string UserName, string Password);

@@ -45,7 +45,11 @@ internal sealed partial class OidcLoginMapper(
             if (await users.FindByLoginAsync(provider.Name, subject) is { } raced)
                 return raced;
 
-            User user = await accounts.FindUnclaimedOwnerAsync(ct) ?? await CreateAsync(external, provider, subject, ct);
+            User? owner = await accounts.FindUnclaimedOwnerAsync(ct);
+            User user = owner ?? await CreateAsync(external, provider, subject, ct);
+
+            // The identity provider already checked the person; the setup code is not needed and is deleted with the claim.
+            user.SetupCodeHash = null;
             UserAccounts.Check(await users.AddLoginAsync(user, new UserLoginInfo(provider.Name, subject, provider.EffectiveDisplayName)));
             return user;
         }

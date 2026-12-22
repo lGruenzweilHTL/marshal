@@ -22,11 +22,11 @@ using Microsoft.Extensions.Options;
 namespace Marshal.Api.Cli;
 
 /// <summary>
-/// Command mode of the container entry point (<c>marshal tokens ...</c>, <c>marshal demo ...</c>, <c>marshal plugins ...</c>, <c>marshal init ...</c>, <c>marshal backup</c>, <c>marshal migrate-config ...</c>); runs before and instead of the web host.
+/// Command mode of the container entry point (<c>marshal tokens ...</c>, <c>marshal setup-code</c>, <c>marshal demo ...</c>, <c>marshal plugins ...</c>, <c>marshal init ...</c>, <c>marshal backup</c>, <c>marshal migrate-config ...</c>); runs before and instead of the web host.
 /// </summary>
 internal static class MarshalCli
 {
-    public static bool IsCommand(string[] args) => args is ["tokens", ..] or ["demo", ..] or ["plugins", ..] or ["init", ..] or ["backup", ..] or ["migrate-config", ..];
+    public static bool IsCommand(string[] args) => args is ["tokens", ..] or ["demo", ..] or ["plugins", ..] or ["init", ..] or ["backup", ..] or ["migrate-config", ..] or ["setup-code", ..];
 
     public static async Task<int> RunAsync(string[] args, IDictionary environment)
     {
@@ -70,6 +70,9 @@ internal static class MarshalCli
             await new DatabaseInitializer(db, TimeProvider.System, services.GetRequiredService<ILogger<DatabaseInitializer>>())
                 .InitializeAsync(new InstanceOwnerSeed(owner.DisplayName, owner.Language, await services.GetRequiredService<IInstanceTimeZone>().GetAsync(CancellationToken.None)), CancellationToken.None);
         }
+
+        if (args is ["setup-code", ..])
+            return await new SetupCodeCommand(services.GetRequiredService<ISetupCodes>(), Console.Out, Console.Error).RunAsync(args[1..], CancellationToken.None);
 
         var command = new TokenCommand(
             services.GetRequiredService<IApiTokenService>(),

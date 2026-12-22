@@ -59,7 +59,7 @@ public sealed class LocalLoginTests : IAsyncLifetime
     [Fact]
     public async Task Setup_WeakPassword_Returns400AndClaimsNothing()
     {
-        HttpResponseMessage response = await Client().PostAsJsonAsync("/api/v1/auth/local/setup", new { userName = "lukas", displayName = "Lukas", password = "123" }, Ct);
+        HttpResponseMessage response = await Client().PostAsJsonAsync("/api/v1/auth/local/setup", new { userName = "lukas", displayName = "Lukas", password = "123", setupCode = await SetupCodes.IssueAsync(_factory) }, Ct);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Client().GetAsync("/api/v1/auth/local/setup", Ct)).StatusCode);
@@ -151,8 +151,8 @@ public sealed class LocalLoginTests : IAsyncLifetime
 
     private HttpClient Client() => Browser.Create(_factory);
 
-    private static Task<HttpResponseMessage> SetupAsync(HttpClient client, string userName = "lukas") =>
-        client.PostAsJsonAsync("/api/v1/auth/local/setup", new { userName, displayName = "Lukas G", password = Password }, Ct);
+    private async Task<HttpResponseMessage> SetupAsync(HttpClient client, string userName = "lukas") =>
+        await client.PostAsJsonAsync("/api/v1/auth/local/setup", new { userName, displayName = "Lukas G", password = Password, setupCode = await SetupCodes.IssueAsync(_factory) }, Ct);
 
     private async Task<OwnerId> InstanceOwnerAsync()
     {

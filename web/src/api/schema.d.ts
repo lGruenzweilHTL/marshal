@@ -79,7 +79,7 @@ export interface paths {
         put?: never;
         /**
          * /auth/local/setup
-         * @description Claims the instance owner: sets user name, display name and password, grants admin and signs in.
+         * @description Claims the instance owner: needs the setup code, sets user name, display name and password, grants admin and signs in.
          */
         post: operations["CompleteLocalSetup"];
         delete?: never;
@@ -3618,9 +3618,14 @@ export interface components {
         };
         /** @description First-run setup: the instance owner's login. */
         LocalSetupRequest: {
+            /** @description Name to sign in with. */
             userName: string;
+            /** @description Name shown in the app; the user name when empty. */
             displayName: null | string;
+            /** @description The password. */
             password: string;
+            /** @description The one-time code that `marshal setup-code` (or the installer) printed. Optional in the schema, but the request is refused without it (`auth.setup_code_required`) or with a wrong one (`auth.setup_code_invalid`). */
+            setupCode?: null | string;
         };
         /** @description Whether the first-run setup is available. */
         LocalSetupStatus: {

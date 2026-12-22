@@ -2,6 +2,7 @@ using Marshal.Abstractions.Configuration;
 using Marshal.Abstractions.Identity;
 using Marshal.Abstractions.Mcp;
 using Marshal.Abstractions.Tools;
+using Marshal.Api.Auth;
 using Marshal.Api.Configuration;
 using Marshal.Core.Configuration;
 using Marshal.Core.Mcp;
@@ -49,6 +50,8 @@ internal sealed partial class MarshalStartup(
             await initializer.InitializeAsync(new InstanceOwnerSeed(owner.Value.DisplayName, owner.Value.Language, await instanceTimeZone.GetAsync(cancellationToken)), cancellationToken);
         }
 
+        await LogSetupCodeNeededAsync(cancellationToken);
+
         // Secrets can live in the database, so they resolve only after it is migrated.
         await BindSecretsAsync(cancellationToken);
         await StartMcpServersAsync(cancellationToken);
@@ -59,6 +62,17 @@ internal sealed partial class MarshalStartup(
     }
 
     public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    // The command is named, never the code: logs end up in places the code must not.
+    private async Task LogSetupCodeNeededAsync(CancellationToken cancellationToken)
+    {
+        bool localLogin = services.GetService<IReadOnlyList<ILoginProvider>>() is { } providers && providers.Any(provider => provider.Type == "local");
+        if (localLogin && await services.GetRequiredService<ISetupCodes>().IsPendingAsync(cancellationToken))
+        {
+            ILogger logger = loggers.CreateLogger<MarshalStartup>();
+            LogSetupCodeNeeded(logger);
+        }
+    }
 
     private async Task BindSecretsAsync(CancellationToken cancellationToken)
     {
@@ -92,6 +106,9 @@ internal sealed partial class MarshalStartup(
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     public Task StoppedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The admin account does not exist yet. Run 'marshal setup-code' in this container to get the one-time code that creates it.")]
+    private static partial void LogSetupCodeNeeded(ILogger logger);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "telemetry.captureContent is on: spans carry user input, tool arguments, tool results and replies, so the telemetry backend holds personal data")]
     private static partial void LogContentCapture(ILogger logger);
