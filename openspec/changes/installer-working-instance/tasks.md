@@ -68,5 +68,5 @@ Groups 1 to 3 change Marshal itself and can be merged one by one. Every group en
 
 - [ ] 7.1 Install from a locally built image on a clean Debian machine or container for each way to reach Marshal, once with Ollama and a small model and once with a fake cloud server; create the admin account in a browser and get a chat reply
 - [ ] 7.2 Look at the interactive wizard in a real terminal: every step, going back, warnings, review, 80 columns, `NO_COLOR`
-- [ ] 7.3 Rewrite the quick start, installation, Docker Compose, models, Home Assistant connection and upgrading pages, and add a page about the installer's questions (English and German)
+- [x] 7.3 Rewrite the quick start, installation, Docker Compose, models, Home Assistant connection and upgrading pages, and add a page about the installer's questions (English and German)
 - [ ] 7.4 Update CLAUDE.md's repository map and the changelog (security, breaking setup code, new port), and run the full test suites and `openspec validate --strict`
