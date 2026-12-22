@@ -35,6 +35,7 @@ Any other arguments go to the ASP.NET Core host as configuration arguments. Mars
 
 ```sh
 marshal init [--out <dir>] [--force] [--host-uid <uid>] [--host-gid <gid>] [--from-installer] [--result <file>]
+marshal init --upgrade [--out <dir>] [--host-uid <uid>] [--host-gid <gid>] [--result <file>]
 marshal init --non-interactive [--out <dir>] [--answers <file.yaml>] [--<answer> <value>]... [--secret <name>=@<file>|-]...
 ```
 
@@ -122,6 +123,18 @@ Older scripts keep working: `--public-domain` without `--reach` means `--reach d
 `--from-installer` says that `install.sh` started the wizard and does the rest (start, models, checks and the ending): the wizard then prints no next steps. `--result <file>` writes, after every successful run (also when a re-run changed nothing), what the script needs as `key=value` lines and never a secret: `changed` (`yes` or `no`), `reach`, `http_port`, `https_port`, `public_url`, `token_url`, one `link` per address to open, one `ollama_model` per model the Ollama of the install must have, and `todo` lines for services that need a step later. Neither option changes the files the wizard writes.
 
 Secret values are never taken from options or the answers file: `--secret <name>=@<file>` reads a file, `--secret <name>=-` reads standard input (for one secret), and `--secret <name>=<value>` is refused.
+
+### Upgrading an install
+
+`marshal init --upgrade` is what [`update.sh`](../installation/upgrading.md) runs, in a one-shot container of the new image, after it changed the image line and before it restarts Marshal. It asks nothing and takes no answers. It moves `compose.yaml` (and the settings that belong to it) from the layout of an older release to the layout of this one, and it makes no backup: `update.sh` has copied `compose.yaml`, `config/` and the proxy files to `backups/` first.
+
+- **A LAN install from 0.2.0** gets Marshal's own HTTPS: port `8443` is published, `http.localCertificate` covers the address of the host, its name and `localhost`, and `notifications.publicUrl` becomes `https://<address>:8443/`. Port `8080` stays. The config folder stays read-only.
+- **An install behind a proxy** (a public URL on a domain, or trusted proxies) keeps `http.trustedProxies`, the public URL and the passkey name as they are and gets no HTTPS port.
+- **An edited `compose.yaml`** is never overwritten. It keeps its content (`update.sh` has changed only the image line), the new layout goes to `compose.yaml.new` with the lines that differ, and `config/marshal.yaml` is left alone, so that no HTTPS link is promised that is not published. The message names the two keys to set after you merged the file.
+- **A taken port 8443** does not stop the update: the new layout is written without HTTPS and the message says how to finish (free the port and run the installer of the new version in the folder, which asks for another port if you like).
+- **Running it again** changes nothing. An install that already has the current layout, also one that went without HTTPS because the port was taken, is left as it is.
+
+The header of the new `compose.yaml` names the release that wrote it, so a later `marshal init` reads the layout correctly and does not call the file edited. Exit codes: `0` upgraded or nothing to do, `1` failed (nothing is written), `2` usage error, `3` upgraded, but something is missing (the port is taken, `compose.yaml` was edited). `update.sh` goes on with `0` and `3`. `--result <file>` adds `layout` (`upgraded`, `current` or `edited`) and `https` (`on`, `port`, `edited` or `no`) to the lines described above, and the links only name HTTPS when it is set up.
 
 ### Look
 
