@@ -9,8 +9,9 @@ namespace Marshal.Api.Cli.Setup;
 /// <param name="Changed">The files written, with what changed in each.</param>
 /// <param name="NotApplied">Answers that were not applied, with the reason and what to do; never empty text.</param>
 /// <param name="Notes">Other things to tell the operator (owners that could not be set, a proposal file).</param>
-/// <param name="Backup">The folder the old files were copied to, or null when nothing was written.</param>
-internal sealed record SetupChangeResult(IReadOnlyList<string> Changed, IReadOnlyList<string> NotApplied, IReadOnlyList<string> Notes, string? Backup)
+/// <param name="Backup">The folder the old files were copied to, or null when nothing was written (or an upgrade, whose caller made the copy).</param>
+/// <param name="ComposeEdited">True when <c>compose.yaml</c> was edited by the operator and was therefore left alone.</param>
+internal sealed record SetupChangeResult(IReadOnlyList<string> Changed, IReadOnlyList<string> NotApplied, IReadOnlyList<string> Notes, string? Backup, bool ComposeEdited = false)
 {
     public bool NothingChanged => Changed.Count == 0 && NotApplied.Count == 0;
 }
@@ -31,9 +32,13 @@ internal sealed class SetupChange(IYamlPatcher patcher, ISetupWriter writer, str
 
     /// <param name="existing">The install as it is.</param>
     /// <param name="updated">The answers to apply.</param>
+    /// <param name="layoutVersion">With an upgrade, the version the new <c>compose.yaml</c> names in its header (this release), whatever its image line says.</param>
     /// <param name="upgrade">True to render <c>compose.yaml</c> with the template of this version; otherwise the file keeps the layout of the
-    /// version that wrote it (a change of settings never upgrades).</param>
-    public Result<SetupChangeResult> Apply(ExistingInstall existing, SetupDraft updated, bool upgrade = false)
+    /// version that wrote it (a change of settings never upgrades). An upgrade is made by <c>update.sh</c>, which has copied
+    /// <c>compose.yaml</c> and <c>config/</c> to <c>backups/</c> already, so it makes no second copy (a second folder would be the one
+    /// <c>update.sh --rollback</c> picks), and it leaves <c>config/marshal.yaml</c> alone when <c>compose.yaml</c> was edited: the
+    /// new layout is then only proposed, and settings that need it (the HTTPS port) must not be promised.</param>
+    public Result<SetupChangeResult> Apply(ExistingInstall existing, SetupDraft updated, bool upgrade = false, string? layoutVersion = null)
     {
         SetupDraft old = existing.Draft;
         string tag = existing.ImageTag;
@@ -45,6 +50,9 @@ internal sealed class SetupChange(IYamlPatcher patcher, ISetupWriter writer, str
         string mainText = File.ReadAllText(Path.Combine(root, ConfigMain));
         ConfigDocument current = ConfigDocument.Parse(mainText) ?? ConfigDocument.Empty;
         (List<YamlPatchOperation> patch, List<string> changedKeys) = Differences(current, SetupRenderer.ConfigOperations(old), SetupRenderer.ConfigOperations(updated), old, updated, notApplied);
+        bool composeEdited = !Same(existing.ComposeText, ComposeRenderer.ComposeOf(existing.WrittenBy, old));
+        if (upgrade && composeEdited)
+            patch.Clear();
         string patchedMain = mainText;
         if (patch.Count > 0)
         {
@@ -65,7 +73,7 @@ internal sealed class SetupChange(IYamlPatcher patcher, ISetupWriter writer, str
 
         string[] deletes = [.. RemovedFiles(old, updated)];
 
-        PlanCompose(existing, updated, tag, upgrade, writes, notApplied);
+        PlanCompose(existing, updated, tag, upgrade, layoutVersion, writes, notApplied);
         PlanCaddyfile(old, updated, writes, notApplied, notes);
 
         foreach ((string name, string value) in updated.Secrets.OrderBy(secret => secret.Key, StringComparer.Ordinal))
@@ -81,14 +89,19 @@ internal sealed class SetupChange(IYamlPatcher patcher, ISetupWriter writer, str
         // The config editor needs the folder as it is now, not only the files that change: its group and write mode.
         bool share = updated.ConfigEditor && (!old.ConfigEditor || old.ConfigGroup != updated.ConfigGroup);
         if (writes.Count == 0 && deletes.Length == 0 && !share)
-            return new SetupChangeResult([], notApplied, notes, null);
+            return new SetupChangeResult([], notApplied, notes, null, composeEdited);
 
         // compose.yaml, the Caddyfile and config/ as they are now, and the secrets about to be replaced: before anything is changed.
         IEnumerable<string> toKeep = ["compose.yaml", ComposeRenderer.CaddyfilePath, .. InstallBackup.ConfigFiles(root), .. writes.Select(write => write.File.Path).Where(path => path.StartsWith("secrets/", StringComparison.Ordinal))];
-        Result<string> kept = new InstallBackup(writer, root, now).Create(toKeep);
-        if (kept.IsFailure)
-            return Result.Failure<SetupChangeResult>(kept.Error);
-        string backup = kept.Value;
+        string? backup = null;
+        if (!upgrade)
+        {
+            Result<string> kept = new InstallBackup(writer, root, now).Create(toKeep);
+            if (kept.IsFailure)
+                return Result.Failure<SetupChangeResult>(kept.Error);
+            backup = kept.Value;
+        }
+
         var changed = new List<string>();
         foreach ((SetupFile file, string what) in writes)
         {
@@ -124,7 +137,7 @@ internal sealed class SetupChange(IYamlPatcher patcher, ISetupWriter writer, str
         }
 
         notApplied.AddRange(ReadBack(patch, writes));
-        return new SetupChangeResult(changed, notApplied, notes, backup);
+        return new SetupChangeResult(changed, notApplied, notes, backup, composeEdited);
     }
 
     // The operations whose value changed between the old answers and the new ones, merged into the file, and the keys the answers no longer have.
@@ -228,10 +241,10 @@ internal sealed class SetupChange(IYamlPatcher patcher, ISetupWriter writer, str
         return gone.Where(path => File.Exists(Path.Combine(root, path)));
     }
 
-    private void PlanCompose(ExistingInstall existing, SetupDraft updated, string tag, bool upgrade, List<(SetupFile File, string What)> writes, List<string> notApplied)
+    private void PlanCompose(ExistingInstall existing, SetupDraft updated, string tag, bool upgrade, string? layoutVersion, List<(SetupFile File, string What)> writes, List<string> notApplied)
     {
         string before = ComposeRenderer.ComposeOf(existing.WrittenBy, existing.Draft);
-        string after = upgrade ? ComposeRenderer.Compose(updated, tag) : WithHeader(ComposeRenderer.ComposeOf(existing.WrittenBy, updated, tag), existing.WrittenBy);
+        string after = upgrade ? ComposeRenderer.Compose(updated, tag, layoutVersion) : WithHeader(ComposeRenderer.ComposeOf(existing.WrittenBy, updated, tag), existing.WrittenBy);
         if (!upgrade && Same(before, after) && !Same(ComposeRenderer.Compose(existing.Draft, tag), ComposeRenderer.Compose(updated, tag)))
         {
             // The layout of the old version has no place for what the answers changed.
@@ -239,7 +252,7 @@ internal sealed class SetupChange(IYamlPatcher patcher, ISetupWriter writer, str
             return;
         }
 
-        if (Same(before, after))
+        if (Same(before, after) || Same(existing.ComposeText, after))
             return;
 
         if (Same(existing.ComposeText, before))
@@ -250,6 +263,13 @@ internal sealed class SetupChange(IYamlPatcher patcher, ISetupWriter writer, str
 
         // The operator edited the file: it stays, and the new one is next to it.
         writes.Add((new SetupFile("compose.yaml.new", after, SetupFileOwner.Operator, ReadableFile), "compose.yaml.new (compose.yaml was edited and is unchanged)"));
+        if (upgrade)
+        {
+            notApplied.Add($"compose.yaml was edited, so it keeps its content (only the image line changed) and the layout of this version is in compose.yaml.new. What the new layout changes:{Environment.NewLine}{Diff(before, after)}{Environment.NewLine}"
+                + "Merge it (diff compose.yaml compose.yaml.new), or replace the file with compose.yaml.new, then run: docker compose up -d");
+            return;
+        }
+
         notApplied.Add($"compose.yaml was edited, so it is unchanged and these settings do not apply until you merge them from compose.yaml.new:{Environment.NewLine}{Diff(before, after)}{Environment.NewLine}"
             + "Merge them (diff compose.yaml compose.yaml.new), or replace the file with compose.yaml.new, then run: docker compose up -d");
     }

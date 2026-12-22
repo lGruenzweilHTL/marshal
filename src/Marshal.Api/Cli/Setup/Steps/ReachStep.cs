@@ -228,7 +228,14 @@ internal sealed class ReachStep(HostFacts host) : ISetupStep
         }
     }
 
-    private void PlanLan(SetupDraft draft, ISetupPrompter prompter)
+    private void PlanLan(SetupDraft draft, ISetupPrompter prompter) =>
+        PlanLanCertificate(draft, host, text => prompter.Note(SetupNoteKind.Warning, text));
+
+    /// <summary>
+    /// Marshal's own certificate for the LAN: the names it covers (the address, the host name when it can be one, and localhost)
+    /// and the link browsers open. The wizard and `marshal init --upgrade` share it, so both make the same certificate.
+    /// </summary>
+    internal static void PlanLanCertificate(SetupDraft draft, HostFacts host, Action<string> warn)
     {
         draft.LocalCertificate = true;
 
@@ -236,7 +243,7 @@ internal sealed class ReachStep(HostFacts host) : ISetupStep
         string name = host.Name;
         if (name.Length > 0 && !CertificateName.TryParse(name, out _))
         {
-            prompter.Note(SetupNoteKind.Warning, $"The host name \"{name}\" cannot be a name in a certificate, so it is left out: browsers open Marshal by its address or as localhost.");
+            warn($"The host name \"{name}\" cannot be a name in a certificate, so it is left out: browsers open Marshal by its address or as localhost.");
             name = "";
         }
 

@@ -21,6 +21,7 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
 {
     private static readonly string _usage = $$"""
         Usage: marshal init [--out <dir>] [--force] [--host-uid <uid>] [--host-gid <gid>] [--from-installer] [--result <file>]
+               marshal init --upgrade [--out <dir>] [--host-uid <uid>] [--result <file>] [the host facts below]
                marshal init --non-interactive [--out <dir>] [--answers <file.yaml>] [--<answer> <value>]...
                                                [--secret <name>=@<file> | --secret <name>=-]...
         Answers: language, provider, model-endpoint, fast-model, standard-model, embedding-source (same, bundled or other),
@@ -34,6 +35,9 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
                  --gpu yes|no, --free-disk <GB>, --memory <GB>, --used-ports <p,p,...>, --networks <name=subnet,...>,
                  --network-subnet <subnet pinned for the Marshal network>,
                  --host-gid <primary group of the host user: the group of config/, added to the Marshal container>.
+        --upgrade: update.sh moves the install to the layout of this version without questions (a LAN install gets HTTPS of its own,
+                 an install behind a proxy keeps its settings, an edited compose.yaml is never changed). It makes no backup: update.sh has.
+                 Exit code 3 when something is missing (the port is taken, compose.yaml was edited).
         --from-installer: install.sh started the wizard and does the rest, so no next steps are printed.
         --result <file>: writes what install.sh needs after a successful run (ports, links, models) as key=value lines, no secrets.
         Secrets ({{string.Join(", ", SetupWizard.SecretNames)}}) are read from files or standard input, never from options.
@@ -74,6 +78,9 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
         ISetupPrompter prompter = answersPrompter is not null ? answersPrompter : reporter;
 
         string root = Path.GetFullPath(options.Out);
+        if (options.Upgrade)
+            return Upgrade(reporter, options, root);
+
         ExistingInstall? existing = null;
         SetupDraft? initial = null;
         if (SetupStateReader.IsInstall(root))
@@ -157,6 +164,81 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
         InstallResult.Write(options.ResultFile, answers, options.Host.Address, changed: true);
         return 0;
     }
+
+    // The layout of this version for an install of an older one, without questions (design D13).
+    private int Upgrade(ConsolePrompter reporter, InitOptions options, string root)
+    {
+        if (!SetupStateReader.IsInstall(root))
+        {
+            reporter.Note(SetupNoteKind.Error, $"There is no Marshal install in {root} (compose.yaml and config/marshal.yaml).");
+            reporter.End("Nothing was changed.");
+            return 1;
+        }
+
+        Result<ExistingInstall> read = SetupStateReader.Read(root);
+        if (read.IsFailure)
+        {
+            reporter.Note(SetupNoteKind.Error, read.Error.Message);
+            reporter.End("Nothing was changed.");
+            return 1;
+        }
+
+        ExistingInstall existing = read.Value;
+        if (NewerThan(existing.ImageTag, environment.Version))
+        {
+            reporter.Note(SetupNoteKind.Error, $"The install runs Marshal {existing.ImageTag}, newer than this release ({environment.Version.Split('+')[0]}): it is not upgraded.");
+            reporter.End("Nothing was changed.");
+            return 1;
+        }
+
+        HostFacts host = ForThisInstall(options.Host, existing.Draft);
+        InstallUpgrade.Plan plan = InstallUpgrade.Decide(existing, host);
+        var writer = new FileSetupWriter(options.Out, options.HostUid, environment.Image, environment.Chown, options.Host.Gid);
+        var change = new SetupChange(new YamlTextPatcher(), writer, root, environment.ExampleDirectory, environment.TemplatesDirectory, () => DateTime.Now);
+        Result<SetupChangeResult> result = change.Apply(existing, plan.Updated, upgrade: true, layoutVersion: environment.Version.Split('+')[0]);
+        if (result.IsFailure)
+        {
+            reporter.Note(SetupNoteKind.Error, result.Error.Message);
+            reporter.End("Nothing was changed.");
+            return 1;
+        }
+
+        SetupChangeResult outcome = result.Value;
+        string https = outcome.ComposeEdited && plan.Https == "on" ? "edited" : plan.Https;
+        string layout = outcome.ComposeEdited ? "edited" : outcome.Changed.Count > 0 ? "upgraded" : "current";
+        foreach (string changed in outcome.Changed)
+            reporter.Note(SetupNoteKind.Info, $"Changed {changed}");
+        foreach (string note in outcome.Notes)
+            reporter.Note(SetupNoteKind.Warning, note);
+        foreach (string problem in outcome.NotApplied)
+            reporter.Note(SetupNoteKind.Warning, $"Not applied: {problem}");
+        foreach (string warning in plan.Warnings)
+            reporter.Note(SetupNoteKind.Warning, warning);
+        if (https == "edited")
+        {
+            reporter.Note(SetupNoteKind.Warning, $"Marshal's own HTTPS is not set up, because it needs the ports of compose.yaml.new. After you merged that file, set these keys in config/marshal.yaml: "
+                + $"http.localCertificate to {{ enabled: true, names: [{string.Join(", ", plan.Updated.LocalNames)}], port: {ComposeRenderer.ContainerHttpsPort} }} and notifications.publicUrl to {plan.Updated.PublicUrl}");
+        }
+
+        IReadOnlyList<StartupError> errors = outcome.Changed.Count > 0 ? new SetupValidator().Validate(root) : [];
+        foreach (StartupError error in errors)
+            reporter.Note(SetupNoteKind.Error, error.ToString());
+        if (errors.Count > 0)
+        {
+            reporter.End("The configuration is not valid after the upgrade.");
+            return 1;
+        }
+
+        // What the links of the result may promise: HTTPS only when it is set up and published.
+        SetupDraft shown = https == "on" ? plan.Updated : plan.Updated with { LocalCertificate = false, PublicUrl = plan.Updated.Reach == "proxy" ? plan.Updated.PublicDomain : "" };
+        InstallResult.Write(options.ResultFile, shown, options.Host.Address, changed: outcome.Changed.Count > 0, new InstallResult.UpgradeOutcome(layout, https));
+        bool missing = outcome.NotApplied.Count > 0 || plan.Warnings.Count > 0 && https != "on" || https == "edited";
+        reporter.End(layout == "current" ? "Nothing to upgrade." : missing ? "The layout is upgraded, but part of it is missing (see above)." : "The layout is upgraded.");
+        return missing ? 3 : 0;
+    }
+
+    private static bool NewerThan(string installed, string installer) =>
+        System.Version.TryParse(installed.Split('-', '+')[0].TrimStart('v'), out System.Version? theirs) && System.Version.TryParse(installer.Split('-', '+')[0].TrimStart('v'), out System.Version? mine) && theirs > mine;
 
     // A change of settings writes the files of this version: only for an install of the same version (an update changes the image line).
     private static string? VersionMismatch(string installed, string installer)
@@ -294,7 +376,7 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
 }
 
 /// <summary>The parsed command line of <c>marshal init</c>.</summary>
-internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, int? HostUid, IReadOnlyDictionary<string, string> Answers, IReadOnlyDictionary<string, string> Secrets, HostFacts Host, bool FromInstaller = false, string? ResultFile = null)
+internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, int? HostUid, IReadOnlyDictionary<string, string> Answers, IReadOnlyDictionary<string, string> Secrets, HostFacts Host, bool FromInstaller = false, string? ResultFile = null, bool Upgrade = false)
 {
     private const string LegacyTrustedProxies = "trusted-proxies";
 
@@ -304,6 +386,7 @@ internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, 
         bool nonInteractive = false;
         bool force = false;
         bool fromInstaller = false;
+        bool upgrade = false;
         string? result = null;
         int? hostUid = null;
         string? answersFile = null;
@@ -328,6 +411,10 @@ internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, 
             else if (arg is "--from-installer")
             {
                 fromInstaller = true;
+            }
+            else if (arg is "--upgrade")
+            {
+                upgrade = true;
             }
             else if (arg is "--out" or "--answers" or "--secret" or "--host-uid" or "--result" or "--" + LegacyTrustedProxies
                 || (arg.StartsWith("--", StringComparison.Ordinal) && (HostFacts.OptionNames.Contains(arg[2..]) || optionNames.ContainsKey(arg[2..]))))
@@ -383,6 +470,9 @@ internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, 
         if (hostUid == 0 || host.Value.Gid == 0)
             host = host.Value with { Gid = null };
 
+        if (upgrade && (nonInteractive || answersFile is not null || fromOptions.Count > 0 || secretSpecs.Count > 0 || force))
+            return Fail("--upgrade decides by itself and takes no answers, secrets, --non-interactive or --force; to change settings run marshal init without it.");
+
         if (!nonInteractive && (answersFile is not null || fromOptions.Count > 0 || secretSpecs.Count > 0))
             return Fail("Answers, an answers file and secrets need --non-interactive.");
 
@@ -427,7 +517,7 @@ internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, 
             }
         }
 
-        return new InitOptions(output, nonInteractive, force, hostUid, answers, secrets, host.Value, fromInstaller, result);
+        return new InitOptions(output, nonInteractive, force, hostUid, answers, secrets, host.Value, fromInstaller, result, upgrade);
 
         static Result<InitOptions> Fail(string message) => Result.Failure<InitOptions>(new Error("setup.usage", message, ErrorType.Validation));
     }
