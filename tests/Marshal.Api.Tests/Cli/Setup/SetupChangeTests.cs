@@ -1,4 +1,6 @@
+using Marshal.Abstractions;
 using Marshal.Api.Cli.Setup;
+using Marshal.Core.Configuration.Editing;
 using Marshal.Testing;
 
 namespace Marshal.Api.Tests.Cli.Setup;
@@ -107,6 +109,87 @@ public sealed class SetupChangeTests : IDisposable
         int exit = Rerun("--used-ports", domain ? "80,443,8080,8090,8443,22" : "8080,8090,8443,22");
 
         Assert.True(exit == 0, $"{path}: {_terminal.Output}");
+        Assert.Contains("Nothing changed", _terminal.Output, StringComparison.Ordinal);
+        Assert.Equal(before, Snapshot());
+    }
+
+    // What the web UI's config editor allows: more keys in every entry and mapping the installer wrote, other limits, other keys.
+    private void TuneInTheWebUi()
+    {
+        string path = Path.Combine(_out, "config", "marshal.yaml");
+        string text = File.ReadAllText(path);
+        SetupDraft draft = SetupStateReader.Read(_out).Value.Draft;
+        var mappings = new HashSet<string>(StringComparer.Ordinal);
+        var operations = new List<YamlPatchOperation>();
+        void Walk(string at, object? value)
+        {
+            if (value is IDictionary<string, object?> map)
+            {
+                mappings.Add(at);
+                foreach ((string key, object? child) in map)
+                    Walk($"{at}.{YamlPath.Escape(key)}", child);
+            }
+            else if (value is System.Collections.IList items && value is not string)
+            {
+                for (int i = 0; i < items.Count; i++)
+                    Walk($"{at}[{i}]", items[i]);
+            }
+        }
+
+        foreach (YamlPatchOperation operation in SetupRenderer.ConfigOperations(draft))
+        {
+            if (operation is YamlSetOperation set)
+            {
+                Walk(set.Path, ConfigValues.Plain(set.Value));
+                if (set.Path.EndsWith(".contextLength", StringComparison.Ordinal))
+                    operations.Add(new YamlSetOperation(set.Path, 12345));
+            }
+            else if (operation is YamlAppendOperation append && ConfigValues.Plain(append.Value) is IDictionary<string, object?> entry && ConfigDocument.Parse(text)!.Items(append.Path).Select((item, index) => (item, index)).FirstOrDefault(pair => pair.item.Text("name") == entry["name"]?.ToString()) is { item: not null } found)
+            {
+                Walk($"{append.Path}[{found.index}]", entry);
+            }
+        }
+
+        // The mappings that list things (accounts, repositories) get their entries tuned, not a new entry.
+        mappings.ExceptWith(["calendar.caldav.accounts", "github.repos"]);
+        operations.AddRange(mappings.Where(mapping => ConfigDocument.Parse(text)!.Has(mapping)).Order(StringComparer.Ordinal).Select(mapping => new YamlAddOperation(mapping, "zzTuned", "yes")));
+        operations.Add(new YamlAddOperation("", "zzOperatorOwn", new Dictionary<string, object?> { ["a"] = "1" }));
+        Result<string> tuned = new YamlTextPatcher().Apply(text, operations);
+        Assert.True(tuned.IsSuccess, tuned.IsFailure ? tuned.Error.Message : "");
+        File.WriteAllText(path, tuned.Value + "# added in the web UI\n");
+    }
+
+    [Theory]
+    [MemberData(nameof(Installs))]
+    public void Rerun_AfterTheWebUiTunedTheConfig_ChangesNothing(string path, string[] arguments)
+    {
+        string key = Secret("shared", "value-of-the-secret");
+        string[] install = [.. arguments.Select(argument => argument.Replace("@KEY", key, StringComparison.Ordinal))];
+        bool domain = arguments.Contains("domain") || arguments.Contains("--public-domain");
+        Assert.True(Run(install) == 0, $"{path}: {_terminal.Output}");
+        string original = File_("config/marshal.yaml");
+        TuneInTheWebUi();
+        Assert.NotEqual(original, File_("config/marshal.yaml"));
+        Dictionary<string, string> before = Snapshot();
+
+        int exit = Rerun("--used-ports", domain ? "80,443,8080,8090,8443,22" : "8080,8090,8443,22");
+
+        Assert.True(exit == 0, $"{path}: {_terminal.Output}");
+        Assert.Contains("Nothing changed", _terminal.Output, StringComparison.Ordinal);
+        Assert.Equal(before, Snapshot());
+    }
+
+    [Fact]
+    public void Rerun_WithAnEditedComposeAndCaddyfile_ChangesNothingAndWritesNoProposal()
+    {
+        Assert.True(Run("--reach", "domain", "--public-domain", "marshal.example.com") == 0, _terminal.Output);
+        File.AppendAllText(Path.Combine(_out, "compose.yaml"), "\n# mine\n");
+        File.AppendAllText(Path.Combine(_out, "caddy", "Caddyfile"), "\n# mine\n");
+        Dictionary<string, string> before = Snapshot();
+
+        int exit = Rerun("--used-ports", "80,443,8080,22");
+
+        Assert.True(exit == 0, _terminal.Output);
         Assert.Contains("Nothing changed", _terminal.Output, StringComparison.Ordinal);
         Assert.Equal(before, Snapshot());
     }
