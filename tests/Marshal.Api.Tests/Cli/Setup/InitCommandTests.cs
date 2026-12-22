@@ -303,9 +303,11 @@ public sealed class InitCommandTests : IDisposable
     [Fact]
     public void ExistingFiles_AreKeptAndNamed_UnlessForced()
     {
+        // Not a complete install (compose.yaml is missing): every file that exists is kept unless the operator says otherwise.
         Assert.Equal(0, Command().Run(["--out", _out, "--non-interactive"]));
         string main = Path.Combine(_out, "config", "marshal.yaml");
         File.AppendAllText(main, "# mine\n");
+        File.Delete(Path.Combine(_out, "compose.yaml"));
 
         int exit = Command().Run(["--out", _out, "--non-interactive"]);
 
@@ -314,8 +316,23 @@ public sealed class InitCommandTests : IDisposable
         Assert.Contains("config/marshal.yaml", _terminal.Output, StringComparison.Ordinal);
         Assert.Contains("kept", _terminal.Output, StringComparison.OrdinalIgnoreCase);
 
+        File.Delete(Path.Combine(_out, "compose.yaml"));
         Assert.Equal(0, Command().Run(["--out", _out, "--non-interactive", "--force"]));
         Assert.DoesNotContain("# mine", File.ReadAllText(main), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CompleteInstall_ChangesSettings_AndKeepsTheEditsOfTheOperator()
+    {
+        Assert.Equal(0, Command().Run(["--out", _out, "--non-interactive"]));
+        string main = Path.Combine(_out, "config", "marshal.yaml");
+        File.AppendAllText(main, "# mine\n");
+
+        int exit = Command().Run(["--out", _out, "--non-interactive"]);
+
+        Assert.Equal(0, exit);
+        Assert.EndsWith("# mine\n", File.ReadAllText(main), StringComparison.Ordinal);
+        Assert.Contains("Nothing changed", _terminal.Output, StringComparison.Ordinal);
     }
 
     [Fact]

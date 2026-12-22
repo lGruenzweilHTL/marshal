@@ -40,6 +40,9 @@ internal sealed class PluginQuickstartService : ISetupService
         return files;
     }
 
+    public bool Read(ConfigDocument config, string root, SetupDraft draft) =>
+        File.Exists(Path.Combine(root, "config", "plugins", TemplateFolder, "plugin.yaml"));
+
     public string Summary(SetupDraft draft) => "plugins/example";
 
     public IEnumerable<string> StillToDo(SetupDraft draft) =>

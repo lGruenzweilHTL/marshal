@@ -50,6 +50,30 @@ internal sealed partial class McpServerService : ISetupService
     public IReadOnlyList<ServiceFile> Files(SetupDraft draft, string templates) =>
         [.. draft.Data(Id).Items.Select(item => new ServiceFile($"mcp/{item.Get("mcpId")}.yaml", Yaml(draft, item)))];
 
+    public bool Read(ConfigDocument config, string root, SetupDraft draft)
+    {
+        string folder = Path.Combine(root, "config", "mcp");
+        if (!Directory.Exists(folder))
+            return false;
+
+        ServiceAnswers data = draft.Data(Id);
+        foreach (string path in Directory.EnumerateFiles(folder, "*.yaml").Order(StringComparer.Ordinal))
+        {
+            var server = ConfigDocument.Parse(File.ReadAllText(path));
+            if (server is null || server.Text("id") is not { Length: > 0 } id || id == HomeAssistantId || server.Text("transport") != "http")
+                continue;
+
+            var item = new ServiceAnswers();
+            item.Set("mcpId", id);
+            item.Set("mcpUrl", server.Text("url"));
+            item.Set("mcpDescription", server.Text("description"));
+            ServiceInput.UseSecret(draft, item, server.Text("authTokenSecret"));
+            data.Items.Add(item);
+        }
+
+        return data.Items.Count > 0;
+    }
+
     public string Summary(SetupDraft draft) => string.Join(", ", draft.Data(Id).Items.Select(item => item.Get("mcpId")));
 
     public IEnumerable<string> StillToDo(SetupDraft draft) =>

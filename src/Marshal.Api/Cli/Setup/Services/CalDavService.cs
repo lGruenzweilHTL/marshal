@@ -77,6 +77,24 @@ internal sealed partial class CalDavService : ISetupService
         };
     }
 
+    public IReadOnlyList<string> OwnedPaths => ["calendar.caldav"];
+
+    public bool Read(ConfigDocument config, string root, SetupDraft draft)
+    {
+        ServiceAnswers data = draft.Data(Id);
+        foreach ((string account, ConfigDocument settings) in config.Entries("calendar.caldav.accounts"))
+        {
+            var item = new ServiceAnswers();
+            item.Set("caldavAccount", account);
+            item.Set("caldavUrl", settings.Text("url"));
+            item.Set("caldavUser", settings.Text("username"));
+            ServiceInput.UseSecret(draft, item, settings.Text("passwordSecret"));
+            data.Items.Add(item);
+        }
+
+        return data.Items.Count > 0;
+    }
+
     public string Summary(SetupDraft draft) => string.Join(", ", draft.Data(Id).Items.Select(item => item.Get("caldavAccount")));
 
     private static string SecretOf(ServiceAnswers item) => new ServiceQuestion("", "") { SecretBase = "caldav_", SecretSuffixKey = "caldavAccount" }.SecretName(item);

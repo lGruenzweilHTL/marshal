@@ -48,12 +48,12 @@ internal sealed class ReachStep(HostFacts host) : ISetupStep
                 Hint = "browsers use it; the certificate covers it. Empty: only localhost and the host name",
                 Validate = ValidateAddress,
             }, value => draft.HostAddress = value),
-        () => !host.UsedPorts.Contains(DefaultHttpPort) && draft.HttpPort == DefaultHttpPort
+        () => !draft.FromInstall && !host.UsedPorts.Contains(DefaultHttpPort) && draft.HttpPort == DefaultHttpPort
             ? SetupPart.Skip
             : SetupFlow.Ask(prompter, new SetupQuestion("httpPort", "HTTP port on this host")
             {
                 Default = (host.UsedPorts.Contains(draft.HttpPort) ? FreePort(DefaultHttpPort, except: draft.HttpsPort) : draft.HttpPort).ToString(CultureInfo.InvariantCulture),
-                Hint = $"port {DefaultHttpPort} is in use on this host; Home Assistant and other clients with a token reach Marshal on the port you choose (the container's stays {DefaultHttpPort})",
+                Hint = (host.UsedPorts.Contains(DefaultHttpPort) ? $"port {DefaultHttpPort} is in use on this host; " : "") + $"Home Assistant and other clients with a token reach Marshal on this port (the container's stays {DefaultHttpPort})",
                 Validate = value => ValidateHttpPort(value, draft),
             }, value => draft.HttpPort = int.Parse(value, CultureInfo.InvariantCulture)),
         () => draft.Reach != Lan

@@ -35,6 +35,13 @@ internal static partial class ServiceInput
     public static string? WithColons(string value) =>
         Normalize(value) is { } hex ? string.Join(':', Enumerable.Range(0, 32).Select(index => hex.Substring(index * 2, 2))) : null;
 
+    /// <summary>Remembers that the answers use the secret <paramref name="name"/> (when the install has it).</summary>
+    public static void UseSecret(SetupDraft draft, ServiceAnswers answers, string name)
+    {
+        if (name.Length > 0 && draft.Secrets.ContainsKey(name))
+            answers.SecretNames.Add(name);
+    }
+
     /// <summary>The ids of the others (the answers to <paramref name="key"/>) do not contain <paramref name="value"/>.</summary>
     public static string? Unique(string value, IReadOnlyList<ServiceAnswers> others, string key, string what) =>
         others.Any(other => other.Get(key) == value) ? $"You already added a {what} named {value}." : null;

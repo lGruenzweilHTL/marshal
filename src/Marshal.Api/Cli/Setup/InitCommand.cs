@@ -14,7 +14,7 @@ namespace Marshal.Api.Cli.Setup;
 /// <c>marshal init --out &lt;dir&gt;</c>: asks the setup questions (or reads the answers with <c>--non-interactive</c>), writes
 /// <c>compose.yaml</c>, <c>config/</c>, <c>secrets/</c> and <c>update.sh</c>, and validates the result with the startup rules.
 /// Runs in a one-shot container, never in a running instance. Exit codes: 0 done, 1 failed (missing answers, invalid result),
-/// 2 usage error.
+/// 2 usage error, 3 an install was changed but part of the answers could not be applied.
 /// </summary>
 [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
 internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, InitEnvironment environment, SetupProbes? probes = null)
@@ -71,7 +71,28 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
         AnswersPrompter? answersPrompter = options.NonInteractive ? new AnswersPrompter(options.Answers, options.Secrets, reporter) : null;
         ISetupPrompter prompter = answersPrompter is not null ? answersPrompter : reporter;
 
-        SetupDraft answers = new SetupWizard(prompter, probes ?? SetupProbes.Create(SetupHttp.Create()), options.Host).Run();
+        string root = Path.GetFullPath(options.Out);
+        ExistingInstall? existing = null;
+        SetupDraft? initial = null;
+        if (SetupStateReader.IsInstall(root))
+        {
+            Result<ExistingInstall> read = SetupStateReader.Read(root);
+            if (read.IsSuccess)
+            {
+                existing = read.Value;
+                initial = SetupStateReader.Read(root).Value.Draft;
+                reporter.Note(SetupNoteKind.Info, $"Found a Marshal {existing.ImageTag} install in {root}. The questions start from its settings; what you do not change stays as it is.");
+            }
+            else if (read.Error.Code == "setup.unreadable")
+            {
+                reporter.Note(SetupNoteKind.Error, read.Error.Message);
+                reporter.End("Nothing was changed.");
+                return 1;
+            }
+        }
+
+        HostFacts host = existing is null ? options.Host : ForThisInstall(options.Host, existing.Draft);
+        SetupDraft answers = new SetupWizard(prompter, probes ?? SetupProbes.Create(SetupHttp.Create()), host, initial).Run();
         if (answersPrompter is not null && (answersPrompter.Problems.Count > 0 || answersPrompter.Missing.Count > 0))
         {
             foreach (string problem in answersPrompter.Problems)
@@ -89,6 +110,9 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
             foreach (string ignored in answersPrompter.Ignored)
                 reporter.Note(SetupNoteKind.Warning, $"{ignored} was given but does not apply to these answers, so it is not used.");
         }
+
+        if (existing is not null)
+            return ChangeSettings(reporter, options, existing, answers);
 
         string? updateScript = environment.UpdateScriptPath is { } path ? File.ReadAllText(path) : null;
         Result<IReadOnlyList<SetupFile>> files = new SetupRenderer(new YamlTextPatcher(), environment.ExampleDirectory, environment.TemplatesDirectory).Render(answers, environment.Version, updateScript);
@@ -113,6 +137,87 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
 
         Report(reporter, options, answers, outcome);
         return 0;
+    }
+
+    // Ports the install itself publishes are not "in use", and its pinned network stays.
+    private static HostFacts ForThisInstall(HostFacts host, SetupDraft current)
+    {
+        HashSet<int> own = [current.HttpPort];
+        if (current.LocalCertificate)
+            own.Add(current.HttpsPort);
+        if (current.CaddyDomain.Length > 0)
+            own.UnionWith([80, 443]);
+        return host with
+        {
+            UsedPorts = [.. host.UsedPorts.Where(port => !own.Contains(port))],
+            Subnet = current.PinnedSubnet.Length > 0 ? current.PinnedSubnet : host.Subnet,
+        };
+    }
+
+    private int ChangeSettings(ConsolePrompter reporter, InitOptions options, ExistingInstall existing, SetupDraft answers)
+    {
+        string root = Path.GetFullPath(options.Out);
+        var writer = new FileSetupWriter(options.Out, options.HostUid, environment.Image, environment.Chown, options.Host.Gid);
+        var change = new SetupChange(new YamlTextPatcher(), writer, root, environment.ExampleDirectory, environment.TemplatesDirectory, () => DateTime.Now);
+        Result<SetupChangeResult> result = change.Apply(existing, answers);
+        if (result.IsFailure)
+        {
+            reporter.Note(SetupNoteKind.Error, result.Error.Message);
+            reporter.End("Nothing was changed.");
+            return 1;
+        }
+
+        SetupChangeResult outcome = result.Value;
+        if (outcome.NothingChanged)
+        {
+            reporter.Note(SetupNoteKind.Info, "Nothing changed: the answers are what this install already has. No file was written.");
+            reporter.End("Nothing to do.");
+            return 0;
+        }
+
+        foreach (string changed in outcome.Changed)
+            reporter.Note(SetupNoteKind.Info, $"Changed {changed}");
+        if (outcome.Backup is not null)
+            reporter.Note(SetupNoteKind.Info, $"The files before the change are in {outcome.Backup}/ (compose.yaml and config/).");
+        foreach (string note in outcome.Notes)
+            reporter.Note(SetupNoteKind.Warning, note);
+
+        IReadOnlyList<StartupError> errors = outcome.Changed.Count > 0 ? new SetupValidator().Validate(root) : [];
+        foreach (StartupError error in errors)
+            reporter.Note(SetupNoteKind.Error, error.ToString());
+        foreach (string problem in outcome.NotApplied)
+            reporter.Note(SetupNoteKind.Warning, $"Not applied: {problem}");
+
+        if (errors.Count > 0)
+        {
+            reporter.End($"The configuration is not valid; fix the keys above or put the files back from {outcome.Backup}/.");
+            return 1;
+        }
+
+        if (outcome.Changed.Count > 0)
+        {
+            reporter.Note(SetupNoteKind.Info, "To apply the change: docker compose up -d, then docker compose restart marshal (the settings of config/ are read at the start).");
+            string[] pull = [.. PullModels(answers).Except(PullModels(existing.Draft))];
+            if (pull.Length > 0)
+                reporter.Note(SetupNoteKind.Info, $"Pull the new models: {string.Join(" && ", pull.Select(model => $"docker compose exec ollama ollama pull {model}"))}");
+        }
+
+        if (outcome.NotApplied.Count > 0)
+        {
+            reporter.End("Part of the answers was not applied (see above).");
+            return 3;
+        }
+
+        reporter.End("The settings are changed.");
+        return 0;
+    }
+
+    // The models the Ollama of this install has to have.
+    private static IEnumerable<string> PullModels(SetupDraft a)
+    {
+        bool chat = a.Provider == "ollama" && ComposeRenderer.IsOllamaService(a.ModelEndpoint);
+        bool embedding = ComposeRenderer.IsOllamaService(a.EmbeddingEndpoint);
+        return new[] { chat ? a.FastModel : "", chat ? a.StandardModel : "", embedding ? a.EmbeddingModel : "" }.Where(model => model.Length > 0).Distinct();
     }
 
     private static void Report(ConsolePrompter reporter, InitOptions options, SetupDraft answers, SetupOutcome outcome)

@@ -35,7 +35,7 @@ internal sealed class SetupRenderer(IYamlPatcher patcher, string exampleDirector
             return Result.Failure<IReadOnlyList<SetupFile>>(main.Error);
 
         // With the config editor Marshal's group may write the files; without it nothing changes for the operator.
-        (SetupFileOwner configOwner, UnixFileMode configMode) = answers.ConfigEditor ? (SetupFileOwner.Shared, ReadableFile | UnixFileMode.GroupWrite) : (SetupFileOwner.Operator, ReadableFile);
+        (SetupFileOwner configOwner, UnixFileMode configMode) = ConfigOwnership(answers);
         var files = new List<SetupFile>();
         if (updateScript is not null)
             files.Add(new SetupFile("update.sh", updateScript.Replace("__VERSION__", tag, StringComparison.Ordinal), SetupFileOwner.Operator, ExecutableFile));
@@ -90,6 +90,13 @@ internal sealed class SetupRenderer(IYamlPatcher patcher, string exampleDirector
         string zone = a.HaTimeZone.Length > 0 ? a.HaTimeZone : a.HostTimeZone;
         return zone.Length > 0 && TimeZoneInfo.TryFindSystemTimeZoneById(zone, out _) ? zone : null;
     }
+
+    /// <summary>Every change to <c>marshal.yaml</c> the answers stand for, in the order they are applied.</summary>
+    public static List<YamlPatchOperation> ConfigOperations(SetupDraft a) => MainOperations(a);
+
+    /// <summary>Who owns the files of <c>config/</c> and with what mode: Marshal's group may write them with the config editor.</summary>
+    public static (SetupFileOwner Owner, UnixFileMode Mode) ConfigOwnership(SetupDraft a) =>
+        a.ConfigEditor ? (SetupFileOwner.Shared, ReadableFile | UnixFileMode.GroupWrite) : (SetupFileOwner.Operator, ReadableFile);
 
     private static List<YamlPatchOperation> MainOperations(SetupDraft a)
     {

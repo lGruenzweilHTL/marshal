@@ -154,6 +154,78 @@ internal static class ComposeRenderer
         return text.ToString();
     }
 
+
+    /// <summary>
+    /// <c>compose.yaml</c> exactly as <c>marshal init</c> 0.2.0 wrote it (taken from that release): port 8080 only, <c>config/</c>
+    /// read-only, the Ollama service with the GPU lines as a comment. The setup needs it to tell an unedited 0.2.0 file from an
+    /// edited one when it runs again or upgrades the install.
+    /// </summary>
+    public static string Compose020(SetupDraft a, string tag)
+    {
+        bool ollama = new[] { a.ModelEndpoint, a.EmbeddingEndpoint }.Any(IsOllamaService);
+        string[] secrets = [.. a.Secrets.Keys.Order(StringComparer.Ordinal)];
+
+        var text = new StringBuilder();
+        text.Append(CultureInfo.InvariantCulture, $"""
+            # Written by `marshal init` for Marshal {tag}. Marshal and its data volume, with the secrets in ./secrets as Docker secrets
+            # (files, never part of ./config). Update with ./update.sh; to pin another version change the image tag.
+            services:
+              marshal:
+                image: {Image}:{tag}
+                restart: unless-stopped
+                ports:
+                  - "8080:8080"
+                volumes:
+                  # ro: the config editor in the web UI is read-only. rw enables it; edit the files from outside with `ro` if you prefer.
+                  - ./config:/config:ro
+                  - marshal-data:/data
+
+            """);
+        if (secrets.Length > 0)
+            text.Append("    secrets:\n").AppendJoin("", secrets.Select(name => $"      - {name}\n"));
+        if (ollama)
+            text.Append("    depends_on:\n      - ollama\n");
+
+        if (ollama)
+        {
+            text.Append("""
+
+                  ollama:
+                    image: ollama/ollama:latest
+                    restart: unless-stopped
+                    volumes:
+                      - ollama-models:/root/.ollama
+                    # With an NVIDIA GPU add:
+                    # deploy:
+                    #   resources:
+                    #     reservations:
+                    #       devices:
+                    #         - driver: nvidia
+                    #           count: all
+                    #           capabilities: [gpu]
+
+                """);
+        }
+
+        if (secrets.Length > 0)
+        {
+            text.Append("\nsecrets:\n");
+            foreach (string name in secrets)
+                text.Append(CultureInfo.InvariantCulture, $"  {name}:\n    file: ./secrets/{name}\n");
+        }
+
+        text.Append("\nvolumes:\n  marshal-data:\n");
+        if (ollama)
+            text.Append("  ollama-models:\n");
+        return text.ToString();
+    }
+
+    /// <summary>The template that wrote a file of version <paramref name="tag"/>.</summary>
+    public static string ComposeOf(string tag, SetupDraft a) => IsBefore030(tag) ? Compose020(a, tag) : Compose(a, tag);
+
+    private static bool IsBefore030(string tag) =>
+        Version.TryParse(tag.Split('-', '+')[0], out Version? version) && version < new Version(0, 3, 0);
+
     // The comment must be a recipe that works: rw, the group under group_add (unless it is Marshal's own), and the folder's group.
     private static string ReadOnlyConfig(SetupDraft a)
     {

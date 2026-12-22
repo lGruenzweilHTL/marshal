@@ -96,6 +96,16 @@ Files owned by you: `config/`, `compose.yaml` and `update.sh` get the user id fr
 
 When the files are written, the wizard validates them with the same rules Marshal applies at startup. An error is shown with the config key, for example `marshal.yaml: agent.maxSteps must be between 1 and 50.`, and the command exits with `1`.
 
+### Running it again
+
+In a folder with an install (a `compose.yaml` of Marshal and `config/marshal.yaml`) the wizard changes settings. It reads the install, so every question starts with the current value; a secret is kept without being shown, and typing a new one replaces it. The ports of the install itself are not "in use", and its pinned network subnet stays.
+
+Before it writes anything, it copies `compose.yaml`, the Caddyfile and `config/` to `backups/<date>-<time>/`, the folder layout `update.sh` uses. It then changes only the keys of `config/marshal.yaml` whose value differs, so your comments and edits stay.
+
+`compose.yaml` is replaced only when it is still what Marshal wrote for the old answers. If you edited it, the file stays as it is, the new version goes to `compose.yaml.new`, and the wizard prints the lines that differ (`-` old, `+` new) so you can merge them. A change that does not touch `compose.yaml` leaves an edited file alone and writes no `compose.yaml.new`.
+
+When nothing changes, the wizard says "Nothing changed" and writes no file and no backup. It does not say that the settings are changed when it could not apply an answer (an edited `compose.yaml`, a service it cannot remove): it lists them as "Not applied" and exits with `3`. Exit codes: `0` done, `1` failed, `2` usage error, `3` changed, but part of the answers was not applied.
+
 ### Non-interactive mode
 
 `--non-interactive` asks nothing. Answers come from the options and from an answers file (a YAML mapping of answer to value; options win). Missing answers use the defaults. Answers without a default (an Anthropic key, the endpoint of an OpenAI-compatible server) are listed and the command exits with `1`, writing nothing.

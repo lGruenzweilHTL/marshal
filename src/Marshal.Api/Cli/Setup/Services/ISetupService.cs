@@ -42,6 +42,18 @@ internal interface ISetupService
     /// <summary>True when the operator can add the service more than once (printers, CalDAV accounts, repositories, MCP servers).</summary>
     bool Repeats => false;
 
+    /// <summary>
+    /// Fills the answers of this service from the files of an existing install (so running the installer again offers them as
+    /// defaults). False when the service is not set up there. Secret values are already in <see cref="SetupDraft.Secrets"/>.
+    /// </summary>
+    bool Read(ConfigDocument config, string root, SetupDraft draft) => false;
+
+    /// <summary>
+    /// The dotted paths of <c>marshal.yaml</c> only this service owns: when the operator unticks a service that is set up, they are
+    /// removed. Empty for a service that lives in other files (an MCP server, a plugin) or shares its keys.
+    /// </summary>
+    IReadOnlyList<string> OwnedPaths => [];
+
     /// <summary>The changes to <c>config/marshal.yaml</c>.</summary>
     IReadOnlyList<YamlPatchOperation> Operations(SetupDraft draft);
 

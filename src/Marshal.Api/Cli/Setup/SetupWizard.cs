@@ -43,13 +43,16 @@ internal sealed class SetupWizard
 
     private readonly ISetupPrompter _prompter;
     private readonly ISetupStep[] _steps;
+    private readonly SetupDraft? _initial;
 
     /// <param name="prompter">How the questions are asked.</param>
     /// <param name="probes">The tests of answers; without them nothing is tested.</param>
     /// <param name="host">What only the host knows; without it the wizard asks or uses safe defaults.</param>
-    public SetupWizard(ISetupPrompter prompter, SetupProbes? probes = null, HostFacts? host = null)
+    /// <param name="initial">The answers of an existing install: they are the defaults, so a question the operator passes keeps its value.</param>
+    public SetupWizard(ISetupPrompter prompter, SetupProbes? probes = null, HostFacts? host = null, SetupDraft? initial = null)
     {
         _prompter = prompter;
+        _initial = initial;
         _steps = CreateSteps(probes ?? SetupProbes.None, host ?? new HostFacts());
     }
 
@@ -69,7 +72,7 @@ internal sealed class SetupWizard
 
     public SetupDraft Run()
     {
-        var draft = new SetupDraft();
+        SetupDraft draft = _initial ?? new SetupDraft();
         var visited = new HashSet<string>(StringComparer.Ordinal);
 
         Walk(draft, visited, start: 0, direction: 1);

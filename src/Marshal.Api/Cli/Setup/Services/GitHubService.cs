@@ -64,6 +64,24 @@ internal sealed partial class GitHubService : ISetupService
         return ServiceClients.From(await client.ListPullsAsync(new GitHubRepo(answers.Get("githubId"), parts[0], parts[1]), "open", 1, cancellationToken), $"The repository {answers.Get("githubRepo")}");
     }
 
+    public IReadOnlyList<string> OwnedPaths => ["github"];
+
+    public bool Read(ConfigDocument config, string root, SetupDraft draft)
+    {
+        ServiceAnswers data = draft.Data(Id);
+        foreach ((string id, ConfigDocument repo) in config.Entries("github.repos"))
+        {
+            var item = new ServiceAnswers();
+            item.Set("githubId", id);
+            item.Set("githubRepo", repo.Text(""));
+            if (data.Items.Count == 0)
+                ServiceInput.UseSecret(draft, item, config.Text("github.tokenSecret"));
+            data.Items.Add(item);
+        }
+
+        return data.Items.Count > 0;
+    }
+
     public string Summary(SetupDraft draft) => string.Join(", ", draft.Data(Id).Items.Select(item => item.Get("githubRepo")));
 
     [GeneratedRegex("^[a-z][a-z0-9-]*$", RegexOptions.CultureInvariant)]

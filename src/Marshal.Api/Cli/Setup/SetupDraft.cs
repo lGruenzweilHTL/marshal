@@ -9,6 +9,9 @@ namespace Marshal.Api.Cli.Setup;
 /// </summary>
 internal sealed record SetupDraft
 {
+    /// <summary>True when the draft was read from an install (<see cref="SetupStateReader"/>): the wizard then asks what a fresh install settles by itself.</summary>
+    public bool FromInstall { get; set; }
+
     public string Language { get; set; } = "en";
 
     /// <summary><c>ollama</c>, <c>anthropic</c> or <c>openai-compatible</c>.</summary>

@@ -25,6 +25,19 @@ internal abstract class MediaService : ISetupService
 
     public abstract IReadOnlyList<YamlPatchOperation> Operations(SetupDraft draft);
 
+    public abstract IReadOnlyList<string> OwnedPaths { get; }
+
+    public virtual bool Read(ConfigDocument config, string root, SetupDraft draft)
+    {
+        string url = config.Text($"media.{Id}.url");
+        if (url.Length == 0)
+            return false;
+
+        draft.Data(Id).Set(UrlKey, url);
+        ServiceInput.UseSecret(draft, draft.Data(Id), config.Text($"media.{Id}.apiKeySecret"));
+        return true;
+    }
+
     public abstract Task<ProbeResult> Probe(SetupDraft draft, ServiceAnswers answers, SetupHttp http, CancellationToken cancellationToken);
 
     public string Summary(SetupDraft draft) => draft.Data(Id).Get(UrlKey);
@@ -62,6 +75,8 @@ internal sealed class SeerrService : MediaService
     ];
 
     public override IReadOnlyList<YamlPatchOperation> Operations(SetupDraft draft) => Entry("seerr", draft.Data(Id).Get("seerrUrl"), KeySecret);
+
+    public override IReadOnlyList<string> OwnedPaths => ["media.seerr"];
 
     public override async Task<ProbeResult> Probe(SetupDraft draft, ServiceAnswers answers, SetupHttp http, CancellationToken cancellationToken)
     {
@@ -113,6 +128,8 @@ internal abstract class ArrService : MediaService
 
     public override IReadOnlyList<YamlPatchOperation> Operations(SetupDraft draft) => Entry(Id, draft.Data(Id).Get(UrlKey), Secret);
 
+    public override IReadOnlyList<string> OwnedPaths => [$"media.{Id}"];
+
     public override async Task<ProbeResult> Probe(SetupDraft draft, ServiceAnswers answers, SetupHttp http, CancellationToken cancellationToken)
     {
         var service = new Integrations.Media.MediaService { Url = new Uri(answers.Get(UrlKey)), ApiKeySecret = Secret };
@@ -136,6 +153,17 @@ internal sealed class JellyfinService : MediaService
     public override IReadOnlyList<ServiceQuestion> Questions { get; } = [UrlQuestion("jellyfinUrl", "Jellyfin URL", "for example https://jellyfin.lan/")];
 
     public override IReadOnlyList<YamlPatchOperation> Operations(SetupDraft draft) => [new YamlSetOperation("media.jellyfinUrl", draft.Data(Id).Get("jellyfinUrl"))];
+
+    public override IReadOnlyList<string> OwnedPaths => ["media.jellyfinUrl"];
+
+    public override bool Read(ConfigDocument config, string root, SetupDraft draft)
+    {
+        if (!config.Has("media.jellyfinUrl"))
+            return false;
+
+        draft.Data(Id).Set("jellyfinUrl", config.Text("media.jellyfinUrl"));
+        return true;
+    }
 
     public override async Task<ProbeResult> Probe(SetupDraft draft, ServiceAnswers answers, SetupHttp http, CancellationToken cancellationToken)
     {

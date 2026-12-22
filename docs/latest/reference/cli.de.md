@@ -96,6 +96,16 @@ Dateien in deinem Besitz: `config/`, `compose.yaml` und `update.sh` bekommen die
 
 Wenn die Dateien geschrieben sind, prüft der Assistent sie mit denselben Regeln, die Marshal beim Start anwendet. Ein Fehler erscheint mit dem Konfigurationsschlüssel, zum Beispiel `marshal.yaml: agent.maxSteps must be between 1 and 50.`, und der Befehl endet mit `1`.
 
+### Erneut ausführen
+
+In einem Ordner mit einer Installation (ein `compose.yaml` von Marshal und `config/marshal.yaml`) ändert der Assistent Einstellungen. Er liest die Installation, sodass jede Frage mit dem aktuellen Wert beginnt; ein Secret bleibt erhalten, ohne angezeigt zu werden, und ein neu eingegebenes ersetzt es. Die Ports der Installation selbst gelten nicht als „belegt“, und ihr festgelegtes Docker-Subnetz bleibt.
+
+Bevor er etwas schreibt, kopiert er `compose.yaml`, die Caddyfile und `config/` nach `backups/<Datum>-<Uhrzeit>/`, im selben Aufbau wie `update.sh`. Danach ändert er in `config/marshal.yaml` nur die Schlüssel, deren Wert abweicht; deine Kommentare und Änderungen bleiben.
+
+`compose.yaml` wird nur ersetzt, wenn es noch dem entspricht, was Marshal für die alten Antworten geschrieben hat. Hast du die Datei bearbeitet, bleibt sie unverändert, die neue Fassung liegt in `compose.yaml.new`, und der Assistent gibt die abweichenden Zeilen aus (`-` alt, `+` neu), damit du sie übernehmen kannst. Eine Änderung, die `compose.yaml` nicht betrifft, lässt eine bearbeitete Datei in Ruhe und schreibt keine `compose.yaml.new`.
+
+Ändert sich nichts, sagt der Assistent „Nothing changed“ und schreibt weder Datei noch Sicherung. Er meldet nicht, dass die Einstellungen geändert sind, wenn er eine Antwort nicht umsetzen konnte (eine bearbeitete `compose.yaml`, ein Dienst, den er nicht entfernen kann): Er listet sie als „Not applied“ auf und beendet sich mit `3`. Exit-Codes: `0` fertig, `1` fehlgeschlagen, `2` Aufruffehler, `3` geändert, aber ein Teil der Antworten wurde nicht umgesetzt.
+
 ### Nicht interaktiver Modus
 
 `--non-interactive` fragt nichts. Die Antworten kommen aus den Optionen und aus einer Antwortdatei (eine YAML-Zuordnung von Antwort zu Wert; Optionen gewinnen). Fehlende Antworten nehmen den Vorschlag. Antworten ohne Vorschlag (ein Anthropic-Schlüssel, der Endpunkt eines OpenAI-kompatiblen Servers) werden aufgelistet, und der Befehl endet mit `1`, ohne etwas zu schreiben.

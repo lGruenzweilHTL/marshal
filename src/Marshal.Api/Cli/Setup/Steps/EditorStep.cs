@@ -16,7 +16,7 @@ internal sealed class EditorStep(HostFacts host) : ISetupStep
         fromEnd,
         () =>
         {
-            draft.HostGid = host.Gid is > 0 ? host.Gid.Value : 0;
+            draft.HostGid = host.Gid is > 0 ? host.Gid.Value : draft.HostGid;
             return SetupPart.Skip;
         },
         () => SetupFlow.Confirm(prompter, "configEditor", "Let admins change the configuration in the web UI?", draft.ConfigEditor, value => draft.ConfigEditor = value));

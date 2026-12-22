@@ -48,6 +48,23 @@ internal sealed partial class PrintersService : ISetupService
         return ServiceClients.From(await client.GetQueueAsync(name, cancellationToken), $"The printer {name}");
     }
 
+    public IReadOnlyList<string> OwnedPaths => ["printers"];
+
+    public bool Read(ConfigDocument config, string root, SetupDraft draft)
+    {
+        ServiceAnswers data = draft.Data(Id);
+        foreach (ConfigDocument printer in config.Items("printers"))
+        {
+            var item = new ServiceAnswers();
+            item.Set("printerName", printer.Text("name"));
+            item.Set("printerUrl", printer.Text("url"));
+            ServiceInput.UseSecret(draft, item, printer.Text("apiKeySecret"));
+            data.Items.Add(item);
+        }
+
+        return data.Items.Count > 0;
+    }
+
     public string Summary(SetupDraft draft) => string.Join(", ", draft.Data(Id).Items.Select(item => item.Get("printerName")));
 
     private static Dictionary<string, object?> Printer(SetupDraft draft, ServiceAnswers item)

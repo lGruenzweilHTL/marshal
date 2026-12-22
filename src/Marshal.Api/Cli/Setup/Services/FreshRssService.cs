@@ -49,5 +49,19 @@ internal sealed class FreshRssService : ISetupService
         return ServiceClients.From(await client.ListCategoriesAsync(cancellationToken), "FreshRSS");
     }
 
+    public IReadOnlyList<string> OwnedPaths => ["freshrss"];
+
+    public bool Read(ConfigDocument config, string root, SetupDraft draft)
+    {
+        if (!config.Has("freshrss.url"))
+            return false;
+
+        ServiceAnswers data = draft.Data(Id);
+        data.Set("freshrssUrl", config.Text("freshrss.url"));
+        data.Set("freshrssUser", config.Text("freshrss.userName"));
+        ServiceInput.UseSecret(draft, data, config.Text("freshrss.apiPasswordSecret"));
+        return true;
+    }
+
     public string Summary(SetupDraft draft) => $"{draft.Data(Id).Get("freshrssUrl")} as {draft.Data(Id).Get("freshrssUser")}";
 }

@@ -71,6 +71,19 @@ internal sealed class SearxngService : ISetupService
         }
     }
 
+    public IReadOnlyList<string> OwnedPaths => ["web.searxng"];
+
+    public bool Read(ConfigDocument config, string root, SetupDraft draft)
+    {
+        if (!config.Has("web.searxng.url"))
+            return false;
+
+        ServiceAnswers data = draft.Data(Id);
+        data.Set("searxngUrl", config.Text("web.searxng.url"));
+        ServiceInput.UseSecret(draft, data, config.Text("web.searxng.authHeaderSecret"));
+        return true;
+    }
+
     public string Summary(SetupDraft draft) => draft.Data(Id).Get("searxngUrl");
 
     private static ProbeResult Warn(string message) => new(ProbeStatus.Warning, message);

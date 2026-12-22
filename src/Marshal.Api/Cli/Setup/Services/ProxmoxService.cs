@@ -76,6 +76,21 @@ internal sealed partial class ProxmoxService : ISetupService
         }
     }
 
+    public IReadOnlyList<string> OwnedPaths => ["proxmox"];
+
+    public bool Read(ConfigDocument config, string root, SetupDraft draft)
+    {
+        if (!config.Has("proxmox.url"))
+            return false;
+
+        ServiceAnswers data = draft.Data(Id);
+        data.Set("proxmoxUrl", config.Text("proxmox.url"));
+        data.Set("proxmoxTokenId", config.Text("proxmox.tokenId"));
+        data.Set("proxmoxFingerprint", config.Text("proxmox.certificateFingerprint"));
+        ServiceInput.UseSecret(draft, data, config.Text("proxmox.tokenSecret"));
+        return true;
+    }
+
     public string Summary(SetupDraft draft) => $"{draft.Data(Id).Get("proxmoxUrl")} as {draft.Data(Id).Get("proxmoxTokenId")}";
 
     private static ProbeResult Warn(string message) => new(ProbeStatus.Warning, message);

@@ -90,6 +90,21 @@ internal sealed class SsoService : ISetupService
         return new ProbeResult(ProbeStatus.Ok);
     }
 
+    public bool Read(ConfigDocument config, string root, SetupDraft draft)
+    {
+        foreach (ConfigDocument provider in config.Items("auth.providers").Where(provider => provider.Text("name") == ProviderName))
+        {
+            ServiceAnswers data = draft.Data(Id);
+            data.Set("oidcAuthority", provider.Text("authority"));
+            data.Set("oidcClientId", provider.Text("clientId"));
+            data.Set("oidcAdminGroup", provider.Entries("roleMappings").FirstOrDefault(role => role.Value.Text("") == "admin").Key ?? "");
+            ServiceInput.UseSecret(draft, data, provider.Text("clientCredentialSecret"));
+            return true;
+        }
+
+        return false;
+    }
+
     public string Summary(SetupDraft draft) => $"single sign-on at {draft.Data(Id).Get("oidcAuthority")}, next to the local login";
 
     public IEnumerable<string> StillToDo(SetupDraft draft) =>

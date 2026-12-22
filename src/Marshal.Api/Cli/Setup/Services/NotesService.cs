@@ -40,5 +40,19 @@ internal sealed class NotesService : ISetupService
         return operations;
     }
 
+    public IReadOnlyList<string> OwnedPaths => ["notes"];
+
+    public bool Read(ConfigDocument config, string root, SetupDraft draft)
+    {
+        if (!config.Has("notes.remote"))
+            return false;
+
+        ServiceAnswers data = draft.Data(Id);
+        data.Set("notesRemote", config.Text("notes.remote"));
+        data.Set("notesBranch", config.Text("notes.branch").Length > 0 ? config.Text("notes.branch") : "main");
+        ServiceInput.UseSecret(draft, data, config.Text("notes.credentialSecret"));
+        return true;
+    }
+
     public string Summary(SetupDraft draft) => $"{draft.Data(Id).Get("notesRemote")} ({draft.Data(Id).Get("notesBranch")})";
 }
