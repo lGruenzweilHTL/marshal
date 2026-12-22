@@ -1,3 +1,5 @@
+using Marshal.Abstractions;
+using Marshal.Core.Configuration.Editing;
 using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
 
@@ -33,18 +35,25 @@ internal sealed class ConfigDocument
     public YamlNode? Node(string path)
     {
         YamlNode? node = _root;
-        foreach (string segment in path.Length == 0 ? Array.Empty<string>() : path.Split('.'))
+        if (path.Length == 0)
+            return node;
+
+        // Dots separate keys, "[0]" is an index, a backslash escapes a key with a dot in it (YamlPath).
+        Result<IReadOnlyList<YamlPathSegment>> segments = YamlPath.Parse(path);
+        if (segments.IsFailure)
+            return null;
+
+        foreach (YamlPathSegment segment in segments.Value)
         {
-            // "providers[0]": the key, then the item of its sequence.
-            int bracket = segment.IndexOf('[', StringComparison.Ordinal);
-            string key = bracket < 0 ? segment : segment[..bracket];
-            if (node is not YamlMappingNode mapping || !mapping.Children.TryGetValue(new YamlScalarNode(key), out node))
-                return null;
-            if (bracket >= 0)
+            if (segment.IsIndex)
             {
-                if (node is not YamlSequenceNode sequence || !int.TryParse(segment[(bracket + 1)..^1], out int index) || index >= sequence.Children.Count)
+                if (node is not YamlSequenceNode sequence || segment.Index < 0 || segment.Index >= sequence.Children.Count)
                     return null;
-                node = sequence.Children[index];
+                node = sequence.Children[segment.Index];
+            }
+            else if (node is not YamlMappingNode mapping || !mapping.Children.TryGetValue(new YamlScalarNode(segment.Key), out node))
+            {
+                return null;
             }
         }
 

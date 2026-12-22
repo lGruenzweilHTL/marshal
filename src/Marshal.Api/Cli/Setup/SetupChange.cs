@@ -95,46 +95,10 @@ internal sealed class SetupChange(IYamlPatcher patcher, ISetupWriter writer, str
         return new SetupChangeResult(changed, notApplied, notes, backup);
     }
 
-    // The operations whose value is not in the file yet, and the keys the answers no longer have.
+    // The operations whose value changed between the old answers and the new ones, merged into the file, and the keys the answers no longer have.
     private (List<YamlPatchOperation> Patch, List<string> Keys) Differences(ConfigDocument current, List<YamlPatchOperation> before, List<YamlPatchOperation> after, SetupDraft old, SetupDraft updated, List<string> notApplied)
     {
-        var patch = new List<YamlPatchOperation>();
-        var keys = new List<string>();
-        foreach (YamlPatchOperation operation in after)
-        {
-            switch (operation)
-            {
-                case YamlSetOperation set when !ConfigValues.Same(current.Plain(set.Path), set.Value):
-                    patch.Add(set);
-                    keys.Add(set.Path);
-                    break;
-                case YamlAddOperation add:
-                    string path = $"{add.Path}.{add.Key}";
-                    if (!ConfigValues.Same(current.Plain(path), add.Value))
-                    {
-                        patch.Add(current.Has(path) ? new YamlSetOperation(path, add.Value) : add);
-                        keys.Add(path);
-                    }
-
-                    break;
-                case YamlAppendOperation append when !Contains(current, append):
-                    patch.Add(AppendOrReplace(current, append));
-                    keys.Add(append.Path);
-                    break;
-            }
-        }
-
-        // Keys of the old answers that the new ones do not write any more.
-        HashSet<string> kept = [.. after.Select(OperationKey)];
-        foreach (YamlPatchOperation operation in before.Where(operation => !kept.Contains(OperationKey(operation))))
-        {
-            string? path = operation switch { YamlSetOperation set => set.Path, YamlAddOperation add => $"{add.Path}.{add.Key}", _ => null };
-            if (path is not null && current.Has(path) && !patch.OfType<YamlRemoveOperation>().Any(remove => remove.Path == path))
-            {
-                patch.Add(new YamlRemoveOperation(path));
-                keys.Add($"{path} removed");
-            }
-        }
+        (List<YamlPatchOperation> patch, List<string> keys) = ConfigChangePlanner.Plan(current, before, after);
 
         // A service that was set up and is not ticked any more: its keys go.
         foreach (ISetupService service in SetupServices.Selected(old).Where(service => !service.Later && !SetupServices.Selected(updated).Contains(service)))
@@ -153,33 +117,6 @@ internal sealed class SetupChange(IYamlPatcher patcher, ISetupWriter writer, str
         }
 
         return (patch, keys);
-    }
-
-    private static string OperationKey(YamlPatchOperation operation) => operation switch
-    {
-        YamlAddOperation add => $"{add.Path}.{add.Key}",
-        YamlAppendOperation append => $"{append.Path}+{ConfigValues.Plain(append.Value)?.ToString()}",
-        _ => operation.Path,
-    };
-
-    private static bool Contains(ConfigDocument current, YamlAppendOperation append) =>
-        current.Items(append.Path).Any(item => ConfigValues.Same(ConfigValues.FromNode(item.Node("")!), append.Value));
-
-    // An entry of the list with the same name is changed in place; otherwise the entry is added.
-    private static YamlPatchOperation AppendOrReplace(ConfigDocument current, YamlAppendOperation append)
-    {
-        if (ConfigValues.Plain(append.Value) is IDictionary<string, object?> entry && entry.TryGetValue("name", out object? name))
-        {
-            int index = 0;
-            foreach (ConfigDocument item in current.Items(append.Path))
-            {
-                if (item.Text("name") == name?.ToString())
-                    return new YamlSetOperation($"{append.Path}[{index}]", append.Value);
-                index++;
-            }
-        }
-
-        return append;
     }
 
     private Result<bool> PlanServiceFiles(SetupDraft updated, SetupFileOwner owner, UnixFileMode mode, List<(SetupFile File, string What)> writes)
