@@ -96,7 +96,7 @@ public sealed class ConversationService(
         };
 
         AgentRunResult result = await runner.RunAsync(request, cancellationToken);
-        return new TurnOutcome(result.Reply, result.ContinueConversation, ConversationId(turn, session));
+        return new TurnOutcome(result.Reply, result.ContinueConversation, ConversationId(turn, session)) { CutOff = result.OutcomeReason == Abstractions.Runs.RunCompletion.OutputLimitReason };
     }
 
     private static string ConversationId(ConversationTurn turn, SessionRecord session) =>

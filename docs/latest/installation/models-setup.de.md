@@ -34,7 +34,8 @@ Ein Agent-Template kann eine Stufe wählen. Aufrufe mit Bildern (Druckerkameras,
 | `apiKeySecret` | Secret-Name | keiner | Pflicht für `anthropic` |
 | `vision` | boolean | `false` | Modell nimmt Bilder an |
 | `tools` | boolean | `true` | Modell unterstützt Werkzeugaufrufe |
-| `contextLength` | integer | `8192` | Muss positiv sein |
+| `contextLength` | integer | `8192` | Muss positiv sein. Wird an Ollama als `num_ctx` geschickt |
+| `maxOutputTokens` | integer | keiner (Anthropic: `16000`) | Höchstzahl an Tokens einer Antwort. Eine Antwort, die an der Grenze endet, ist als abgeschnitten markiert |
 | `reasoning` | `off`, `low`, `medium`, `high` | `off` | Reasoning-Aufwand für Text-Turns und Hintergrundaufgaben; Sprach-Turns nutzen nie Reasoning |
 | `price` | object | keiner | `inputPerMTok`, `outputPerMTok`, `cachedPerMTok`; ohne ihn sind die Kosten 0 |
 
@@ -82,7 +83,7 @@ models:
   advisor:
     tier: advisor
     provider: anthropic
-    model: claude-sonnet-4-5
+    model: claude-sonnet-5-5
     apiKeySecret: anthropic_key
     contextLength: 200000
     price: { inputPerMTok: 3, outputPerMTok: 15, cachedPerMTok: 0.3 }

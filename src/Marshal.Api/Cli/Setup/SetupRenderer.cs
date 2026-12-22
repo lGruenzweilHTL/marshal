@@ -20,6 +20,7 @@ internal sealed class SetupRenderer(IYamlPatcher patcher, string exampleDirector
     private const string Image = "ghcr.io/lgruenzweilhtl/marshal";
     private const string MainFile = "marshal.yaml";
     private const string HaMcpFile = "mcp/ha.yaml";
+    private const string ExampleTasksFolder = "tasks/";
 
     /// <param name="answers">What the wizard learned.</param>
     /// <param name="version">The version of this release; the image in <c>compose.yaml</c> is pinned to it.</param>
@@ -44,7 +45,9 @@ internal sealed class SetupRenderer(IYamlPatcher patcher, string exampleDirector
         foreach (string path in Directory.EnumerateFiles(exampleDirectory, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
         {
             string relative = Path.GetRelativePath(exampleDirectory, path).Replace('\\', '/');
-            if (relative == MainFile || relative == HaMcpFile)
+            // tasks/ holds arguments for tasks.create (see the docs): Marshal reads nothing from /config/tasks, so an
+            // install does not get them.
+            if (relative == MainFile || relative == HaMcpFile || relative.StartsWith(ExampleTasksFolder, StringComparison.Ordinal))
                 continue;
             files.Add(new SetupFile($"config/{relative}", File.ReadAllText(path), SetupFileOwner.Operator, ReadableFile));
         }

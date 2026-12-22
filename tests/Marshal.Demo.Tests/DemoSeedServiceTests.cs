@@ -49,6 +49,61 @@ public sealed class DemoSeedServiceTests
     }
 
     [Fact]
+    public async Task Start_SeedTimesOut_HostKeepsRunning()
+    {
+        _owner.Owner = TestExecutionContext.OwnerA;
+        _seeder.Failure = new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout.", new TimeoutException());
+
+        DemoSeedService service = Service();
+        await service.StartAsync(Ct);
+        await service.ExecuteTask!;
+
+        Assert.Equal(TaskStatus.RanToCompletion, service.ExecuteTask!.Status);
+    }
+
+    [Fact]
+    public async Task Start_MemoriesMissingFromAnEarlierSeed_SeedsThemNow()
+    {
+        _owner.Owner = TestExecutionContext.OwnerA;
+        _seeder.SeededBefore = true;
+        _seeder.MemoryMissing = true;
+
+        await RunAsync();
+
+        Assert.Empty(_seeder.Seeded);
+        Assert.Equal([TestExecutionContext.OwnerA], _seeder.MemorySeeded);
+    }
+
+    [Fact]
+    public async Task Start_MemorySeedTimesOutAgain_HostKeepsRunning()
+    {
+        _owner.Owner = TestExecutionContext.OwnerA;
+        _seeder.SeededBefore = true;
+        _seeder.MemoryMissing = true;
+        _seeder.Failure = new TaskCanceledException("timeout", new TimeoutException());
+
+        DemoSeedService service = Service();
+        await service.StartAsync(Ct);
+        await service.ExecuteTask!;
+
+        Assert.Equal(TaskStatus.RanToCompletion, service.ExecuteTask!.Status);
+    }
+
+    [Fact]
+    public async Task Start_HostStopsWhileSeeding_StopsWithoutFault()
+    {
+        _owner.Owner = TestExecutionContext.OwnerA;
+        _seeder.Hang = true;
+        DemoSeedService service = Service();
+        await service.StartAsync(Ct);
+        await WaitForAsync(() => _seeder.Started);
+
+        await service.StopAsync(Ct);
+
+        Assert.True(service.ExecuteTask!.IsCompleted);
+    }
+
+    [Fact]
     public async Task OwnerCreatedLater_SeedsWithoutRestart()
     {
         DemoSeedService service = Service();
@@ -90,13 +145,41 @@ public sealed class DemoSeedServiceTests
 
         public bool SeededBefore { get; set; }
 
+        public bool MemoryMissing { get; set; }
+
+        public Exception? Failure { get; set; }
+
+        public bool Hang { get; set; }
+
+        public bool Started { get; private set; }
+
+        public List<OwnerId> MemorySeeded { get; } = [];
+
         public Task<bool> IsSeededAsync(OwnerId owner, CancellationToken cancellationToken) => Task.FromResult(Seeded.Contains(owner));
 
         public Task<bool> WasSeededBeforeAsync(OwnerId owner, CancellationToken cancellationToken) => Task.FromResult(SeededBefore || Seeded.Contains(owner));
 
-        public Task<Result<int>> SeedAsync(OwnerId owner, CancellationToken cancellationToken)
+        public Task<bool> NeedsMemoryAsync(OwnerId owner, CancellationToken cancellationToken) => Task.FromResult(MemoryMissing);
+
+        public async Task<Result<int>> SeedAsync(OwnerId owner, CancellationToken cancellationToken)
         {
+            Started = true;
+            if (Hang)
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            if (Failure is not null)
+                throw Failure;
+
             Seeded.Add(owner);
+            return Result.Success(1);
+        }
+
+        public Task<Result<int>> SeedMemoryAsync(OwnerId owner, CancellationToken cancellationToken)
+        {
+            if (Failure is not null)
+                throw Failure;
+
+            MemorySeeded.Add(owner);
+            MemoryMissing = false;
             return Task.FromResult(Result.Success(1));
         }
     }

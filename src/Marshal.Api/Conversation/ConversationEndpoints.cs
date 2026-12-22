@@ -108,7 +108,7 @@ internal static partial class ConversationEndpoints
                 yield break;
             }
 
-            yield return new SseItem<object>(new TurnFinal(outcome!.Speech, outcome.ContinueConversation, outcome.ConversationId), "final");
+            yield return new SseItem<object>(new TurnFinal(outcome!.Speech, outcome.ContinueConversation, outcome.ConversationId, outcome.CutOff), "final");
         }
         finally
         {

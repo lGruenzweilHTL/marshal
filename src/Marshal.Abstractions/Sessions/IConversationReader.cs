@@ -96,6 +96,9 @@ public sealed record TurnEntry(
     /// <summary>MCP apps the turn showed; the chat loads each by its app id.</summary>
     public IReadOnlyList<Apps.AppRef> Apps { get; init; } = [];
 
+    /// <summary>The reply ended at the model's output limit and is incomplete.</summary>
+    public bool CutOff { get; init; }
+
     /// <summary>The owner's rating of the turn's run; null when unrated.</summary>
     public Evals.RunRating? Rating { get; init; }
 }

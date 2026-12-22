@@ -18,6 +18,7 @@ With no arguments the executable starts the web server. The first argument selec
 | `marshal` | Starts the web server. |
 | `marshal init` | Sets up an installation folder with a wizard. |
 | `marshal backup` | Writes a backup now, next to the nightly ones. |
+| `marshal check` | Calls every configured service once and reports what does not work. |
 | `marshal migrate-config` | Applies the config changes a release needs. |
 | `marshal tokens <command>` | Manages API tokens without a web login. |
 | `marshal tls export` | Prints the root certificate of Marshal's own HTTPS certificate. |
@@ -123,6 +124,35 @@ The folder name does not match the dated pattern of the nightly backups, so the 
 | `0` | The backup is written; the folder is on standard output. |
 | `1` | The backup failed (an invalid label, a folder that exists already, a path that cannot be written). The reason goes to standard error. |
 | `2` | The arguments were wrong. |
+
+## `marshal check`
+
+```bash
+marshal check
+```
+
+Calls every configured service once and prints one line per check, with the fix when it fails:
+
+```text
+[ok]   model:fast: qwen3:4b answered.
+[FAIL] ha: Home Assistant refused the credentials (ha.unauthorized). Fix: Check the API key, token or password secret and that its value is still valid.
+[skip] mcp:files: The server is started as a program on demand; the check does not start it.
+```
+
+The command builds Marshal's services inside the running container; it does not start the web server, open a port or touch the database, so it is safe next to the running instance. Secrets resolve as at startup, and a required secret that is missing is a failed check of its own. A line never contains a secret or text of the external server, only what Marshal knows itself (a fix, an error code, the type of an exception).
+
+What is checked:
+
+- Every model: the provider's listing (reachable, key accepted, model present, as for the [`model.*` warnings](health-endpoints.md)), then one short real reply. The embedding model gets one embedding.
+- When configured: Home Assistant, every MCP server with an HTTP address (it lists the tools; a server that Marshal starts as a program is skipped), every printer, SearXNG, FreshRSS, every CalDAV account, Seerr, Sonarr and Radarr, and GitHub (one allowlisted repository).
+- Not checked, because Marshal has no cheap read-only call for them: Jellyfin (Marshal only builds links), mail accounts (set up per user in the web UI), Proxmox (a plugin, which reaches the API only inside its sandbox) and the notes remote.
+
+A check gives up after two minutes; a model that is still loading may need a second run.
+
+| Code | Meaning |
+|---|---|
+| `0` | Nothing failed. |
+| `2` | At least one check failed. |
 
 ## `marshal migrate-config`
 

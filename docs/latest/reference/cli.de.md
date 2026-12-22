@@ -18,6 +18,7 @@ Ohne Argumente startet das Programm den Webserver. Das erste Argument wählt ein
 | `marshal` | Startet den Webserver. |
 | `marshal init` | Richtet einen Installationsordner mit einem Assistenten ein. |
 | `marshal backup` | Schreibt jetzt ein Backup neben den nächtlichen. |
+| `marshal check` | Ruft jeden eingerichteten Dienst einmal auf und meldet, was nicht funktioniert. |
 | `marshal migrate-config` | Wendet die Konfigurationsänderungen an, die ein Release braucht. |
 | `marshal tokens <command>` | Verwaltet API-Tokens ohne Web-Anmeldung. |
 | `marshal tls export` | Gibt das Root-Zertifikat von Marshals eigenem HTTPS-Zertifikat aus. |
@@ -123,6 +124,37 @@ Der Ordnername passt nicht zum Datumsmuster der nächtlichen Backups, daher lös
 | `0` | Das Backup ist geschrieben; der Ordner steht auf der Standardausgabe. |
 | `1` | Das Backup ist fehlgeschlagen (ungültiges Label, Ordner existiert schon, Pfad nicht beschreibbar). Der Grund steht auf der Standardfehlerausgabe. |
 | `2` | Die Argumente waren falsch. |
+
+## `marshal check`
+
+```bash
+marshal check
+```
+
+Ruft jeden eingerichteten Dienst einmal auf und gibt je Prüfung eine Zeile aus, bei einem Fehler mit der Abhilfe:
+
+```text
+[ok]   model:fast: qwen3:4b answered.
+[FAIL] ha: Home Assistant refused the credentials (ha.unauthorized). Fix: Check the API key, token or password secret and that its value is still valid.
+[skip] mcp:files: The server is started as a program on demand; the check does not start it.
+```
+
+Die Ausgabe ist immer englisch, damit sie sich in Berichte und Foren kopieren lässt.
+
+Der Befehl baut Marshals Dienste im laufenden Container auf. Er startet den Webserver nicht, öffnet keinen Port und berührt die Datenbank nicht, deshalb ist er neben der laufenden Instanz sicher. Secrets werden wie beim Start aufgelöst; ein fehlendes Pflicht-Secret ist eine eigene fehlgeschlagene Prüfung. Eine Zeile enthält nie ein Secret oder Text des externen Servers, nur, was Marshal selbst weiß (eine Abhilfe, einen Fehlercode, den Typ einer Ausnahme).
+
+Das wird geprüft:
+
+- Jedes Modell: die Listenabfrage des Anbieters (erreichbar, Schlüssel akzeptiert, Modell vorhanden, wie bei den [`model.*`-Warnungen](health-endpoints.md)), dann eine kurze echte Antwort. Das Embedding-Modell bekommt ein Embedding.
+- Wenn eingerichtet: Home Assistant, jeder MCP-Server mit HTTP-Adresse (die Werkzeuge werden gelistet; ein Server, den Marshal als Programm startet, wird übersprungen), jeder Drucker, SearXNG, FreshRSS, jedes CalDAV-Konto, Seerr, Sonarr und Radarr sowie GitHub (ein Repository der Liste).
+- Nicht geprüft, weil Marshal dafür keinen billigen lesenden Aufruf hat: Jellyfin (Marshal baut nur Links), Mail-Konten (pro Benutzer in der Web-Oberfläche eingerichtet), Proxmox (ein Plugin, das die API nur in seiner Sandbox erreicht) und das Notizen-Remote.
+
+Eine Prüfung gibt nach zwei Minuten auf; ein Modell, das noch lädt, braucht vielleicht einen zweiten Lauf.
+
+| Code | Bedeutung |
+|---|---|
+| `0` | Nichts ist fehlgeschlagen. |
+| `2` | Mindestens eine Prüfung ist fehlgeschlagen. |
 
 ## `marshal migrate-config`
 

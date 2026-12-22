@@ -80,9 +80,14 @@ Each warning has a `component` (for example `database`, `mcp:paperless`), a stab
 | `plugin.pending` | warning | A plugin is new or changed and waits for [approval](../guides/integrations/plugins.md#approve-a-plugin). |
 | `plugin.invalid` | warning | A plugin has errors and is inactive. |
 | `plugin.tools_rejected` | warning | The tools of an active plugin are missing, because another source, such as an MCP server with the same id, already uses the name. |
+| `model.unreachable` | warning | The provider of a configured model or of the embedding model does not answer. The component is `model:<key>` (`model:embedding` for the embedding model). |
+| `model.unauthorized` | warning | The provider refuses the API key of a model. |
+| `model.missing` | warning | The provider answers but does not have the model. For Ollama the message names the `ollama pull` command. |
 | `tools.unknown_core_namespace` | warning | `tools.core` names a namespace no tool source has. |
 | `http.forwarded_headers_unconfigured` | warning | `http.trustForwardedHeaders` is on and a request carried `X-Forwarded-*` headers from an untrusted peer, so they were ignored. The message names every such peer address (at most 8, never the header values), also when `http.trustedProxies` or a `serverDomain` is set, because then the entry is wrong. The log has one line per new address. The same address in `http.trustedProxies` fixes it ([reverse proxy](../installation/reverse-proxy.md#trust-the-proxy)). |
 | `ha.mcp_not_exposed_only` | warning | Your Home Assistant does not offer the MCP address for exposed entities only (`/api/mcp/assist`). Marshal uses the main address and asks for confirmation when a call has no recognizable target. Update Home Assistant ([Home Assistant MCP server](../guides/integrations/home-assistant-mcp.md#what-the-model-can-reach)). |
+
+The `model.*` warnings come from a listing request to each model provider about every five minutes: Ollama's model list, an OpenAI-compatible server's `/models` and, for Claude, one model lookup. These are metadata reads: no completion or embedding call is made and nothing is billed. A warning goes away by itself within about five minutes after the provider works again. An OpenAI-compatible server without a model listing raises no `model.missing`. [`marshal check`](cli.md#marshal-check) makes a real call instead.
 
 The web UI shows the warnings in a banner on every page, and the model can read them with `system.health` (see [tools](tools.md)).
 

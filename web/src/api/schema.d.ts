@@ -3150,6 +3150,7 @@ export interface components {
             tools: components["schemas"]["TurnToolStep"][];
             widgets?: components["schemas"]["WidgetRef"][];
             apps?: components["schemas"]["AppRef"][];
+            cutOff?: boolean;
             rating?: null | components["schemas"]["RunRating"];
             /** Format: date-time */
             at: string;

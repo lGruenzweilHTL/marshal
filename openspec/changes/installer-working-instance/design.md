@@ -114,7 +114,7 @@ A test compares the list with the integrations in the config schema, so a new in
 
 New CLI command. It asks every `IInstanceCheck` (`Id`, `RunAsync` → ok, failed or skipped, with a message and a fix) and prints one line each. v1 implementations: each model tier (one short reply), embedding, Home Assistant connection, Home Assistant MCP, and each configured service. Exit code 0 when everything passed, 2 when something failed. `update.sh` runs it after an update as information only.
 
-`/system/health` gets a cheap version for models: a listing request to each provider every 5 minutes and the result of the last real call. It costs nothing at cloud providers.
+`/system/health` gets a cheap version for models: a listing request to each provider, at most every 5 minutes. It costs nothing at cloud providers.
 
 ### D10. Start and ending in `install.sh`
 
