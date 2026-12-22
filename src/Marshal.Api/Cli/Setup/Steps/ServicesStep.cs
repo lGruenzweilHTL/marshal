@@ -10,7 +10,7 @@ namespace Marshal.Api.Cli.Setup.Steps;
 /// </summary>
 internal sealed class ServicesStep(SetupProbes probes) : ISetupStep
 {
-    private const string LaterNote = "Set up later in the web UI or in the docs: ";
+    private const string LaterNote = "Set up later in the web UI or in the docs:";
 
     public string Id => "services";
 
@@ -47,7 +47,12 @@ internal sealed class ServicesStep(SetupProbes probes) : ISetupStep
         ISetupService[] offered = [.. SetupServices.Offered(draft)];
         ISetupService[] later = [.. offered.Where(service => service.Later)];
         if (later.Length > 0)
-            prompter.Note(SetupNoteKind.Info, LaterNote + string.Join("; ", later.Select(service => $"{service.Name} ({service.LaterReason}) {service.DocsUrl}")));
+        {
+            // One note per service: a single paragraph with five links cannot be read.
+            prompter.Note(SetupNoteKind.Info, LaterNote);
+            foreach (ISetupService service in later)
+                prompter.Note(SetupNoteKind.Info, $"{service.Name}: {service.LaterReason}. {service.DocsUrl}");
+        }
 
         SetupReply<IReadOnlyList<string>> reply = prompter.AskMany(new SetupMultiQuestion("services", "Connect more services?")
         {

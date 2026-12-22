@@ -143,4 +143,18 @@ public sealed class ServicesStepTests
         Assert.Equal("http://searx.lan:8080/", draft.Data("searxng").Get("searxngUrl").TrimEnd('/') + "/");
         Assert.DoesNotContain("freshrssUrl", prompter.Asked);
     }
+
+    [Fact]
+    public void ServicesStep_NamesEveryLaterServiceOnItsOwnLine()
+    {
+        ScriptedSetupPrompter prompter = new ScriptedSetupPrompter()
+            .Script("haUrl", "http://ha.lan:8123").Script("ha_token", "t")
+            .Script("services", "none");
+
+        new SetupWizard(prompter, SetupProbes.None).Run();
+
+        string[] later = [.. SetupServices.All.Where(service => service.Later).Select(service => service.Name)];
+        Assert.NotEmpty(later);
+        Assert.All(later, name => Assert.Single(prompter.Notes, note => note.Text.StartsWith(name + ":", StringComparison.Ordinal) && note.Text.Contains("https://", StringComparison.Ordinal)));
+    }
 }

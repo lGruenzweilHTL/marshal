@@ -58,7 +58,21 @@ internal sealed partial class TerminalRenderer(ITerminal terminal)
         terminal.Write($"{Paint("│", _gray)}  {text}");
     }
 
-    public void Answered(string question, string answer) => Line($"{Paint("●", _ember)}  {question}  {Paint(answer, _ember)}");
+    public void Answered(string question, string answer)
+    {
+        // Too long for one row: the answer moves under the question instead of breaking in the middle of a word.
+        if (terminal.IsInteractive && 3 + question.Length + 2 + answer.Length >= terminal.Width)
+        {
+            Block(Paint("●", _ember), 3, question, plain => plain);
+            int questionRows = _rows[^1];
+            _rows.RemoveAt(_rows.Count - 1);
+            Block(Paint("│", _gray), 3, answer, plain => Paint(plain, _ember));
+            _rows[^1] += questionRows;
+            return;
+        }
+
+        Line($"{Paint("●", _ember)}  {question}  {Paint(answer, _ember)}");
+    }
 
     public void Skipped(string question) => Line($"{Paint("●", _ember)}  {question}  {Paint("skipped", _gray)}");
 

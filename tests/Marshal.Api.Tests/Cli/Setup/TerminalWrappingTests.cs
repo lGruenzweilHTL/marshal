@@ -59,4 +59,20 @@ public sealed class TerminalWrappingTests
         Assert.StartsWith("│  › Only", rows[0], StringComparison.Ordinal);
         Assert.StartsWith("│    ", rows[1], StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void LongAnswer_MovesUnderTheQuestionAndRewindCountsBothRows()
+    {
+        var terminal = new FakeTerminal { IsInteractive = true, Width = 40 };
+        var renderer = new TerminalRenderer(terminal);
+
+        renderer.Answered("How do you open Marshal in a browser?", "Only on my network: Marshal serves HTTPS itself");
+
+        string[] rows = terminal.Output.TrimEnd('\n').Split('\n');
+        Assert.StartsWith("●  How do you open", rows[0], StringComparison.Ordinal);
+        Assert.All(rows.Skip(1), row => Assert.StartsWith("│  ", row, StringComparison.Ordinal));
+        Assert.All(rows, row => Assert.True(row.Length < 40, row));
+        renderer.Rewind(1);
+        Assert.EndsWith($"\u001b[{rows.Length}A\r\u001b[J", terminal.Output, StringComparison.Ordinal);
+    }
 }
