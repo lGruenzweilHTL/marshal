@@ -62,7 +62,7 @@ docker run --rm -v $PWD/..:/work -w /work/web --user $(id -u):$(id -g) -e HOME=/
 
 ## PWA und Assets
 
-`vite-plugin-pwa` cacht nur den App-Rahmen; Navigationen gehen nur übers Netz, die Offline-Seite ist statisch. `scripts/appAssets.ts` rendert die Icon-PNGs beim Build aus den Logo-SVGs. `npm run gen:tokens` erzeugt die Design-Tokens.
+`vite-plugin-pwa` cacht nur den App-Rahmen; Navigationen gehen nur übers Netz, die Offline-Seite ist statisch. Das Plugin fügt kein Registrierungsskript ein (`injectRegister: false`): `src/pwa/registerServiceWorker.ts` registriert den Worker in Produktions-Builds und fängt eine Ablehnung ab, etwa bei einem Zertifikat, dem der Browser noch nicht vertraut, damit sie nie als unbehandelter Fehler erscheint. `scripts/appAssets.ts` rendert die Icon-PNGs beim Build aus den Logo-SVGs. `npm run gen:tokens` erzeugt die Design-Tokens.
 
 ## Befehle
 

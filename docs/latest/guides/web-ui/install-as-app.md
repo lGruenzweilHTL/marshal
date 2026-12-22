@@ -33,7 +33,7 @@ Start the app from the home screen. It opens without an address bar and shows Ho
 
 ## What the app caches
 
-- The service worker caches only the app shell: scripts, styles, fonts and icons.
+- The service worker caches only the app shell: scripts, styles, fonts and icons. On a certificate the browser does not trust yet, the browser refuses the worker; Marshal then works without its offline page and logs one line to the browser console.
 - It never caches API responses or the live-event stream.
 - Without a connection the app shows a static page, "Marshal is not reachable", with a retry button. Marshal keeps no data on the device, so nothing else is available offline.
 - A new Marshal version is picked up the next time you start the app. You do not need to clear caches.

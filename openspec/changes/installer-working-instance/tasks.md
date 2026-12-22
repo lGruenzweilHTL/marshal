@@ -19,7 +19,7 @@ Groups 1 to 3 change Marshal itself and can be merged one by one. Every group en
 - [x] 2.2 Implement `ILocalCertificateSource`, `http.localCertificate` with its validator, and the Kestrel listener; test a real HTTPS request and a certificate swap without a restart
 - [x] 2.3 Add `marshal tls export` with tests, and expose port 8443 in the `Dockerfile`
 - [x] 2.4 Write failing tests, then log and report the untrusted proxy address in every wrong setup
-- [ ] 2.5 Catch a failed service worker registration and test it; verify with Playwright on an untrusted certificate that setup, login and live updates work and no error page appears
+- [x] 2.5 Catch a failed service worker registration and test it; verify with Playwright on an untrusted certificate that setup, login and live updates work and no error page appears
 - [ ] 2.6 Correct `reverse-proxy.md` and `tls-and-domains.md` for Docker (English and German)
 
 ## 3. Models, health and startup
