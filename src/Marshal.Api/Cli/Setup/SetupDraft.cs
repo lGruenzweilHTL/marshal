@@ -48,6 +48,19 @@ internal sealed record SetupDraft
     /// <summary>Empty when web search is not configured.</summary>
     public string SearxngUrl { get; set; } = "";
 
-    /// <summary>Secret values by secret name (<c>ha_token</c>, <c>anthropic_key</c>, <c>openai_key</c>, <c>oidc_client</c>).</summary>
+    /// <summary>Home Assistant's time zone, read by the test of its address (empty when not read).</summary>
+    public string HaTimeZone { get; set; } = "";
+
+    /// <summary>True when the embedding server is the chat server, so its API key is the same secret.</summary>
+    public bool EmbeddingUsesChatKey { get; set; }
+
+    /// <summary>True when an address points to the host (<c>host.docker.internal</c>): <c>compose.yaml</c> then maps that name to the host.</summary>
+    public bool UsesHostGateway => new[] { HaUrl, ModelEndpoint, EmbeddingEndpoint, SearxngUrl }
+        .Any(url => Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) && uri.Host == LocalAddressRewriter.HostName);
+
+    /// <summary>The results of the tests of answers by their key, so an answer is tested once however often the operator comes back to it.</summary>
+    public Dictionary<string, ProbeResult> Probed { get; set; } = [];
+
+    /// <summary>Secret values by secret name (<c>ha_token</c>, <c>anthropic_key</c>, <c>openai_key</c>, <c>embedding_key</c>, <c>oidc_client</c>).</summary>
     public Dictionary<string, string> Secrets { get; set; } = [];
 }

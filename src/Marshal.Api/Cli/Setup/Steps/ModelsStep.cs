@@ -3,7 +3,7 @@ using Marshal.Abstractions.Setup;
 namespace Marshal.Api.Cli.Setup.Steps;
 
 /// <summary>The model provider with its address and key, the fast and the standard model, and the embedding model.</summary>
-internal sealed class ModelsStep : ISetupStep
+internal sealed class ModelsStep(SetupProbes probes) : ISetupStep
 {
     private static readonly SetupChoice[] _providers =
     [
@@ -21,7 +21,7 @@ internal sealed class ModelsStep : ISetupStep
         () => SetupFlow.Ask(prompter, new SetupQuestion("provider", "Model provider") { Choices = _providers, Default = draft.Provider }, value => ChangeProvider(draft, value)),
         () => draft.Provider == "anthropic"
             ? SetupPart.Skip
-            : SetupFlow.Ask(prompter, new SetupQuestion("modelEndpoint", draft.Provider == "ollama" ? "Ollama URL" : "Server URL")
+            : UrlAnswers.Ask(prompter, new SetupQuestion("modelEndpoint", draft.Provider == "ollama" ? "Ollama URL" : "Server URL")
             {
                 Default = draft.ModelEndpoint.Length > 0 ? draft.ModelEndpoint : draft.Provider == "ollama" ? SetupWizard.OllamaEndpoint : "",
                 Required = true,
@@ -31,11 +31,12 @@ internal sealed class ModelsStep : ISetupStep
         () => draft.Provider == "ollama"
             ? SetupPart.Skip
             : SetupFlow.Secret(prompter, draft, KeyName(draft), draft.Provider == "anthropic" ? "Anthropic API key" : "API key of the server (empty if it needs none)", required: draft.Provider == "anthropic"),
+        () => SetupProbing.Run(prompter, draft, "models", SetupProbing.Key("chat", draft.Provider, draft.ModelEndpoint, draft.Secrets.GetValueOrDefault(KeyName(draft), "")), probes.ChatServer, _ => { }),
         () => SetupFlow.Ask(prompter, new SetupQuestion("fastModel", "Fast model (short answers, voice)") { Default = ModelOr(draft.FastModel, draft.Provider, fast: true), Required = true, Validate = Validation.ModelName }, value => draft.FastModel = value),
         () => SetupFlow.Ask(prompter, new SetupQuestion("standardModel", "Standard model (everything else)") { Default = ModelOr(draft.StandardModel, draft.Provider, fast: false), Required = true, Validate = Validation.ModelName }, value => draft.StandardModel = value),
         () => draft.Provider != "anthropic"
             ? SetupPart.Skip
-            : SetupFlow.Ask(prompter, new SetupQuestion("embeddingEndpoint", "Ollama URL for the embedding model")
+            : UrlAnswers.Ask(prompter, new SetupQuestion("embeddingEndpoint", "Ollama URL for the embedding model")
             {
                 Default = draft.EmbeddingEndpoint.Length > 0 ? draft.EmbeddingEndpoint : SetupWizard.OllamaEndpoint,
                 Required = true,
@@ -48,8 +49,10 @@ internal sealed class ModelsStep : ISetupStep
             draft.EmbeddingProvider = draft.Provider == "openai-compatible" ? "openai-compatible" : "ollama";
             if (draft.Provider != "anthropic")
                 draft.EmbeddingEndpoint = draft.ModelEndpoint;
+            draft.EmbeddingUsesChatKey = draft.Provider == "openai-compatible";
             return SetupPart.Skip;
-        });
+        },
+        () => SetupProbing.Run(prompter, draft, "embedding", SetupProbing.Key("embedding", draft.EmbeddingProvider, draft.EmbeddingEndpoint, draft.Secrets.GetValueOrDefault(SetupWizard.OpenAiKey, "")), probes.EmbeddingServer, _ => { }));
 
     public void Clear(SetupDraft draft)
     {

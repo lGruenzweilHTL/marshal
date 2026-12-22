@@ -16,7 +16,7 @@ namespace Marshal.Api.Cli.Setup;
 /// 2 usage error.
 /// </summary>
 [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
-internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, InitEnvironment environment)
+internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, InitEnvironment environment, SetupProbes? probes = null)
 {
     private const string Usage = """
         Usage: marshal init [--out <dir>] [--force] [--host-uid <uid>]
@@ -61,7 +61,7 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
         AnswersPrompter? answersPrompter = options.NonInteractive ? new AnswersPrompter(options.Answers, options.Secrets, reporter) : null;
         ISetupPrompter prompter = answersPrompter is not null ? answersPrompter : reporter;
 
-        SetupDraft answers = new SetupWizard(prompter).Run();
+        SetupDraft answers = new SetupWizard(prompter, probes ?? SetupProbes.Create(SetupHttp.Create())).Run();
         if (answersPrompter is not null && (answersPrompter.Problems.Count > 0 || answersPrompter.Missing.Count > 0))
         {
             foreach (string problem in answersPrompter.Problems)

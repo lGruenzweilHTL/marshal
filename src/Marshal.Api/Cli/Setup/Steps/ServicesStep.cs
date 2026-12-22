@@ -31,7 +31,7 @@ internal sealed class ServicesStep : ISetupStep
         () => draft.LoginProvider != "oidc"
             ? SetupPart.Skip
             : SetupFlow.Ask(prompter, new SetupQuestion("oidcAdminGroup", "Group whose members are administrators") { Default = draft.OidcAdminGroup.Length > 0 ? draft.OidcAdminGroup : "marshal-admins", Required = true }, value => draft.OidcAdminGroup = value),
-        () => SetupFlow.Ask(prompter, new SetupQuestion("searxngUrl", "SearXNG URL for web search") { Default = draft.SearxngUrl, Hint = "empty to skip", Validate = Validation.Url }, value => draft.SearxngUrl = value));
+        () => UrlAnswers.Ask(prompter, new SetupQuestion("searxngUrl", "SearXNG URL for web search") { Default = draft.SearxngUrl, Hint = "empty to skip", Validate = Validation.Url }, value => draft.SearxngUrl = value));
 
     public void Clear(SetupDraft draft)
     {

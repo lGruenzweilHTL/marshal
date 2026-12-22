@@ -19,7 +19,7 @@ public sealed class InitCommandTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
-    private InitCommand Command(string? updateScript = "#!/bin/sh\nexit 1\n", string? example = null, string stdin = "")
+    private InitCommand Command(string? updateScript = "#!/bin/sh\nexit 1\n", string? example = null, string stdin = "", SetupProbes? probes = null)
     {
         string? scriptPath = null;
         if (updateScript is not null)
@@ -35,7 +35,8 @@ public sealed class InitCommandTests : IDisposable
             {
                 _owners.Add((Path.GetRelativePath(_out, path), uid, gid));
                 return true;
-            }, ImageUser.Fallback));
+            }, ImageUser.Fallback),
+            probes ?? SetupProbes.None);
     }
 
     private string Secret(string name, string value)
@@ -233,6 +234,44 @@ public sealed class InitCommandTests : IDisposable
     {
         // No lines queued: reading one would end the input.
         Assert.Equal(0, Command().Run(["--out", _out, "--non-interactive"]));
+    }
+
+    private sealed class WarningProbe(string message) : ISetupProbe
+    {
+        public Task<ProbeResult> ProbeAsync(SetupDraft draft, CancellationToken cancellationToken) =>
+            Task.FromResult(new ProbeResult(ProbeStatus.Warning, message));
+    }
+
+    [Fact]
+    public void NonInteractive_AWarningIsPrintedAndNeverBlocks()
+    {
+        var probes = new SetupProbes(new WarningProbe("Home Assistant refused the access token."), SetupProbes.None.ChatServer, SetupProbes.None.EmbeddingServer);
+
+        int exit = Command(probes: probes).Run(["--out", _out, "--non-interactive", "--ha-url", "http://ha.local:8123", "--secret", $"ha_token=@{Secret("ha_token", "tok-secret")}"]);
+
+        Assert.Equal(0, exit);
+        Assert.Contains("▲  Home Assistant refused the access token.", _terminal.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("tok-secret", _terminal.Output, StringComparison.Ordinal);
+        Assert.Equal("tok-secret", File.ReadAllText(Path.Combine(_out, "secrets", "ha_token")));
+    }
+
+    [Fact]
+    public void NonInteractive_Localhost_IsWrittenAsTheHostName()
+    {
+        int exit = Command().Run(["--out", _out, "--non-interactive", "--model-endpoint", "http://localhost:11434"]);
+
+        Assert.Equal(0, exit);
+        Assert.Contains("endpoint: \"http://host.docker.internal:11434/\"", File.ReadAllText(Path.Combine(_out, "config", "marshal.yaml")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NonInteractive_AnAnswerForAStepThatDoesNotApply_IsNamedAndNotWritten()
+    {
+        int exit = Command().Run(["--out", _out, "--non-interactive", "--demo", "yes", "--ha-url", "http://ha.local:8123"]);
+
+        Assert.Equal(0, exit);
+        Assert.Contains("haUrl was given but does not apply", _terminal.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("ha.local", File.ReadAllText(Path.Combine(_out, "config", "marshal.yaml")), StringComparison.Ordinal);
     }
 
     [Fact]

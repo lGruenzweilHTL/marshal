@@ -15,6 +15,7 @@ internal sealed class SetupWizard
     public const string OpenAiKey = "openai_key";
     public const string HaToken = "ha_token";
     public const string OidcClient = "oidc_client";
+    public const string EmbeddingKey = "embedding_key";
 
     /// <summary>The ids of the questions that take a text, choice or yes/no answer (the keys of an answers file, the options of <c>--non-interactive</c>).</summary>
     public static readonly IReadOnlyList<string> AnswerIds =
@@ -24,28 +25,30 @@ internal sealed class SetupWizard
     ];
 
     /// <summary>The names of the secrets the wizard can ask for; their values are never taken from options.</summary>
-    public static readonly IReadOnlyList<string> SecretNames = [AnthropicKey, OpenAiKey, HaToken, OidcClient];
+    public static readonly IReadOnlyList<string> SecretNames = [AnthropicKey, OpenAiKey, HaToken, EmbeddingKey, OidcClient];
 
     public const string OllamaEndpoint = "http://ollama:11434";
 
     private readonly ISetupPrompter _prompter;
     private readonly ISetupStep[] _steps;
 
-    public SetupWizard(ISetupPrompter prompter)
+    /// <param name="prompter">How the questions are asked.</param>
+    /// <param name="probes">The tests of answers; without them nothing is tested.</param>
+    public SetupWizard(ISetupPrompter prompter, SetupProbes? probes = null)
     {
         _prompter = prompter;
-        _steps = CreateSteps();
+        _steps = CreateSteps(probes ?? SetupProbes.None);
     }
 
     /// <summary>The ids of the steps, in the order they are asked.</summary>
-    public static IReadOnlyList<string> StepIds => [.. CreateSteps().Select(step => step.Id)];
+    public static IReadOnlyList<string> StepIds => [.. CreateSteps(SetupProbes.None).Select(step => step.Id)];
 
-    private static ISetupStep[] CreateSteps() =>
+    private static ISetupStep[] CreateSteps(SetupProbes probes) =>
     [
         new LanguageStep(),
         new DemoStep(),
-        new HomeAssistantStep(),
-        new ModelsStep(),
+        new HomeAssistantStep(probes),
+        new ModelsStep(probes),
         new ReachStep(),
         new ServicesStep(),
     ];
