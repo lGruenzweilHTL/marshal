@@ -248,4 +248,31 @@ public sealed class SetupChangeMergeTests : IDisposable
 
         Assert.Contains("http://ha2.lan:8123/api/mcp/assist", File.ReadAllText(HaMcp), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void AnMcpServerInAnotherFileName_IsPatchedThere_NotWrittenAgainUnderItsId()
+    {
+        Install("--services", "mcp", "--mcp-id", "search", "--mcp-url", "http://s.lan/mcp");
+        string mcp = Path.Combine(_out, "config", "mcp");
+        File.Move(Path.Combine(mcp, "search.yaml"), Path.Combine(mcp, "search-server.yaml"));
+
+        SetupChangeResult result = Change(draft => draft.Data("mcp").Items[0].Set("mcpUrl", "http://s2.lan/mcp"));
+
+        Assert.False(File.Exists(Path.Combine(mcp, "search.yaml")));
+        Assert.Contains("http://s2.lan/mcp", File.ReadAllText(Path.Combine(mcp, "search-server.yaml")), StringComparison.Ordinal);
+        Assert.Contains(result.Changed, change => change.Contains("search-server.yaml", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AnMcpServerInAnotherFileName_IsLeftAloneByARerunWithoutChanges()
+    {
+        Install("--services", "mcp", "--mcp-id", "search", "--mcp-url", "http://s.lan/mcp");
+        string mcp = Path.Combine(_out, "config", "mcp");
+        File.Move(Path.Combine(mcp, "search.yaml"), Path.Combine(mcp, "search-server.yaml"));
+
+        SetupChangeResult result = Change(_ => { });
+
+        Assert.True(result.NothingChanged);
+        Assert.False(File.Exists(Path.Combine(mcp, "search.yaml")));
+    }
 }

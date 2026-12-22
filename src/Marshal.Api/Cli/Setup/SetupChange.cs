@@ -160,7 +160,7 @@ internal sealed class SetupChange(IYamlPatcher patcher, ISetupWriter writer, str
             ConfigDocument existingFile = ConfigDocument.Parse(text) ?? ConfigDocument.Empty;
             ConfigDocument wanted = ConfigDocument.Parse(file.Content) ?? ConfigDocument.Empty;
             var operations = new List<YamlPatchOperation>();
-            foreach (string key in new[] { "url", "description", "authTokenSecret" })
+            foreach (string key in new[] { "id", "url", "description", "authTokenSecret" })
             {
                 if (wanted.Text(key) == existingFile.Text(key))
                     continue;

@@ -48,7 +48,12 @@ internal sealed partial class McpServerService : ISetupService
     public IReadOnlyList<YamlPatchOperation> Operations(SetupDraft draft) => [];
 
     public IReadOnlyList<ServiceFile> Files(SetupDraft draft, string templates) =>
-        [.. draft.Data(Id).Items.Select(item => new ServiceFile($"mcp/{item.Get("mcpId")}.yaml", Yaml(draft, item)))];
+        [.. draft.Data(Id).Items.Select(item => new ServiceFile($"mcp/{FileOf(item)}", Yaml(draft, item)))];
+
+    // The file a server was read from keeps its name, whatever id is in it: a changed address is patched there, not written again under the id.
+    private static string FileOf(ServiceAnswers item) => item.Get(SourceFile) is { Length: > 0 } name ? name : $"{item.Get("mcpId")}.yaml";
+
+    private const string SourceFile = "mcpFile";
 
     public bool Read(ConfigDocument config, string root, SetupDraft draft)
     {
@@ -65,6 +70,7 @@ internal sealed partial class McpServerService : ISetupService
 
             var item = new ServiceAnswers();
             item.Set("mcpId", id);
+            item.Set(SourceFile, Path.GetFileName(path));
             item.Set("mcpUrl", server.Text("url"));
             item.Set("mcpDescription", server.Text("description"));
             ServiceInput.UseSecret(draft, item, server.Text("authTokenSecret"));
