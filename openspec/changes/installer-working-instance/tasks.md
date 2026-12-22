@@ -53,9 +53,16 @@ Groups 1 to 3 change Marshal itself and can be merged one by one. Every group en
 
 ## 6. Existing installs
 
-- [ ] 6.1 Write failing tests for `marshal init --upgrade` from real 0.2.0 files: LAN, domain with proxies, edited `compose.yaml`, second run changes nothing
-- [ ] 6.2 Implement it, call it from `update.sh`, run `marshal check` after the update, and print the new link
-- [ ] 6.3 Update a real 0.2.0 install in all four cases of the migration plan, including a forced rollback, and record the results here
+- [x] 6.1 Write failing tests for `marshal init --upgrade` from real 0.2.0 files: LAN, domain with proxies, edited `compose.yaml`, second run changes nothing
+- [x] 6.2 Implement it, call it from `update.sh`, run `marshal check` after the update, and print the new link
+- [x] 6.3 Update a real 0.2.0 install in all four cases of the migration plan, including a forced rollback, and record the results here
+  Results (real 0.2.0 installs from the 0.2.0 image, updated by their own 0.2.0 `update.sh`, which started the 0.3.0 script served from a local `file://` release; image built with `--build-arg VERSION=0.3.0`; an admin account and a token made on 0.2.0 each time; the 0.2.0 models point at an unreachable address, so `marshal check` always shows 3 model warnings):
+  - LAN, unedited: pass. HTTPS answers on the printed link (`https://10.0.0.35:8443/`), login with the old admin works there (204) and not over plain HTTP (400), the old token is the same identity over HTTP, `setup-code` says the account exists. compose.yaml changed only in header, image, 8443 port, logging and the read-only comment; config got `http.localCertificate` and `notifications.publicUrl`. A second `./update.sh` says "nothing to do"; a second `init --upgrade` says "Nothing to upgrade"; every file unchanged.
+  - Domain with trusted proxies (`172.16.0.0/12`): pass. `config/` byte-identical, no 8443, compose.yaml only header, image, logging and comment; login through a real Caddy 204 before and after, direct HTTP login 400, token unchanged.
+  - Edited compose.yaml: pass. Only the image line changed, `compose.yaml.new` has the new layout, config untouched, 8443 not published, the message names both files and the two config keys, update exit 0 with the open problem; following the message gives HTTPS and a normal re-run then says "Nothing changed".
+  - Forced failure after the upgrade step: pass, twice. (a) `docker compose up` fails: complete rollback, 0.2.0 healthy, content, mode and owner of every file identical, the own `caddy/Caddyfile`, `notes.txt` and an older `compose.yaml.new` of the user kept. (b) 0.3.0 starts but never answers /health: same result, plus the database warning with the restore command (shown only because 0.3.0 ran).
+  - Extra: 8443 taken by another container: update goes on, layout upgraded without HTTPS, config unchanged, message and the `install.sh` fix, exit 0, token unchanged.
+  - Not covered: real Home Assistant, Ollama/GPU, bundled-Caddy domain install, rw config folder, a TTY with colours, macOS/busybox.
 
 ## 7. Verification and docs
 
