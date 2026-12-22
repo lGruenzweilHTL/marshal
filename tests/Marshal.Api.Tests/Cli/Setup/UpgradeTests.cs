@@ -110,7 +110,10 @@ public sealed class UpgradeTests : IDisposable
 
         Assert.True(exit == 0, output);
         Assert.Equal(before, Snapshot());
-        Assert.Equal("current", Result()["layout"]);
+        Dictionary<string, string> result = Result();
+        Assert.Equal("current", result["layout"]);
+        Assert.Equal("on", result["https"]);
+        Assert.Equal("https://10.0.0.35:8443/|https://localhost:8443/", result["link"]);
     }
 
     [Fact]
