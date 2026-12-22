@@ -86,7 +86,7 @@ Each warning has a `component` (for example `database`, `mcp:paperless`), a stab
 | `tools.unknown_core_namespace` | warning | `tools.core` names a namespace no tool source has. |
 | `http.forwarded_headers_unconfigured` | warning | `http.trustForwardedHeaders` is on, neither `http.trustedProxies` nor the `local` provider's `serverDomain` is set, and a request carried `X-Forwarded-*` headers from an untrusted peer (named in the message), so they were ignored. A proxy on another address is not trusted ([reverse proxy](../installation/reverse-proxy.md#trust-the-proxy)). |
 
-The `model.*` warnings come from a listing request to each model provider about every five minutes: Ollama's model list, an OpenAI-compatible server's `/models` and, for Claude, one model lookup. These are metadata reads: no completion or embedding call is made and nothing is billed. A warning goes away by itself within about five minutes after the provider works again. An OpenAI-compatible server without a model listing raises no `model.missing`. `marshal check` makes a real call instead.
+The `model.*` warnings come from a listing request to each model provider about every five minutes: Ollama's model list, an OpenAI-compatible server's `/models` and, for Claude, one model lookup. These are metadata reads: no completion or embedding call is made and nothing is billed. A warning goes away by itself within about five minutes after the provider works again. An OpenAI-compatible server without a model listing raises no `model.missing`. [`marshal check`](cli.md#marshal-check) makes a real call instead.
 
 The web UI shows the warnings in a banner on every page, and the model can read them with `system.health` (see [tools](tools.md)).
 

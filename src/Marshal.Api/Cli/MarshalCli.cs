@@ -4,6 +4,7 @@ using Marshal.Abstractions.Execution;
 using Marshal.Abstractions.Identity;
 using Marshal.Abstractions.Tasks;
 using Marshal.Abstractions.Tokens;
+using Marshal.Api.Cli.Checks;
 using Marshal.Api.Cli.Setup;
 using Marshal.Api.Configuration;
 using Marshal.Api.Hosting;
@@ -22,11 +23,11 @@ using Microsoft.Extensions.Options;
 namespace Marshal.Api.Cli;
 
 /// <summary>
-/// Command mode of the container entry point (<c>marshal tokens ...</c>, <c>marshal demo ...</c>, <c>marshal plugins ...</c>, <c>marshal init ...</c>, <c>marshal backup</c>, <c>marshal migrate-config ...</c>); runs before and instead of the web host.
+/// Command mode of the container entry point (<c>marshal tokens ...</c>, <c>marshal check</c>, <c>marshal demo ...</c>, <c>marshal plugins ...</c>, <c>marshal init ...</c>, <c>marshal backup</c>, <c>marshal migrate-config ...</c>); runs before and instead of the web host.
 /// </summary>
 internal static class MarshalCli
 {
-    public static bool IsCommand(string[] args) => args is ["tokens", ..] or ["demo", ..] or ["plugins", ..] or ["init", ..] or ["backup", ..] or ["migrate-config", ..];
+    public static bool IsCommand(string[] args) => args is ["tokens", ..] or ["demo", ..] or ["plugins", ..] or ["init", ..] or ["backup", ..] or ["migrate-config", ..] or ["check", ..];
 
     public static async Task<int> RunAsync(string[] args, IDictionary environment)
     {
@@ -47,6 +48,8 @@ internal static class MarshalCli
             return await RunMigrateConfigAsync(args[1..]);
         if (args is ["backup", ..])
             return await RunBackupAsync(args[1..], environment);
+        if (args is ["check", ..])
+            return await RunCheckAsync(environment);
         if (args is ["demo", ..])
             return await RunDemoAsync(args, environment);
 
@@ -114,6 +117,29 @@ internal static class MarshalCli
         await using WebApplication app = MarshalApp.Create([], quiet);
         var command = new BackupCommand(app.Services.GetRequiredService<IManualBackup>(), Console.Out, Console.Error);
         return await command.RunAsync(args, CancellationToken.None);
+    }
+
+    /// <summary>
+    /// <c>marshal check</c> builds the web host's services (without starting the host, binding a port or touching the
+    /// database) and calls every configured service once. Secrets resolve as at startup; a required one that is missing
+    /// is a failed check of its own.
+    /// </summary>
+    private static async Task<int> RunCheckAsync(IDictionary environment)
+    {
+        var quiet = new Hashtable();
+        foreach (DictionaryEntry entry in environment)
+            quiet[entry.Key] = entry.Value;
+        quiet["MARSHAL__Logging__LogLevel__Default"] = "Warning";
+        await using WebApplication app = MarshalApp.Create([], quiet);
+        IServiceProvider services = app.Services;
+
+        var missing = new List<string>();
+        SecretBinder secrets = services.GetRequiredService<SecretBinder>();
+        foreach ((object options, string path) in SecretBoundOptions.All(services))
+            missing.AddRange((await secrets.BindAsync(options, path, CancellationToken.None)).MissingRequired);
+
+        IEnumerable<IInstanceCheckSource> sources = [new MissingSecretsSource(missing), .. services.GetServices<IInstanceCheckSource>()];
+        return await new CheckCommand(sources, Console.Out, TimeSpan.FromMinutes(2)).RunAsync(CancellationToken.None);
     }
 
     /// <summary>

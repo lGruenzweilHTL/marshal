@@ -29,7 +29,7 @@ Groups 1 to 3 change Marshal itself and can be merged one by one. Every group en
 - [x] 3.3 Write a failing test for `ha.url` without `tokenSecret` (one error line, no stack trace), then fix `ConfigurationStage`
 - [x] 3.4 Write failing tests for a timeout in demo seeding and later seeding of memories, then fix both
 - [x] 3.5 Log SQL only at `Debug`; comment out the example satellites, drop the unused example tasks and the fixed time zone; correct the docs that mention them and the retired model names
-- [ ] 3.6 Write failing tests, then implement `marshal check` with `IInstanceCheck` for models, embedding, Home Assistant, its MCP server and every service; document it in `reference/cli.md` (English and German)
+- [x] 3.6 Write failing tests, then implement `marshal check` with `IInstanceCheck` for models, embedding, Home Assistant, its MCP server and every service; document it in `reference/cli.md` (English and German)
 
 ## 4. Wizard
 
