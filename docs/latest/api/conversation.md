@@ -80,6 +80,7 @@ The `final` event fields:
 | `speech` | The full reply text. Equal to the concatenated deltas, or the whole reply if none were streamed. |
 | `continueConversation` | `true` when Marshal asked something (a confirmation or clarification) and the client should keep listening. |
 | `conversationId` | Token clients: the id you sent. Browser sessions: Marshal's session id. |
+| `cutOff` | Only present, and `true`, when the reply ended at the model's output limit and is incomplete (see `models.<key>.maxOutputTokens`). Absent for a complete reply. |
 
 ```text
 event: delta

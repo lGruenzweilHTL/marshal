@@ -34,7 +34,8 @@ An agent template can pick a tier. Vision calls (printer cameras, artifact inspe
 | `apiKeySecret` | secret name | none | Required for `anthropic` |
 | `vision` | boolean | `false` | Model accepts images |
 | `tools` | boolean | `true` | Model supports tool calls |
-| `contextLength` | integer | `8192` | Must be positive |
+| `contextLength` | integer | `8192` | Must be positive. Sent to Ollama as `num_ctx` |
+| `maxOutputTokens` | integer | none (Anthropic: `16000`) | Most tokens a reply may have. A reply that ends at the limit is marked as cut off |
 | `reasoning` | `off`, `low`, `medium`, `high` | `off` | Reasoning effort for text turns and background tasks; voice turns never reason |
 | `price` | object | none | `inputPerMTok`, `outputPerMTok`, `cachedPerMTok`; without it the cost is 0 |
 

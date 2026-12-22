@@ -31,6 +31,8 @@ public sealed class ModelRoutingOptionsValidator : IValidateOptions<ModelRouting
                 failures.Add($"{path}.reasoning must be one of off, low, medium, high.");
             if (model.ContextLength <= 0)
                 failures.Add($"{path}.contextLength must be positive.");
+            if (model.MaxOutputTokens is <= 0)
+                failures.Add($"{path}.maxOutputTokens must be positive.");
         }
 
         EmbeddingModelOptions embedding = options.Embedding ?? new();

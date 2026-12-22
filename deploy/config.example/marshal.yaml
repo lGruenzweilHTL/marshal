@@ -119,6 +119,7 @@ models:
   #   model: claude-sonnet-4-5
   #   apiKeySecret: anthropic_key       # file /run/secrets/anthropic_key or MARSHAL_SECRET_ANTHROPIC_KEY
   #   contextLength: 200000
+  #   maxOutputTokens: 16000            # default for Anthropic; unset elsewhere
   #   price: { inputPerMTok: 3, outputPerMTok: 15, cachedPerMTok: 0.3 }
   # local:
   #   tier: standard

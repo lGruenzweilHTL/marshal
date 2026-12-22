@@ -30,7 +30,18 @@ public sealed class ModelOptions
 
     public bool Tools { get; set; } = true;
 
+    /// <summary>
+    /// Context window in tokens. Ollama gets it as <c>num_ctx</c> (it would otherwise load the model with its own,
+    /// smaller default); the router also uses it to choose a model.
+    /// </summary>
     public int ContextLength { get; set; } = 8192;
+
+    /// <summary>
+    /// Most tokens a reply may have. Without it Anthropic models get 16,000 (the provider requires a limit and its SDK's
+    /// own default of 1,024 cuts replies off); other providers use their own default. A call that asks for a smaller
+    /// limit keeps it.
+    /// </summary>
+    public int? MaxOutputTokens { get; set; }
 
     /// <summary>
     /// Reasoning effort for text turns and background runs: <c>off</c>, <c>low</c>, <c>medium</c> or <c>high</c>. Voice

@@ -13,8 +13,8 @@ function sse(event: string, data: unknown) {
   return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`
 }
 
-function final(speech: string, conversationId = 's-1', continueConversation = false) {
-  return sse('final', { speech, continueConversation, conversationId })
+function final(speech: string, conversationId = 's-1', continueConversation = false, cutOff?: boolean) {
+  return sse('final', { speech, continueConversation, conversationId, ...(cutOff ? { cutOff } : {}) })
 }
 
 async function mountChat(server: FakeServer, path = '/chat') {
@@ -41,6 +41,7 @@ function turn(overrides: Partial<Extract<Entry, { kind?: 'turn' }>> = {}): Entry
     outcome: 'ok',
     reasoning: null,
     reasoningWithheld: false,
+    cutOff: false,
     tools: [],
     ...overrides,
   }
@@ -60,6 +61,33 @@ function body(request: RecordedRequest | undefined) {
 }
 
 describe('ChatView', () => {
+  it('marks a reply that ended at the output limit', async () => {
+    const server = new FakeServer().handle('POST', turns, () => eventStream([final('Once upon a ti-', 's-1', false, true)]))
+    const wrapper = await mountChat(server)
+
+    await send(wrapper, 'tell a story')
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="cut-off"]').exists()).toBe(true)
+  })
+
+  it('shows no mark on a complete reply', async () => {
+    const server = new FakeServer().handle('POST', turns, () => eventStream([final('Done.')]))
+    const wrapper = await mountChat(server)
+
+    await send(wrapper, 'hi')
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="cut-off"]').exists()).toBe(false)
+  })
+
+  it('marks a stored turn that was cut off', async () => {
+    const server = new FakeServer().on('GET', '/api/v1/conversations/s-9', 200, detail('s-9', [turn({ reply: 'Once upon a ti-', cutOff: true })]))
+    const wrapper = await mountChat(server, '/chat/s-9')
+
+    expect(wrapper.find('[data-test="cut-off"]').exists()).toBe(true)
+  })
+
   it('shows the reply growing as delta events arrive', async () => {
     let release!: () => void
     const gate = new Promise<void>((resolve) => (release = resolve))

@@ -39,7 +39,8 @@ models:
 | `models.<key>.apiKeySecret` | secret name | unset | Name of the secret holding the API key. Required for `anthropic`. |
 | `models.<key>.vision` | boolean | `false` | The model accepts images. |
 | `models.<key>.tools` | boolean | `true` | The model supports tool calling. |
-| `models.<key>.contextLength` | integer | `8192` | Context window in tokens. |
+| `models.<key>.contextLength` | integer | `8192` | Context window in tokens. Marshal also sends it to Ollama as `num_ctx`; without it Ollama loads the model with its own, smaller default and silently drops the start of long prompts. |
+| `models.<key>.maxOutputTokens` | integer | unset (Anthropic: `16000`) | Most tokens a reply may have. Anthropic requires a limit, so models without the key get 16,000; other providers use their own default. A call that sets a smaller limit itself keeps it. A reply that ends at the limit is marked as cut off in the web chat and in the API. |
 | `models.<key>.reasoning` | `off`, `low`, `medium`, `high` | `off` | Reasoning effort for text turns and background task runs. Voice turns never request reasoning, because of the voice latency cap. The web chat shows the reasoning while it streams, and run details keep it. Reasoning tokens count as output tokens. |
 | `models.<key>.price.inputPerMTok` | decimal | `0` | Cost per million input tokens. |
 | `models.<key>.price.outputPerMTok` | decimal | `0` | Cost per million output tokens. |
@@ -69,6 +70,7 @@ Messages name the model key:
 - `models.<key>.endpoint is required for openai-compatible models.`
 - `models.<key>.reasoning must be one of off, low, medium, high.`
 - `models.<key>.contextLength must be positive.`
+- `models.<key>.maxOutputTokens must be positive.`
 - A model with `apiKeySecret` whose secret does not resolve fails startup.
 
 ## Related
