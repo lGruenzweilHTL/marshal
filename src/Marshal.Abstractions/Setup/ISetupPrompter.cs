@@ -15,6 +15,12 @@ public interface ISetupPrompter
     /// </summary>
     SetupReply<string> Ask(SetupQuestion question);
 
+    /// <summary>
+    /// Asks a question with several answers at once: tick any of the choices. The reply holds the values in the order of the
+    /// choices, or "back" when the operator pressed <c>Esc</c> or typed <c>&lt;</c>.
+    /// </summary>
+    SetupReply<IReadOnlyList<string>> AskMany(SetupMultiQuestion question);
+
     /// <summary>Asks a yes or no question; <paramref name="id"/> names the answer like <see cref="SetupQuestion.Id"/>.</summary>
     SetupReply<bool> Confirm(string id, string text, bool defaultValue);
 

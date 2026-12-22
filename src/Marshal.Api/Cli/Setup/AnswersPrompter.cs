@@ -51,6 +51,26 @@ internal sealed class AnswersPrompter(IReadOnlyDictionary<string, string> answer
         return SetupReply.Answer(given);
     }
 
+    public SetupReply<IReadOnlyList<string>> AskMany(SetupMultiQuestion question)
+    {
+        _asked.Add(question.Id);
+        if (!answers.TryGetValue(question.Id, out string? given) || given.Length == 0)
+            return SetupReply.Answer(question.Selected);
+
+        if (given.Equals("none", StringComparison.OrdinalIgnoreCase))
+            return SetupReply.Answer<IReadOnlyList<string>>([]);
+
+        string[] values = given.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        string[] unknown = [.. values.Where(value => question.Choices.All(choice => choice.Value != value))];
+        if (unknown.Length > 0)
+        {
+            _problems.Add($"{question.Id}: '{string.Join(", ", unknown)}' is not one of {string.Join(", ", question.Choices.Select(choice => choice.Value))}.");
+            return SetupReply.Answer(question.Selected);
+        }
+
+        return SetupReply.Answer<IReadOnlyList<string>>([.. question.Choices.Where(choice => values.Contains(choice.Value)).Select(choice => choice.Value)]);
+    }
+
     public SetupReply<bool> Confirm(string id, string text, bool defaultValue)
     {
         _asked.Add(id);

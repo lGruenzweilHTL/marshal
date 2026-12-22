@@ -23,6 +23,121 @@ internal sealed class ConsolePrompter(ITerminal terminal) : ISetupPrompter
     public SetupReply<string> Ask(SetupQuestion question) =>
         question.Choices is { Count: > 0 } ? AskChoice(question) : AskText(question);
 
+    public SetupReply<IReadOnlyList<string>> AskMany(SetupMultiQuestion question)
+    {
+        _view.Gap();
+        _view.Open(question.Text);
+        int lines = 1;
+        if (question.Hint is not null)
+        {
+            _view.Muted(question.Hint);
+            lines++;
+        }
+
+        bool[] ticked = [.. question.Choices.Select(choice => question.Selected.Contains(choice.Value))];
+        SetupReply<IReadOnlyList<string>> reply = _view.CanRedraw ? PickManyWithArrows(question, ticked, lines) : PickManyByNumber(question, ticked, lines);
+        if (reply.IsBack)
+            return reply;
+
+        string answer = reply.Value.Count == 0 ? "none" : string.Join(", ", question.Choices.Where(choice => reply.Value.Contains(choice.Value)).Select(choice => choice.Label));
+        _view.Answered(question.Text, answer);
+        return reply;
+    }
+
+    private SetupReply<IReadOnlyList<string>> PickManyWithArrows(SetupMultiQuestion question, bool[] ticked, int header)
+    {
+        int current = 0;
+        DrawMany(question, ticked, current);
+        while (true)
+        {
+            TerminalKey key = terminal.ReadKey();
+            if (key.Kind == TerminalKeyKind.Enter)
+                break;
+            if (key.Kind == TerminalKeyKind.Escape || key is { Kind: TerminalKeyKind.Character, Character: '<' })
+            {
+                _view.Rewind(question.Choices.Count + 1 + header);
+                return SetupReply.Back<IReadOnlyList<string>>();
+            }
+
+            if (key is { Kind: TerminalKeyKind.Character, Character: ' ' })
+                ticked[current] = !ticked[current];
+            else if (key.Kind == TerminalKeyKind.Up)
+                current = Math.Max(0, current - 1);
+            else if (key.Kind == TerminalKeyKind.Down)
+                current = Math.Min(question.Choices.Count - 1, current + 1);
+            else
+                continue;
+
+            _view.Rewind(question.Choices.Count + 1);
+            DrawMany(question, ticked, current);
+        }
+
+        _view.Rewind(question.Choices.Count + 1 + header);
+        return SetupReply.Answer<IReadOnlyList<string>>(Ticked(question, ticked));
+    }
+
+    private void DrawMany(SetupMultiQuestion question, bool[] ticked, int current)
+    {
+        for (int i = 0; i < question.Choices.Count; i++)
+            _view.CheckEntry(question.Choices[i].Label, i == current, ticked[i]);
+        _view.Muted("space ticks, enter confirms, esc goes back");
+    }
+
+    private SetupReply<IReadOnlyList<string>> PickManyByNumber(SetupMultiQuestion question, bool[] ticked, int header)
+    {
+        int count = question.Choices.Count;
+        for (int i = 0; i < count; i++)
+            _view.Gutter($"{i + 1}) {(ticked[i] ? "[x]" : "[ ]")} {question.Choices[i].Label}");
+
+        int lines = header + count;
+        while (true)
+        {
+            _view.Prompt($"Numbers, for example 1,3 (Enter keeps the marked ones, none clears; {BackInput} goes back): ");
+            string? input = ReadInput(echo: true)?.Trim();
+            lines++;
+            if (input is null)
+            {
+                Collapse(lines);
+                return SetupReply.Back<IReadOnlyList<string>>();
+            }
+
+            bool[] picked = ticked;
+            if (input.Length > 0)
+            {
+                if (!input.Equals("none", StringComparison.OrdinalIgnoreCase))
+                {
+                    string[] parts = input.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries);
+                    picked = new bool[count];
+                    bool valid = true;
+                    foreach (string part in parts)
+                    {
+                        if (int.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out int number) && number >= 1 && number <= count)
+                            picked[number - 1] = true;
+                        else
+                            valid = false;
+                    }
+
+                    if (!valid || parts.Length == 0)
+                    {
+                        _view.Error($"Enter numbers from 1 to {count}, separated by commas, or none.");
+                        lines++;
+                        continue;
+                    }
+                }
+                else
+                {
+                    picked = new bool[count];
+                }
+            }
+
+            Collapse(lines);
+            return SetupReply.Answer<IReadOnlyList<string>>(Ticked(question, picked));
+        }
+    }
+
+    private static List<string> Ticked(SetupMultiQuestion question, bool[] ticked) =>
+        [.. question.Choices.Where((_, index) => ticked[index]).Select(choice => choice.Value)];
+
     public SetupReply<bool> Confirm(string id, string text, bool defaultValue)
     {
         _view.Gap();

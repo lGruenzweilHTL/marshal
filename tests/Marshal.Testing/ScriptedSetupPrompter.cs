@@ -21,6 +21,9 @@ public sealed class ScriptedSetupPrompter : ISetupPrompter
     /// <summary>The questions as asked, by id.</summary>
     public Dictionary<string, SetupQuestion> Questions { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>The multiple choice questions as asked, by id.</summary>
+    public Dictionary<string, SetupMultiQuestion> ManyQuestions { get; } = new(StringComparer.Ordinal);
+
     /// <summary>Lines printed with <see cref="Note"/>.</summary>
     public List<(SetupNoteKind Kind, string Text)> Notes { get; } = [];
 
@@ -64,6 +67,24 @@ public sealed class ScriptedSetupPrompter : ISetupPrompter
             Answers[question.Id] = value;
             return SetupReply.Answer(value);
         }
+    }
+
+    public SetupReply<IReadOnlyList<string>> AskMany(SetupMultiQuestion question)
+    {
+        Asked.Add(question.Id);
+        ManyQuestions[question.Id] = question;
+        string input = Next(question.Id);
+        if (input == Back)
+            return SetupReply.Back<IReadOnlyList<string>>();
+
+        IReadOnlyList<string> values = input.Length == 0
+            ? question.Selected
+            : input == "none" ? [] : [.. input.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+        foreach (string value in values.Where(value => question.Choices.All(choice => choice.Value != value)))
+            throw new InvalidOperationException($"'{value}' is not a choice of '{question.Id}'.");
+
+        Answers[question.Id] = string.Join(',', values);
+        return SetupReply.Answer(values);
     }
 
     public SetupReply<bool> Confirm(string id, string text, bool defaultValue)
