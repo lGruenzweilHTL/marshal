@@ -1,5 +1,6 @@
 using Marshal.Abstractions;
 using Marshal.Abstractions.Setup;
+using Marshal.Api.Cli.Setup.Services;
 using Marshal.Core.Configuration.Editing;
 
 namespace Marshal.Api.Cli.Setup;
@@ -154,28 +155,13 @@ internal sealed class SetupRenderer(IYamlPatcher patcher, string exampleDirector
         if (a.TrustedProxies.Count > 0)
             operations.Add(new YamlSetOperation("http.trustedProxies", a.TrustedProxies.ToList()));
 
-        if (a.LoginProvider == "oidc")
-        {
-            operations.Add(new YamlSetOperation("auth.providers[0]", new Dictionary<string, object?>
-            {
-                ["name"] = "oidc",
-                ["type"] = "oidc",
-                ["displayName"] = "Single sign-on",
-                ["authority"] = a.OidcAuthority,
-                ["clientId"] = a.OidcClientId,
-                ["clientCredentialSecret"] = SetupWizard.OidcClient,
-                ["roleMappings"] = new Dictionary<string, object?> { [a.OidcAdminGroup] = "admin" },
-            }));
-        }
-        else if (a.ServerDomain.Length > 0)
-        {
+        if (a.ServerDomain.Length > 0)
             operations.Add(new YamlAddOperation("auth.providers[0]", "serverDomain", a.ServerDomain));
-        }
 
         if (a.Demo)
             operations.Add(new YamlSetOperation("demo.enabled", true));
-        if (a.SearxngUrl.Length > 0)
-            operations.Add(new YamlSetOperation("web.searxng.url", a.SearxngUrl));
+        foreach (ISetupService service in SetupServices.Selected(a).Where(service => !service.Later))
+            operations.AddRange(service.Operations(a));
 
         return operations;
     }

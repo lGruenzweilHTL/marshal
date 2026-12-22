@@ -9,7 +9,7 @@ public sealed class SetupWizardTests
     private static readonly string[] _defaultOrder =
     [
         "language", "demo", "haUrl", "provider", "modelEndpoint", "fastModel", "standardModel", "embeddingModel",
-        "reach", "hostAddress", "httpsPort", "configEditor", "loginProvider", "searxngUrl", "review",
+        "reach", "hostAddress", "httpsPort", "configEditor", "services", "review",
     ];
 
     [Fact]
@@ -25,7 +25,7 @@ public sealed class SetupWizardTests
         Assert.Equal("http://ollama:11434", answers.ModelEndpoint);
         Assert.Equal(("qwen3:8b", "qwen3:30b"), (answers.FastModel, answers.StandardModel));
         Assert.Equal(("ollama", "http://ollama:11434", "bge-m3"), (answers.EmbeddingProvider, answers.EmbeddingEndpoint, answers.EmbeddingModel));
-        Assert.Equal("local", answers.LoginProvider);
+        Assert.Empty(answers.Services);
         Assert.False(answers.Demo);
         Assert.Empty(answers.Secrets);
     }
@@ -39,8 +39,7 @@ public sealed class SetupWizardTests
 
         Assert.True(answers.Demo);
         Assert.DoesNotContain("haUrl", prompter.Asked);
-        Assert.DoesNotContain("loginProvider", prompter.Asked);
-        Assert.DoesNotContain("searxngUrl", prompter.Asked);
+        Assert.DoesNotContain("services", prompter.Asked);
         Assert.Contains("reach", prompter.Asked);
     }
 
@@ -150,7 +149,7 @@ public sealed class SetupWizardTests
     {
         ScriptedSetupPrompter prompter = new ScriptedSetupPrompter()
             .Script("haUrl", "http://ha.local:8123").Script("ha_token", "tok")
-            .Script("searxngUrl", "http://search.local:8080")
+            .Script("services", "searxng").Script("searxngUrl", "http://search.local:8080")
             .Script("review", "demo", "")
             .Script("demo", "n", "y");
 
@@ -158,7 +157,8 @@ public sealed class SetupWizardTests
 
         Assert.True(answers.Demo);
         Assert.Equal("", answers.HaUrl);
-        Assert.Equal("", answers.SearxngUrl);
+        Assert.Empty(answers.Services);
+        Assert.Empty(answers.ServiceData);
         Assert.DoesNotContain("ha_token", answers.Secrets.Keys);
     }
 
@@ -225,10 +225,11 @@ public sealed class SetupWizardTests
     }
 
     [Fact]
-    public void Oidc_AsksForTheProviderDetailsAndTheClientSecret()
+    public void Sso_AsksForTheProviderDetailsAndTheClientSecret_WithADomain()
     {
         ScriptedSetupPrompter prompter = new ScriptedSetupPrompter()
-            .Script("loginProvider", "oidc")
+            .Script("reach", "domain").Script("publicDomain", "marshal.example.com")
+            .Script("services", "sso")
             .Script("oidcAuthority", "https://auth.example.com/application/o/marshal/")
             .Script("oidcClientId", "marshal")
             .Script("oidc_client", "shh")
@@ -236,18 +237,19 @@ public sealed class SetupWizardTests
 
         SetupDraft answers = new SetupWizard(prompter).Run();
 
-        Assert.Equal("oidc", answers.LoginProvider);
-        Assert.Equal(("https://auth.example.com/application/o/marshal/", "marshal", "marshal-admins"), (answers.OidcAuthority, answers.OidcClientId, answers.OidcAdminGroup));
+        Assert.Equal(["sso"], answers.Services);
+        Assert.Equal(("https://auth.example.com/application/o/marshal/", "marshal", "marshal-admins"), (answers.Data("sso").Get("oidcAuthority"), answers.Data("sso").Get("oidcClientId"), answers.Data("sso").Get("oidcAdminGroup")));
         Assert.Equal("shh", answers.Secrets["oidc_client"]);
     }
 
     [Fact]
-    public void LocalLogin_AsksNothingAboutOidc()
+    public void Sso_IsNotOfferedOnTheLan()
     {
         var prompter = new ScriptedSetupPrompter();
 
         new SetupWizard(prompter).Run();
 
+        Assert.DoesNotContain("sso", prompter.ManyQuestions["services"].Choices.Select(choice => choice.Value));
         Assert.DoesNotContain(prompter.Asked, id => id.StartsWith("oidc", StringComparison.Ordinal));
     }
 

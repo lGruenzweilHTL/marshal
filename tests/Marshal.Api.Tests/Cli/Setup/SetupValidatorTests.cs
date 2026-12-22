@@ -40,9 +40,13 @@ public sealed class SetupValidatorTests : IDisposable
         { "proxy in a container", ["reach=proxy", "publicDomain=marshal.example.com", "proxyLocation=container", "proxyNetwork=proxy"] },
         { "proxy on another machine", ["reach=proxy", "publicDomain=https://m.example.com/marshal/", "proxyLocation=machine", "proxyAddress=172.18.0.0/16,10.0.0.5"] },
         { "localhost services", ["haUrl=http://localhost:8123", "ha_token=t", "modelEndpoint=http://127.0.0.1:11434"] },
-        { "oidc", ["loginProvider=oidc", "oidcAuthority=https://auth.example.com/application/o/marshal/", "oidcClientId=marshal", "oidc_client=s", "oidcAdminGroup=admins"] },
+        { "sso", ["reach=domain", "publicDomain=marshal.example.com", "services=sso", "oidcAuthority=https://auth.example.com/application/o/marshal/", "oidcClientId=marshal", "oidc_client=s", "oidcAdminGroup=admins"] },
+        { "sso with a proxy", ["reach=proxy", "publicDomain=marshal.example.com", "proxyLocation=host", "services=sso", "oidcAuthority=https://auth.example.com/application/o/marshal/", "oidc_client=s"] },
         { "demo", ["demo=y"] },
-        { "searxng", ["searxngUrl=http://searx.lan:8080"] },
+        { "searxng", ["services=searxng", "searxngUrl=http://searx.lan:8080"] },
+        { "searxng with an auth header", ["services=searxng", "searxngUrl=http://localhost:8080", "searxng_auth=Bearer x"] },
+        { "freshrss", ["services=freshrss", "freshrssUrl=http://freshrss.lan", "freshrssUser=lukas", "freshrss_api=pw"] },
+        { "two printers", ["services=printers", "printerName=voron", "printerUrl=http://voron.lan:7125", "moonraker_voron=k", "printersMore=y", "printerName=ender", "printerUrl=http://ender.lan:7125", "printersMore=n"] },
         { "german, external ollama", ["language=de", "modelEndpoint=http://10.0.0.9:11434"] },
     };
 
@@ -51,11 +55,8 @@ public sealed class SetupValidatorTests : IDisposable
     public void EveryWizardPath_ProducesAConfigurationTheStartupStageAccepts(string path, string[] script)
     {
         var prompter = new ScriptedSetupPrompter();
-        foreach (string entry in script)
-        {
-            string[] parts = entry.Split('=', 2);
-            prompter.Script(parts[0], parts[1]);
-        }
+        foreach (IGrouping<string, string> answers in script.Select(entry => entry.Split('=', 2)).GroupBy(parts => parts[0], parts => parts[1]))
+            prompter.Script(answers.Key, [.. answers]);
 
         Write(new SetupWizard(prompter, host: _facts).Run());
 

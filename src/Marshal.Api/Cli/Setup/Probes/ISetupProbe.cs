@@ -13,11 +13,17 @@ internal interface ISetupProbe
 /// <summary>The probes of a wizard run: Home Assistant, the chat model server and the embedding server.</summary>
 internal sealed record SetupProbes(ISetupProbe HomeAssistant, ISetupProbe ChatServer, ISetupProbe EmbeddingServer)
 {
+    /// <summary>The HTTP access of the tests of services; null tests no service.</summary>
+    public SetupHttp? Http { get; init; }
+
     /// <summary>The probes of a real run.</summary>
     public static SetupProbes Create(SetupHttp http) => new(
         new HomeAssistantProbe(http),
         new ModelServerProbe(http, ModelRole.Chat, ModelServerProbe.AnthropicApi),
-        new ModelServerProbe(http, ModelRole.Embedding, ModelServerProbe.AnthropicApi));
+        new ModelServerProbe(http, ModelRole.Embedding, ModelServerProbe.AnthropicApi))
+    {
+        Http = http,
+    };
 
     /// <summary>Tests nothing (unit tests of other things, and the default of a wizard without network).</summary>
     public static SetupProbes None { get; } = new(new NoProbe(), new NoProbe(), new NoProbe());

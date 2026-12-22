@@ -284,6 +284,17 @@ public sealed class InitCommandTests : IDisposable
     }
 
     [Fact]
+    public void ServicesThatWorkOnlyLater_AreListedAgainAtTheEnd()
+    {
+        int exit = Command().Run(["--out", _out, "--non-interactive", "--reach", "domain", "--public-domain", "marshal.example.com", "--services", "sso", "--oidc-authority", "https://auth.example.com/", "--secret", $"oidc_client=@{Secret("oidc", "s")}"]);
+
+        Assert.True(exit == 0, _terminal.Output);
+        string output = _terminal.Output;
+        Assert.Contains("Still to do:", output, StringComparison.Ordinal);
+        Assert.Contains("https://marshal.example.com/signin-oidc/oidc", output[output.IndexOf("Still to do:", StringComparison.Ordinal)..], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void HostGid_NeedsANumber()
     {
         Assert.Equal(2, Command().Run(["--out", _out, "--non-interactive", "--host-gid", "staff"]));

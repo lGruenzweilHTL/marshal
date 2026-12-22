@@ -123,18 +123,25 @@ public sealed class SetupRendererTests
         Assert.Null(Configuration(files)["ha:url"]);
     }
 
+    private static void SetSso(SetupDraft draft, string authority, string group)
+    {
+        draft.Data("sso").Set("oidcAuthority", authority);
+        draft.Data("sso").Set("oidcClientId", "marshal");
+        draft.Data("sso").Set("oidcAdminGroup", group);
+    }
+
     [Fact]
     public void Config_NeverContainsASecretValue()
     {
         SetupDraft answers = Ollama() with
         {
             HaUrl = "http://ha.local:8123",
-            LoginProvider = "oidc",
-            OidcAuthority = "https://auth.example.com/",
-            OidcClientId = "marshal",
-            OidcAdminGroup = "admins",
+            Reach = "domain",
+            PublicUrl = "https://marshal.example.com/",
+            Services = ["sso"],
             Secrets = new Dictionary<string, string> { ["ha_token"] = "tok-123", ["oidc_client"] = "oidc-456" },
         };
+        SetSso(answers, "https://auth.example.com/", "admins");
 
         Dictionary<string, SetupFile> files = Render(answers);
 
@@ -212,25 +219,25 @@ public sealed class SetupRendererTests
     {
         SetupDraft answers = Ollama() with
         {
+            Reach = "proxy",
             PublicUrl = "https://marshal.example.com/",
             TrustedProxies = ["172.18.0.0/16", "10.0.0.5"],
-            LoginProvider = "oidc",
-            OidcAuthority = "https://auth.example.com/application/o/marshal/",
-            OidcClientId = "marshal",
-            OidcAdminGroup = "marshal-admins",
+            Services = ["sso"],
             Secrets = new Dictionary<string, string> { ["oidc_client"] = "s" },
         };
+        SetSso(answers, "https://auth.example.com/application/o/marshal/", "marshal-admins");
 
         IConfiguration config = Configuration(Render(answers));
 
         Assert.Equal("172.18.0.0/16", config["http:trustedProxies:0"]);
         Assert.Equal("10.0.0.5", config["http:trustedProxies:1"]);
         Assert.Equal("https://marshal.example.com/", config["notifications:publicUrl"]);
-        Assert.Equal("oidc", config["auth:providers:0:type"]);
-        Assert.Equal("https://auth.example.com/application/o/marshal/", config["auth:providers:0:authority"]);
-        Assert.Equal("oidc_client", config["auth:providers:0:clientCredentialSecret"]);
-        Assert.Equal("admin", config["auth:providers:0:roleMappings:marshal-admins"]);
-        Assert.Null(config["auth:providers:1:type"]);
+        Assert.Equal("local", config["auth:providers:0:type"]);
+        Assert.Equal("oidc", config["auth:providers:1:type"]);
+        Assert.Equal("https://auth.example.com/application/o/marshal/", config["auth:providers:1:authority"]);
+        Assert.Equal("oidc_client", config["auth:providers:1:clientCredentialSecret"]);
+        Assert.Equal("admin", config["auth:providers:1:roleMappings:marshal-admins"]);
+        Assert.Null(config["auth:providers:2:type"]);
     }
 
     [Fact]
@@ -245,7 +252,9 @@ public sealed class SetupRendererTests
     [Fact]
     public void Config_DemoAndSearxng_AreEnabled()
     {
-        IConfiguration config = Configuration(Render(Ollama() with { Demo = true, SearxngUrl = "http://searx.lan:8080" }));
+        SetupDraft draft = Ollama() with { Demo = true, Services = ["searxng"] };
+        draft.Data("searxng").Set("searxngUrl", "http://searx.lan:8080");
+        IConfiguration config = Configuration(Render(draft));
 
         Assert.Equal("True", config["demo:enabled"], ignoreCase: true);
         Assert.Equal("http://searx.lan:8080", config["web:searxng:url"]);

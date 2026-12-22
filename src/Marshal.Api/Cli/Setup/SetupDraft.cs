@@ -1,3 +1,5 @@
+using Marshal.Api.Cli.Setup.Services;
+
 namespace Marshal.Api.Cli.Setup;
 
 /// <summary>
@@ -103,15 +105,6 @@ internal sealed record SetupDraft
     /// <summary>The host's time zone (used when Home Assistant gives none).</summary>
     public string HostTimeZone { get; set; } = "";
 
-    /// <summary><c>local</c> or <c>oidc</c>.</summary>
-    public string LoginProvider { get; set; } = "local";
-
-    public string OidcAuthority { get; set; } = "";
-
-    public string OidcClientId { get; set; } = "";
-
-    public string OidcAdminGroup { get; set; } = "";
-
     public bool Demo { get; set; }
 
     /// <summary>True when admins may change the configuration in the web UI: <c>config/</c> is writable for Marshal.</summary>
@@ -126,8 +119,19 @@ internal sealed record SetupDraft
     /// <summary>True when Marshal needs the host user's group as an added group (<c>group_add</c>) to write <c>config/</c>.</summary>
     public bool NeedsGroupAdd => ConfigEditor && ConfigGroup != ImageUser.Fallback.Gid;
 
-    /// <summary>Empty when web search is not configured.</summary>
-    public string SearxngUrl { get; set; } = "";
+    /// <summary>The ids of the services the operator ticked in "Connect more services?", in the order of the list.</summary>
+    public List<string> Services { get; set; } = [];
+
+    /// <summary>The answers for each ticked service (and for single sign-on, the login provider).</summary>
+    public Dictionary<string, ServiceAnswers> ServiceData { get; set; } = [];
+
+    /// <summary>The answers of a service, created empty on first use.</summary>
+    public ServiceAnswers Data(string serviceId)
+    {
+        if (!ServiceData.TryGetValue(serviceId, out ServiceAnswers? data))
+            ServiceData[serviceId] = data = new ServiceAnswers();
+        return data;
+    }
 
     /// <summary>Home Assistant's time zone, read by the test of its address (empty when not read).</summary>
     public string HaTimeZone { get; set; } = "";
@@ -136,8 +140,13 @@ internal sealed record SetupDraft
     public bool EmbeddingUsesChatKey { get; set; }
 
     /// <summary>True when an address points to the host (<c>host.docker.internal</c>): <c>compose.yaml</c> then maps that name to the host.</summary>
-    public bool UsesHostGateway => new[] { HaUrl, ModelEndpoint, EmbeddingEndpoint, SearxngUrl }
+    public bool UsesHostGateway => new[] { HaUrl, ModelEndpoint, EmbeddingEndpoint }.Concat(ServiceUrls())
         .Any(url => Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) && uri.Host == LocalAddressRewriter.HostName);
+
+    // Every address a ticked service was given, items included.
+    private IEnumerable<string> ServiceUrls() => Services.Where(ServiceData.ContainsKey).SelectMany(id => Flatten(ServiceData[id])).Where(pair => pair.Key.EndsWith("Url", StringComparison.Ordinal) || pair.Key == "url").Select(pair => pair.Value);
+
+    private static IEnumerable<KeyValuePair<string, string>> Flatten(ServiceAnswers answers) => answers.Values.Concat(answers.Items.SelectMany(Flatten));
 
     /// <summary>The results of the tests of answers by their key, so an answer is tested once however often the operator comes back to it.</summary>
     public Dictionary<string, ProbeResult> Probed { get; set; } = [];

@@ -3,6 +3,7 @@ using Marshal.Abstractions;
 using Marshal.Abstractions.Configuration;
 using Marshal.Abstractions.Setup;
 using Marshal.Core.Configuration;
+using Marshal.Api.Cli.Setup.Services;
 using Marshal.Core.Configuration.Editing;
 using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
@@ -18,21 +19,22 @@ namespace Marshal.Api.Cli.Setup;
 [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
 internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, InitEnvironment environment, SetupProbes? probes = null)
 {
-    private const string Usage = """
+    private static readonly string _usage = $$"""
         Usage: marshal init [--out <dir>] [--force] [--host-uid <uid>] [--host-gid <gid>]
                marshal init --non-interactive [--out <dir>] [--answers <file.yaml>] [--<answer> <value>]...
                                                [--secret <name>=@<file> | --secret <name>=-]...
         Answers: language, provider, model-endpoint, fast-model, standard-model, embedding-source (same, bundled or other),
                  embedding-provider, embedding-endpoint, embedding-model, ha-url,
                  reach (lan, domain or proxy), http-port, https-port, public-domain, proxy-location (host, container or machine), proxy-network,
-                 proxy-subnet, proxy-address, login-provider, oidc-authority, oidc-client-id, oidc-admin-group, demo, searxng-url.
+                 proxy-subnet, proxy-address, demo, services (a comma list of: {{string.Join(", ", SetupServices.All.Where(service => !service.Later).Select(service => service.Id))}}),
+                 and the answers of each service: {{string.Join(", ", SetupServices.AnswerIds.Select(AnswersPrompter.Options.Name))}}.
                  --public-domain without --reach means --reach domain; with --trusted-proxies (still accepted) it means a proxy
                  on another machine at those addresses.
         Host facts the install script passes (all optional): --host-address <ipv4>, --host-name <name>, --host-timezone <zone>,
                  --gpu yes|no, --free-disk <GB>, --memory <GB>, --used-ports <p,p,...>, --networks <name=subnet,...>,
                  --network-subnet <subnet pinned for the Marshal network>,
                  --host-gid <primary group of the host user: the group of config/, added to the Marshal container>.
-        Secrets (anthropic_key, openai_key, embedding_key, ha_token, oidc_client) are read from files or standard input, never from options.
+        Secrets ({{string.Join(", ", SetupWizard.SecretNames)}}) are read from files or standard input, never from options.
         """;
 
     public int Run(IReadOnlyList<string> args)
@@ -60,7 +62,7 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
         if (parsed.IsFailure)
         {
             reporter.Note(SetupNoteKind.Error, parsed.Error.Message);
-            terminal.Write(Usage + "\n");
+            terminal.Write(_usage + "\n");
             return 2;
         }
 
@@ -134,6 +136,14 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
         reporter.Note(SetupNoteKind.Info, string.Create(CultureInfo.InvariantCulture, $"  {step++}. Open http://<this host>:{answers.HttpPort}/ and set up the admin account."));
         if (answers.HaUrl.Length > 0)
             reporter.Note(SetupNoteKind.Info, $"  {step}. Connect Home Assistant: https://lgruenzweilhtl.github.io/marshal/getting-started/connect-home-assistant/");
+        IReadOnlyList<string> todo = SetupServices.StillToDo(answers);
+        if (todo.Count > 0)
+        {
+            reporter.Note(SetupNoteKind.Info, "Still to do:");
+            foreach (string item in todo)
+                reporter.Note(SetupNoteKind.Info, $"  - {item}");
+        }
+
         reporter.End("Marshal is set up.");
     }
 }
@@ -242,8 +252,8 @@ internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, 
             int equals = spec.IndexOf('=', StringComparison.Ordinal);
             string name = equals > 0 ? spec[..equals] : spec;
             string source = equals > 0 ? spec[(equals + 1)..] : "";
-            if (!SetupWizard.SecretNames.Contains(name))
-                return Fail($"Unknown secret '{name}'; the secrets are {string.Join(", ", SetupWizard.SecretNames)}.");
+            if (!SetupWizard.IsSecretName(name))
+                return Fail($"Unknown secret '{name}'; the secrets are {string.Join(", ", SetupWizard.SecretNames)}, and the ones named after an item (moonraker_<printer>, caldav_<account>, mcp_<server>).");
             if (source == "-")
             {
                 if (stdinUsed)
@@ -313,7 +323,7 @@ internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, 
             foreach ((YamlNode key, YamlNode value) in root.Children)
             {
                 string id = ((YamlScalarNode)key).Value ?? "";
-                if (SetupWizard.SecretNames.Contains(id))
+                if (SetupWizard.IsSecretName(id))
                     return Result.Failure<Dictionary<string, string>>(new Error("setup.usage", $"{id} is a secret and is never read from the answers file; use --secret {id}=@<file>.", ErrorType.Validation));
                 if (!SetupWizard.AnswerIds.Contains(id) && id != LegacyTrustedProxiesId)
                     return Result.Failure<Dictionary<string, string>>(new Error("setup.usage", $"Unknown answer '{id}' in the answers file.", ErrorType.Validation));

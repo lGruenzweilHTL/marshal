@@ -219,11 +219,14 @@ public sealed class SetupReachRenderTests
     }
 
     [Fact]
-    public void OidcWithADomain_StaysTheOnlyProviderConfigurationOfTheLogin()
+    public void SsoWithADomain_IsAddedNextToTheLocalLogin()
     {
-        Result result = Install(Domain().Script("loginProvider", "oidc").Script("oidcAuthority", "https://auth.example.com/").Script("oidc_client", "s"));
+        Result result = Install(Domain().Script("services", "sso").Script("oidcAuthority", "https://auth.example.com/").Script("oidc_client", "s"));
 
-        Assert.Equal("oidc", result.Config["auth:providers:0:type"]);
-        Assert.Null(result.Config["auth:providers:0:serverDomain"]);
+        Assert.Equal("local", result.Config["auth:providers:0:type"]);
+        Assert.Equal("marshal.example.com", result.Config["auth:providers:0:serverDomain"]);
+        Assert.Equal("oidc", result.Config["auth:providers:1:type"]);
+        Assert.Equal("oidc_client", result.Config["auth:providers:1:clientCredentialSecret"]);
+        Assert.Equal("admin", result.Config["auth:providers:1:roleMappings:marshal-admins"]);
     }
 }

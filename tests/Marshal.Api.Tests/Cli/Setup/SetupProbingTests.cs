@@ -140,14 +140,14 @@ public sealed class SetupProbingTests
         ScriptedSetupPrompter prompter = new ScriptedSetupPrompter()
             .Script("haUrl", "http://localhost:8123").Script("ha_token", "t")
             .Script("modelEndpoint", "http://127.0.0.1:11434")
-            .Script("searxngUrl", "http://[::1]:8888");
+            .Script("services", "searxng").Script("searxngUrl", "http://[::1]:8888");
 
         SetupDraft draft = new SetupWizard(prompter, Probes()).Run();
 
         Assert.Equal("http://host.docker.internal:8123/", draft.HaUrl);
         Assert.Equal("http://host.docker.internal:11434/", draft.ModelEndpoint);
         Assert.Equal("http://host.docker.internal:11434/", draft.EmbeddingEndpoint);
-        Assert.Equal("http://host.docker.internal:8888/", draft.SearxngUrl);
+        Assert.Equal("http://host.docker.internal:8888/", draft.Data("searxng").Get("searxngUrl"));
         Assert.True(draft.UsesHostGateway);
         Assert.Equal(3, prompter.Notes.Count(note => note.Kind == SetupNoteKind.Info && note.Text.Contains("host.docker.internal", StringComparison.Ordinal)));
     }

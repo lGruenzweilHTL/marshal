@@ -23,7 +23,7 @@ public sealed class EditorStepTests
 
         SetupDraft draft = new SetupWizard(prompter).Run();
 
-        Assert.Equal(["httpsPort", "configEditor", "loginProvider"], prompter.Asked.SkipWhile(id => id != "httpsPort").Take(3));
+        Assert.Equal(["httpsPort", "configEditor", "services"], prompter.Asked.SkipWhile(id => id != "httpsPort").Take(3));
         Assert.True(draft.ConfigEditor);
     }
 
@@ -40,11 +40,11 @@ public sealed class EditorStepTests
     [Fact]
     public void Back_FromTheServices_ReturnsToTheEditorQuestion_WithTheEarlierAnswer()
     {
-        ScriptedSetupPrompter prompter = new ScriptedSetupPrompter().Script("configEditor", "n", "").Script("loginProvider", "<", "");
+        ScriptedSetupPrompter prompter = new ScriptedSetupPrompter().Script("configEditor", "n", "").Script("services", "<", "");
 
         SetupDraft draft = new SetupWizard(prompter).Run();
 
-        Assert.Equal(["configEditor", "loginProvider", "configEditor", "loginProvider"], prompter.Asked.SkipWhile(id => id != "configEditor").Take(4));
+        Assert.Equal(["configEditor", "services", "configEditor", "services"], prompter.Asked.SkipWhile(id => id != "configEditor").Take(4));
         Assert.False(draft.ConfigEditor);
     }
 

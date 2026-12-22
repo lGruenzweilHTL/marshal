@@ -1,4 +1,5 @@
 using Marshal.Abstractions.Setup;
+using Marshal.Api.Cli.Setup.Services;
 using Marshal.Api.Cli.Setup.Steps;
 
 namespace Marshal.Api.Cli.Setup;
@@ -14,18 +15,29 @@ internal sealed class SetupWizard
     public const string AnthropicKey = "anthropic_key";
     public const string OpenAiKey = "openai_key";
     public const string HaToken = "ha_token";
-    public const string OidcClient = "oidc_client";
     public const string EmbeddingKey = "embedding_key";
 
     /// <summary>The ids of the questions that take a text, choice or yes/no answer (the keys of an answers file, the options of <c>--non-interactive</c>).</summary>
     public static readonly IReadOnlyList<string> AnswerIds =
     [
         "language", "provider", "modelEndpoint", "fastModel", "standardModel", "embeddingSource", "embeddingProvider", "embeddingEndpoint", "embeddingModel", "haUrl",
-        "reach", "hostAddress", "httpPort", "httpsPort", "configEditor", "publicDomain", "proxyLocation", "proxyNetwork", "proxySubnet", "proxyAddress", "loginProvider", "oidcAuthority", "oidcClientId", "oidcAdminGroup", "demo", "searxngUrl",
+        "reach", "hostAddress", "httpPort", "httpsPort", "configEditor", "publicDomain", "proxyLocation", "proxyNetwork", "proxySubnet", "proxyAddress", "demo",
+        "services",
+        .. SetupServices.AnswerIds,
     ];
 
     /// <summary>The names of the secrets the wizard can ask for; their values are never taken from options.</summary>
-    public static readonly IReadOnlyList<string> SecretNames = [AnthropicKey, OpenAiKey, HaToken, EmbeddingKey, OidcClient];
+    public static readonly IReadOnlyList<string> SecretNames =
+    [
+        AnthropicKey, OpenAiKey, HaToken, EmbeddingKey,
+        .. SetupServices.SecretQuestions.Where(question => question.SecretSuffixKey is null).Select(question => question.SecretBase).Distinct(StringComparer.Ordinal),
+    ];
+
+    /// <summary>True for the name of a secret a service asks for, also one named after an item (<c>moonraker_voron</c>).</summary>
+    public static bool IsSecretName(string name) =>
+        SecretNames.Contains(name)
+        || (Marshal.Abstractions.Secrets.SecretName.IsValid(name)
+            && SetupServices.SecretQuestions.Any(question => question.SecretSuffixKey is not null && name.StartsWith(question.SecretBase, StringComparison.Ordinal) && name.Length > question.SecretBase.Length));
 
     public const string OllamaEndpoint = "http://ollama:11434";
 
@@ -52,7 +64,7 @@ internal sealed class SetupWizard
         new ModelsStep(probes, host),
         new ReachStep(host),
         new EditorStep(host),
-        new ServicesStep(),
+        new ServicesStep(probes),
     ];
 
     public SetupDraft Run()
