@@ -39,6 +39,7 @@ All notable changes to Marshal are documented here. The format follows [Keep a C
 
 - Local login is rate limited per IP address (`429 auth.rate_limited` with `Retry-After`); locked accounts get `429 auth.locked_out`. Unknown user names take as long as known ones.
 - Signed-in sessions re-check the user, lockout and roles every 30 seconds and end when they no longer hold.
+- YamlDotNet 18.1.2 fixes a stack exhaustion through recursive node hashing (GHSA-r5w3-c3gf-w53h).
 
 ### Fixed
 
