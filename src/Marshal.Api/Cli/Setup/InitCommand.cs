@@ -91,7 +91,7 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
         }
 
         string? updateScript = environment.UpdateScriptPath is { } path ? File.ReadAllText(path) : null;
-        Result<IReadOnlyList<SetupFile>> files = new SetupRenderer(new YamlTextPatcher(), environment.ExampleDirectory).Render(answers, environment.Version, updateScript);
+        Result<IReadOnlyList<SetupFile>> files = new SetupRenderer(new YamlTextPatcher(), environment.ExampleDirectory, environment.TemplatesDirectory).Render(answers, environment.Version, updateScript);
         if (files.IsFailure)
         {
             reporter.Note(SetupNoteKind.Error, files.Error.Message);

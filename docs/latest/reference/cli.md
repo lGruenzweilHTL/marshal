@@ -68,7 +68,7 @@ The wizard asks in this order, and every question has a default. An answer is ch
 | `proxyNetwork`, `proxySubnet` | `container` | none | The Docker network of the proxy and, if the installer does not know it, its subnet. |
 | `proxyAddress` | `machine` | none | Addresses or CIDR networks of the proxy, separated by commas. |
 | `configEditor` | always | `yes` | Whether admins can change the configuration in the web UI. Yes mounts `./config` writable and gives it to your primary group (`--host-gid`) with group write and setgid, and adds that group to the Marshal container; you stay the owner. No mounts it read-only. |
-| `services` | always | none | A comma list of the services to connect: `printers`, `searxng`, `freshrss`, `caldav`, `notes`, `seerr`, `sonarr`, `radarr`, `jellyfin`, `github`, `proxmox`, `sso`. `sso` needs `reach` `domain` or `proxy`. `sonarr`, `radarr` and `jellyfin` add `seerr`. Mail, music, displays, webhooks and the coding executor are set up after the installer. |
+| `services` | always | none | A comma list of the services to connect: `printers`, `searxng`, `freshrss`, `caldav`, `notes`, `seerr`, `sonarr`, `radarr`, `jellyfin`, `github`, `proxmox`, `sso`, `mcp` (another MCP server) and `plugin` (the example plugin). `sso` needs `reach` `domain` or `proxy`. `sonarr`, `radarr` and `jellyfin` add `seerr`. Mail, music, displays, webhooks and the coding executor are set up after the installer. |
 | `printerName`, `printerUrl` | with `printers` | none | One printer (interactively as many as you want). |
 | `searxngUrl` | with `searxng` | none | The URL of your SearXNG. |
 | `freshrssUrl`, `freshrssUser` | with `freshrss` | none | The URL and the user of FreshRSS. |
@@ -77,10 +77,11 @@ The wizard asks in this order, and every question has a default. An answer is ch
 | `seerrUrl`, `sonarrUrl`, `radarrUrl`, `jellyfinUrl` | with the service | none | The addresses of the media services. |
 | `githubRepo`, `githubId` | with `github` | none | One repository as `owner/name` and the name the model uses for it (interactively as many as you want). |
 | `proxmoxUrl`, `proxmoxTokenId`, `proxmoxFingerprint` | with `proxmox` | none | The https address, the token id (`user@realm!name`) and, for a self-signed certificate, its SHA-256 fingerprint. |
+| `mcpId`, `mcpUrl`, `mcpDescription` | with `mcp` | none | One MCP server over HTTP (interactively as many as you want). The id is lowercase letters and digits, unique, and not `ha`. The server is written as `config/mcp/<id>.yaml` with `untrusted: true`. |
 | `oidcAuthority`, `oidcClientId`, `oidcAdminGroup` | with `sso` | client id `marshal`, group `marshal-admins` | The issuer URL, the client id and the group whose members are administrators. Single sign-on is added next to the local login. |
 | `demo` | always | `no` | Enables [demo mode](../guides/demo-mode.md). Home Assistant and the integrations can stay empty. |
 
-Secrets are asked separately and typed hidden: `anthropic_key` (Anthropic API key, required with `anthropic`), `openai_key` (optional with `openai-compatible`), `embedding_key` (optional, for another OpenAI-compatible embedding server), `ha_token` (required when `haUrl` is set) and the secrets of the ticked services: `oidc_client`, `searxng_auth` (optional), `freshrss_api`, `moonraker_<printer>` (optional), `caldav_<account>`, `notes_token` (optional), `seerr_api_key`, `sonarr_api_key`, `radarr_api_key`, `github_pat` and `proxmox_token`.
+Secrets are asked separately and typed hidden: `anthropic_key` (Anthropic API key, required with `anthropic`), `openai_key` (optional with `openai-compatible`), `embedding_key` (optional, for another OpenAI-compatible embedding server), `ha_token` (required when `haUrl` is set) and the secrets of the ticked services: `oidc_client`, `searxng_auth` (optional), `freshrss_api`, `moonraker_<printer>` (optional), `caldav_<account>`, `notes_token` (optional), `seerr_api_key`, `sonarr_api_key`, `radarr_api_key`, `github_pat` and `proxmox_token` and `mcp_<id>` (optional).
 
 ### Files
 

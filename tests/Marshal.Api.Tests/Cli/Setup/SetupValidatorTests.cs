@@ -18,7 +18,7 @@ public sealed class SetupValidatorTests : IDisposable
 
     private void Write(SetupDraft answers)
     {
-        Marshal.Abstractions.Result<IReadOnlyList<SetupFile>> files = new SetupRenderer(new YamlTextPatcher(), Path.Combine(AppContext.BaseDirectory, "config.example")).Render(answers, "1.2.3", null);
+        Marshal.Abstractions.Result<IReadOnlyList<SetupFile>> files = new SetupRenderer(new YamlTextPatcher(), Path.Combine(AppContext.BaseDirectory, "config.example"), Path.Combine(AppContext.BaseDirectory, "templates", "plugins")).Render(answers, "1.2.3", null);
         var writer = new FileSetupWriter(_root, null, ImageUser.Fallback, (_, _, _) => true);
         foreach (SetupFile file in files.Value)
             Assert.True(writer.Write(file, overwrite: true).IsSuccess);
@@ -53,6 +53,8 @@ public sealed class SetupValidatorTests : IDisposable
         { "media", ["services=seerr,sonarr,radarr,jellyfin", "seerrUrl=https://seerr.lan/", "seerr_api_key=a", "sonarrUrl=http://sonarr.lan", "sonarr_api_key=b", "radarrUrl=http://radarr.lan", "radarr_api_key=c", "jellyfinUrl=http://jf.lan:8096"] },
         { "github, two repositories", ["services=github", "githubRepo=me/homelab", "githubId=homelab", "github_pat=ghp", "githubMore=y", "githubRepo=me/marshal", "githubId=marshal", "githubMore=n"] },
         { "proxmox with a fingerprint", ["services=proxmox", "proxmoxUrl=https://pve.lan:8006/", "proxmoxTokenId=marshal@pve!marshal", "proxmox_token=uuid", $"proxmoxFingerprint={new string('A', 64)}"] },
+        { "mcp servers", ["services=mcp", "mcpId=search", "mcpUrl=http://search.lan:3000/mcp", "mcpDescription=Web search", "mcp_search=tok", "mcpMore=y", "mcpId=wiki", "mcpUrl=https://wiki.example.com/mcp", "mcpMore=n"] },
+        { "plugin quickstart", ["services=plugin"] },
         { "services that come later", ["services=mail,music,displays,webhooks,executors"] },
         { "german, external ollama", ["language=de", "modelEndpoint=http://10.0.0.9:11434"] },
     };

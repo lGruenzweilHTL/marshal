@@ -20,6 +20,8 @@ internal static class SetupServices
         new GitHubService(),
         new ProxmoxService(),
         new SsoService(),
+        new McpServerService(),
+        new PluginQuickstartService(),
         .. LaterService.All,
     ];
 

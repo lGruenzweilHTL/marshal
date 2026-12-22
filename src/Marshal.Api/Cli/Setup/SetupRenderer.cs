@@ -10,7 +10,7 @@ namespace Marshal.Api.Cli.Setup;
 /// through <see cref="IYamlPatcher"/>, so its comments stay; the other example files are copied. Secret values go to one file per
 /// secret in <c>secrets/</c>; the configuration refers to them by name only.
 /// </summary>
-internal sealed class SetupRenderer(IYamlPatcher patcher, string exampleDirectory)
+internal sealed class SetupRenderer(IYamlPatcher patcher, string exampleDirectory, string templatesDirectory = "")
 {
     private const UnixFileMode ReadableFile = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
     private const UnixFileMode PrivateFile = UnixFileMode.UserRead | UnixFileMode.UserWrite;
@@ -60,6 +60,12 @@ internal sealed class SetupRenderer(IYamlPatcher patcher, string exampleDirector
             if (mcp.IsFailure)
                 return Result.Failure<IReadOnlyList<SetupFile>>(mcp.Error);
             files.Add(new SetupFile($"config/{HaMcpFile}", mcp.Value, configOwner, configMode));
+        }
+
+        foreach (ISetupService service in SetupServices.Selected(answers).Where(service => !service.Later))
+        {
+            foreach (ServiceFile file in service.Files(answers, templatesDirectory))
+                files.Add(new SetupFile($"config/{file.Path}", file.Content, configOwner, configMode));
         }
 
         foreach ((string name, string value) in answers.Secrets.OrderBy(secret => secret.Key, StringComparer.Ordinal))

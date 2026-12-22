@@ -68,7 +68,7 @@ Der Assistent fragt in dieser Reihenfolge, und jede Frage hat einen Vorschlag. E
 | `proxyNetwork`, `proxySubnet` | `container` | keiner | Das Docker-Netz des Proxys und, falls der Installer es nicht kennt, sein Subnetz. |
 | `proxyAddress` | `machine` | keiner | Adressen oder CIDR-Netze des Proxys, durch Kommas getrennt. |
 | `configEditor` | immer | `yes` | Ob Admins die Konfiguration in der Web-Oberfläche ändern dürfen. Ja hängt `./config` beschreibbar ein und gibt es deiner primären Gruppe (`--host-gid`) mit Gruppenschreibrecht und setgid und fügt diese Gruppe dem Marshal-Container hinzu; du bleibst Eigentümer. Nein hängt es schreibgeschützt ein. |
-| `services` | immer | keiner | Eine Kommaliste der Dienste, die verbunden werden: `printers`, `searxng`, `freshrss`, `caldav`, `notes`, `seerr`, `sonarr`, `radarr`, `jellyfin`, `github`, `proxmox`, `sso`. `sso` braucht `reach` `domain` oder `proxy`. `sonarr`, `radarr` und `jellyfin` fügen `seerr` hinzu. Mail, Musik, Displays, Webhooks und der Coding-Executor richtest du nach dem Installer ein. |
+| `services` | immer | keiner | Eine Kommaliste der Dienste, die verbunden werden: `printers`, `searxng`, `freshrss`, `caldav`, `notes`, `seerr`, `sonarr`, `radarr`, `jellyfin`, `github`, `proxmox`, `sso`, `mcp` (ein weiterer MCP-Server) und `plugin` (das Beispiel-Plugin). `sso` braucht `reach` `domain` oder `proxy`. `sonarr`, `radarr` und `jellyfin` fügen `seerr` hinzu. Mail, Musik, Displays, Webhooks und der Coding-Executor richtest du nach dem Installer ein. |
 | `printerName`, `printerUrl` | bei `printers` | keiner | Ein Drucker (interaktiv beliebig viele). |
 | `searxngUrl` | bei `searxng` | keiner | Die URL deines SearXNG. |
 | `freshrssUrl`, `freshrssUser` | bei `freshrss` | keiner | Die URL und der Benutzer von FreshRSS. |
@@ -77,10 +77,11 @@ Der Assistent fragt in dieser Reihenfolge, und jede Frage hat einen Vorschlag. E
 | `seerrUrl`, `sonarrUrl`, `radarrUrl`, `jellyfinUrl` | beim Dienst | keiner | Die Adressen der Medien-Dienste. |
 | `githubRepo`, `githubId` | bei `github` | keiner | Ein Repository als `owner/name` und der Name, den das Modell dafür nutzt (interaktiv beliebig viele). |
 | `proxmoxUrl`, `proxmoxTokenId`, `proxmoxFingerprint` | bei `proxmox` | keiner | Die https-Adresse, die Token-ID (`user@realm!name`) und für ein selbst signiertes Zertifikat dessen SHA-256-Fingerabdruck. |
+| `mcpId`, `mcpUrl`, `mcpDescription` | bei `mcp` | keiner | Ein MCP-Server über HTTP (interaktiv beliebig viele). Die ID besteht aus Kleinbuchstaben und Ziffern, ist eindeutig und nicht `ha`. Der Server wird als `config/mcp/<id>.yaml` mit `untrusted: true` geschrieben. |
 | `oidcAuthority`, `oidcClientId`, `oidcAdminGroup` | bei `sso` | Client-ID `marshal`, Gruppe `marshal-admins` | Die Aussteller-URL, die Client-ID und die Gruppe, deren Mitglieder Administratoren sind. Single Sign-on kommt neben die lokale Anmeldung. |
 | `demo` | immer | `no` | Schaltet den [Demo-Modus](../guides/demo-mode.md) ein. Home Assistant und die Integrationen können leer bleiben. |
 
-Secrets werden getrennt gefragt und verdeckt eingegeben: `anthropic_key` (Anthropic-API-Schlüssel, Pflicht bei `anthropic`), `openai_key` (optional bei `openai-compatible`), `embedding_key` (optional, für einen anderen OpenAI-kompatiblen Embedding-Server), `ha_token` (Pflicht, wenn `haUrl` gesetzt ist) und die Secrets der gewählten Dienste: `oidc_client`, `searxng_auth` (optional), `freshrss_api`, `moonraker_<drucker>` (optional), `caldav_<konto>`, `notes_token` (optional), `seerr_api_key`, `sonarr_api_key`, `radarr_api_key`, `github_pat` und `proxmox_token`.
+Secrets werden getrennt gefragt und verdeckt eingegeben: `anthropic_key` (Anthropic-API-Schlüssel, Pflicht bei `anthropic`), `openai_key` (optional bei `openai-compatible`), `embedding_key` (optional, für einen anderen OpenAI-kompatiblen Embedding-Server), `ha_token` (Pflicht, wenn `haUrl` gesetzt ist) und die Secrets der gewählten Dienste: `oidc_client`, `searxng_auth` (optional), `freshrss_api`, `moonraker_<drucker>` (optional), `caldav_<konto>`, `notes_token` (optional), `seerr_api_key`, `sonarr_api_key`, `radarr_api_key`, `github_pat` und `proxmox_token` und `mcp_<id>` (optional).
 
 ### Dateien
 
