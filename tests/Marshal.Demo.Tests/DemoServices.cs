@@ -197,7 +197,11 @@ internal sealed class DemoServices : IAsyncDisposable
 
         public Task<bool> WasSeededBeforeAsync(OwnerId owner, CancellationToken cancellationToken) => Task.FromResult(true);
 
+        public Task<bool> NeedsMemoryAsync(OwnerId owner, CancellationToken cancellationToken) => Task.FromResult(false);
+
         public Task<Result<int>> SeedAsync(OwnerId owner, CancellationToken cancellationToken) => Task.FromResult<Result<int>>(0);
+
+        public Task<Result<int>> SeedMemoryAsync(OwnerId owner, CancellationToken cancellationToken) => Task.FromResult<Result<int>>(0);
     }
 
     private sealed class OneUser : IUserDirectory

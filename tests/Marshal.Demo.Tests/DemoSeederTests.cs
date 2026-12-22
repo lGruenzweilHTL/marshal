@@ -76,6 +76,59 @@ public sealed class DemoSeederTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Seed_EmbeddingServerTimesOut_SeedsTheRestAndLaterTheMemories()
+    {
+        var failing = new TimingOutEmbeddings();
+        Result<int> first = await Seeder(embeddings: failing).SeedAsync(Owner, Ct);
+
+        Assert.True(first.IsSuccess);
+        await using (MarshalDbContext db = _database.CreateContext(Owner))
+        {
+            Assert.False(await db.Chunks.AnyAsync(Ct));
+            Assert.True(await db.Sessions.AnyAsync(Ct));
+        }
+
+        DemoSeeder later = Seeder();
+        Assert.True(await later.NeedsMemoryAsync(Owner, Ct));
+        Result<int> second = await later.SeedMemoryAsync(Owner, Ct);
+
+        Assert.True(second.IsSuccess);
+        Assert.False(await later.NeedsMemoryAsync(Owner, Ct));
+        await using MarshalDbContext after = _database.CreateContext(Owner);
+        Assert.True(await after.Chunks.CountAsync(Ct) >= 4);
+        Assert.True(await after.ChunkEdges.AnyAsync(Ct));
+        Assert.Single(await after.MemoryProposals.ToListAsync(Ct));
+        Assert.Equal(second.Value, await after.DemoSeeds.CountAsync(row => row.Entity == "chunks" || row.Entity == "memory_proposals", Ct));
+    }
+
+    [Fact]
+    public async Task Seed_MemorySeeded_NothingMoreToDo_AndAResetIsNotUndone()
+    {
+        DemoSeeder seeder = Seeder();
+        await seeder.SeedAsync(Owner, Ct);
+
+        Assert.False(await seeder.NeedsMemoryAsync(Owner, Ct));
+
+        await using (MarshalDbContext db = _database.CreateContext(Owner))
+        {
+            db.DemoSeeds.RemoveRange(await db.DemoSeeds.ToListAsync(Ct));
+            await db.SaveChangesAsync(Ct);
+        }
+
+        Assert.False(await seeder.NeedsMemoryAsync(Owner, Ct));
+    }
+
+    [Fact]
+    public async Task SeedMemory_HostStopping_Propagates()
+    {
+        using var stopping = new CancellationTokenSource();
+        await Seeder(embeddings: new TimingOutEmbeddings()).SeedAsync(Owner, Ct);
+        await stopping.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Seeder().SeedMemoryAsync(Owner, stopping.Token));
+    }
+
+    [Fact]
     public async Task Seed_EveryTopLevelRowIsRecorded()
     {
         await Seeder().SeedAsync(Owner, Ct);
@@ -183,13 +236,27 @@ public sealed class DemoSeederTests : IAsyncLifetime
     private static IEnumerable<string> Recorded(List<DemoSeed> seeds, string entity) =>
         seeds.Where(seed => seed.Entity == entity).Select(seed => seed.RowId).Order();
 
-    private DemoSeeder Seeder(DemoSeedParts? parts = null) => new(
+    private DemoSeeder Seeder(DemoSeedParts? parts = null, Microsoft.Extensions.AI.IEmbeddingGenerator<string, Microsoft.Extensions.AI.Embedding<float>>? embeddings = null) => new(
         _database.Factory,
         _database.Accessor,
-        new SqliteMemoryStore(_database.Factory, new FakeEmbeddingGenerator(), _database.Accessor, _time),
+        new SqliteMemoryStore(_database.Factory, embeddings ?? new FakeEmbeddingGenerator(), _database.Accessor, _time),
         new EfUserProfileProvider(_database.Factory),
         new DbAuditLog(_database.Factory, _database.Accessor, _time),
         Options.Create(new RecordingOptions()),
         _time,
         parts ?? DemoSeedParts.All);
+
+    /// <summary>An embedding server that does not answer: its HTTP client gives up with a timeout, not a cancellation.</summary>
+    private sealed class TimingOutEmbeddings : Microsoft.Extensions.AI.IEmbeddingGenerator<string, Microsoft.Extensions.AI.Embedding<float>>
+    {
+        public Task<Microsoft.Extensions.AI.GeneratedEmbeddings<Microsoft.Extensions.AI.Embedding<float>>> GenerateAsync(
+            IEnumerable<string> values, Microsoft.Extensions.AI.EmbeddingGenerationOptions? options = null, CancellationToken cancellationToken = default) =>
+            throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout.", new TimeoutException());
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+        public void Dispose()
+        {
+        }
+    }
 }

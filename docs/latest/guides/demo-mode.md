@@ -10,7 +10,7 @@ Run Marshal with only a model configured and still see every view and the main t
 ## Before you start
 
 - A running Marshal instance with a working `models` section. Demo mode does not replace the model; startup fails without one, as it does without demo mode.
-- An embedding model, if you want the sample memory. Without a reachable embedding model the memory part of the sample data is skipped.
+- An embedding model, if you want the sample memory. Without a reachable embedding model the memory part of the sample data is skipped at the first start (the rest is seeded, and a timeout never stops Marshal). The next start with a working embedding model adds the missing memories, unless you reset the demo data first.
 
 ## Steps
 
