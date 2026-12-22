@@ -33,7 +33,7 @@ test("a LAN install ends healthy with the tested HTTPS link, the HTTP address, a
   const r = s.run();
   assert.equal(r.code, 0, r.out + r.err);
   assert.match(r.out, /https:\/\/10\.0\.0\.35:8443\/ answers \(with Marshal's own certificate\)/);
-  assert.match(r.out, /\n│ {2}Open:\n│ {2} {2}https:\/\/10\.0\.0\.35:8443\/\n/);
+  assert.match(r.out, /\n│ {2}The admin account exists already\. Open:\n│ {2} {2}https:\/\/10\.0\.0\.35:8443\/\n/);
   assert.match(r.out, /http:\/\/10\.0\.0\.35:8080/);
   assert.doesNotMatch(r.out, /Setup code/);
   assert.match(r.out, /marshal check/);

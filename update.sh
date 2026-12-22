@@ -887,6 +887,8 @@ if [ "$problem_count" -eq 0 ]; then ui_open "Marshal $target is running"; else u
 if [ -n "$tested_links" ]; then
   if [ -n "$setup_code" ]; then
     ui_gutter "Open one of these and create the admin account:"
+  elif [ "$account_exists" = yes ]; then
+    ui_gutter "The admin account exists already. Open:"
   else
     ui_gutter "Open:"
   fi

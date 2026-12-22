@@ -149,7 +149,9 @@ One question, default "Yes". "Yes" mounts `./config:/config:rw`, gives `config/`
 - Otherwise → `lan` with the detected address, so 8443 is added.
 - The config folder stays read-only; the installer can change that later.
 
-If port 8443 is taken or `compose.yaml` was edited, the update goes on with the old layout plus the new image, and prints what is missing. Rollback restores `compose.yaml` and `config/` as today.
+If `compose.yaml` was edited, it keeps its content except the image line, `compose.yaml.new` holds the new layout, and `config/marshal.yaml` is left alone, so `http.localCertificate` and the public URL never promise an HTTPS port that is not published; the ending names the keys to set after merging. If port 8443 is taken, the new layout is written without HTTPS (not the old layout: the header must name the new version, or the file would be read as 0.2.0 again and the installer could not add HTTPS later), and the ending says how to finish. Neither stops the update; `init --upgrade` exits with `3` and `update.sh` goes on.
+
+Call order in `update.sh`: backup, `migrate-config`, image line, `init --upgrade` (so the install already names the version that runs it; `--upgrade` also accepts an older image line), restart, health, then links, `marshal check` and the setup code, which are warnings only. `init --upgrade` makes no backup (`update.sh --rollback` takes the newest folder of `backups/`). Rollback restores `compose.yaml`, `config/` and the proxy files (`compose.yaml.new`, `caddy/`) from the backup, removes only the files the update made, and never touches other files. A second run changes nothing, and an install that went without HTTPS because of a taken port is not asked again.
 
 ### D14. Smaller fixes
 

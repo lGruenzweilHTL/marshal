@@ -73,7 +73,7 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
         }
 
         InitOptions options = parsed.Value;
-        reporter.Begin("Marshal setup");
+        reporter.Begin(options.Upgrade ? "Layout of this release" : "Marshal setup");
         AnswersPrompter? answersPrompter = options.NonInteractive ? new AnswersPrompter(options.Answers, options.Secrets, reporter) : null;
         ISetupPrompter prompter = answersPrompter is not null ? answersPrompter : reporter;
 
