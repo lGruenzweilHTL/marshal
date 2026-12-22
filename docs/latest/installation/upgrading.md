@@ -8,6 +8,9 @@ description: "Update Marshal to a newer version of the image."
 
 Update Marshal to a newer version of the published image with one command, `./update.sh`: it backs up, applies config changes, checks that the new version is healthy and rolls back when it is not.
 
+> [!IMPORTANT]
+> Coming from 0.2.0? Read [upgrading from 0.2.0 to 0.3.0](#upgrading-from-020-to-030): a new port, a setup code and a changed Home Assistant address.
+
 ## Before you start
 
 - An installation made with [`install.sh`](docker-compose.md#install-script) or `marshal init`: a folder with `compose.yaml`, `config/` and `update.sh`, whose `marshal` image has a version tag such as `:0.2.0` (not `:latest`). Other setups use the [manual steps](#update-by-hand).
@@ -70,6 +73,42 @@ If the database has pending EF Core migrations, Marshal first copies the databas
 The `marshal tokens` command runs the same migration step.
 
 ## Notes for specific versions
+
+### Upgrading from 0.2.0 to 0.3.0
+
+Run `./update.sh` in the install folder. It does everything below without further questions (only the usual "Update Marshal?" confirmation; `--yes` skips it). It backs up first, so you can [roll back](#when-the-update-fails).
+
+**What changes for you**
+
+- **The first admin account needs a setup code.** If you have created the account already, nothing changes: `update.sh` says "The admin account exists already" and prints no code. If you have not, it prints a code and a link that contains it. A new code: `docker compose exec marshal marshal setup-code`. Why: [security notes](../concepts/security-model.md#the-installer-and-the-first-login).
+- **Port 8443 appears (LAN installs).** An install without a domain or proxy gets HTTPS from Marshal itself on `https://<address>:8443/`. Port 8080 stays, so Home Assistant keeps working without a change. Your browser warns about the certificate once per device ([TLS and domains](tls-and-domains.md#marshals-own-certificate)). Sign-in works only over HTTPS; over `http://...:8080` it was never possible.
+- **Behind a domain or proxy nothing moves.** The trusted proxies, the public URL and the passkey name stay as they are. No HTTPS port is added.
+- **Home Assistant's MCP address changes** from `/api/mcp` to `/api/mcp/assist` in `config/mcp/ha.yaml` (see below).
+- **Models and replies.** Claude replies are no longer cut off at 1,024 tokens, and `contextLength` reaches Ollama.
+- The config folder stays read-only. Run the installer again to [turn the config editor on](installer-questions.md#6-config-editor).
+
+**An edited `compose.yaml` stays.** `update.sh` never overwrites it. It changes only the image line. The new layout is in `compose.yaml.new`, and `config/marshal.yaml` is left alone, so no HTTPS link is promised that is not published. To finish:
+
+::: steps
+1. **See the difference.** `diff compose.yaml compose.yaml.new`
+2. **Merge what you need** (the `8443` port, the log settings) into `compose.yaml`.
+3. **Set two keys** in `config/marshal.yaml`, which the update message names: `http.localCertificate` (`enabled: true`, the host's names and addresses, `port: 8443`) and `notifications.publicUrl` (`https://<address>:8443/`).
+4. **Apply it:** `docker compose up -d`
+:::
+
+**Port 8443 is taken.** The update goes on. The new layout is written without HTTPS, and the message says so. Free the port, then run the installer of the new version in the folder: `curl -fsSL https://github.com/lGruenzweilHTL/marshal/releases/download/v<x.y.z>/install.sh | sh -s -- --dir <folder>`. It asks for another port if you like. Until then there is no way to sign in from a browser on a LAN install, so do this soon.
+
+**Exit code `0` also with open problems.** After the new version is healthy, `update.sh` tests the links, runs [`marshal check`](../reference/cli.md#marshal-check) and prints what does not work yet, each with its fix. These are warnings: they never roll the update back, and the script still exits with `0`. Read the "Open problems" part of the summary. A typical entry is a model that Ollama has not downloaded yet.
+
+**What a rollback restores.** `./update.sh --rollback` (and an automatic rollback after a failed update) puts back `compose.yaml`, `config/` and the proxy files from `backups/<stamp>/`, and removes only the files the update created. Files you added stay. It does **not** restore the database: 0.3.0 adds one column for the setup code, and 0.2.0 starts with it. If the old version does not run cleanly, the script prints the steps to restore the database from the backup it made before. The certificate folder `/data/tls` stays in the data volume.
+
+**Home Assistant: only exposed entities.** In Home Assistant 2026.12 the MCP integration offers "All LLM APIs" at `/api/mcp`. With an administrator's token the model could then call any action on any entity, also entities you did not expose to Assist (a lock that was not exposed could be unlocked), and change settings. The migration moves a `/api/mcp` address of the server `ha` in `config/mcp/*.yaml` to `/api/mcp/assist`, which serves only the Assist tools for exposed entities and scripts. What changes:
+
+- The model no longer sees tools such as `homeassistant__call_action`, `config__*` and `automation__*`. If you relied on them, they are gone on purpose.
+- Entities you did not expose to Assist can no longer be controlled. Expose them in Home Assistant (Settings, Voice assistants, Expose) if you want them.
+- Home Assistant older than 2026.9 has no such address. Marshal then uses `/api/mcp`, shows the health warning `ha.mcp_not_exposed_only` and asks for confirmation when a call has no recognizable target.
+
+To go back on purpose, set `url` in `config/mcp/ha.yaml` to `http://<home assistant>:8123/api/mcp` and restart Marshal. Marshal keeps that address and shows no warning. Know the risk: the model sees the administrative tools of your Home Assistant, and a token of an administrator can use them. Marshal asks for confirmation for calls with a target it cannot resolve and for tools other than `intent__*` that take names, areas or domains, but a confirmed call runs with full rights. Prefer exposing the entities you need.
 
 ### After 0.1.0
 
