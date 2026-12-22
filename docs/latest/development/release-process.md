@@ -49,7 +49,7 @@ A breaking change to a published API version needs a new API version instead ([A
 
 ## CI
 
-`ci.yaml` runs on pushes to `master`, on pull requests against it, and can be called by other workflows. It has three jobs:
+`ci.yaml` runs on pushes to `master`, on pull requests against `master` or `release`, and can be called by other workflows. A pull request into `release` runs only the job `release-preflight`: the [release preflight](#gates) gate, a check that the pull request comes from `master`, and a wait for `ci.yaml` on `master` for the same commit, which must pass. It builds nothing, because master's run already built and tested that commit. Every other run has three jobs:
 
 | Job | Runs |
 |---|---|
@@ -69,7 +69,7 @@ A push to the `release` branch releases the version in `<Version>` of `Directory
 1. **Verify.** Every change is archived. Diagrams and docs match the code. `master` is green.
 2. **Version.** Set `<Version>` in `Directory.Build.props` to the new `x.y.z`.
 3. **Changelog.** Rename `[Unreleased]` in `CHANGELOG.md` (Keep a Changelog) to `[x.y.z] - <date>` and add a fresh empty `[Unreleased]` above it. Call out migrations, new API versions and config changes; the [upgrading guide](../installation/upgrading.md) must mention them.
-4. **Merge and push.** Commit on `master`, then `git switch release && git merge master && git push origin release`.
+4. **Open a pull request.** Commit and push on `master`, then open a pull request from `master` into `release`. Its `release-preflight` check passes once the version, tag and changelog are right and CI on `master` passed for that commit. Merging it starts the release, which runs CI once more on the merge commit before it publishes.
 :::
 
 The workflow `.github/workflows/release.yaml` then runs these jobs, one release at a time (`concurrency: release`, never cancelled):

@@ -49,7 +49,7 @@ Eine inkompatible Änderung an einer veröffentlichten API-Version braucht statt
 
 ## CI
 
-`ci.yaml` läuft bei Pushes auf `master`, bei Pull Requests dagegen und kann von anderen Workflows aufgerufen werden. Er hat drei Jobs:
+`ci.yaml` läuft bei Pushes auf `master`, bei Pull Requests gegen `master` oder `release` und kann von anderen Workflows aufgerufen werden. Ein Pull Request in `release` führt nur den Job `release-preflight` aus: die Prüfung [Release-Vorabprüfung](#prüfungen), eine Prüfung, dass der Pull Request von `master` kommt, und ein Warten auf `ci.yaml` auf `master` für denselben Commit, der erfolgreich sein muss. Er baut nichts, weil der Lauf auf `master` diesen Commit schon gebaut und getestet hat. Jeder andere Lauf hat drei Jobs:
 
 | Job | Macht |
 |---|---|
@@ -69,7 +69,7 @@ Ein Push auf den Branch `release` veröffentlicht die Version aus `<Version>` in
 1. **Prüfen.** Jede Änderung ist archiviert. Diagramme und Doku passen zum Code. `master` ist grün.
 2. **Version.** Setz `<Version>` in `Directory.Build.props` auf das neue `x.y.z`.
 3. **Changelog.** Benenn `[Unreleased]` in `CHANGELOG.md` (Keep a Changelog) in `[x.y.z] - <Datum>` um und leg darüber ein neues, leeres `[Unreleased]` an. Nenn Migrationen, neue API-Versionen und Konfigurationsänderungen; die [Anleitung zum Aktualisieren](../installation/upgrading.md) muss sie erwähnen.
-4. **Mergen und pushen.** Auf `master` committen, dann `git switch release && git merge master && git push origin release`.
+4. **Pull Request öffnen.** Auf `master` committen und pushen, dann einen Pull Request von `master` nach `release` öffnen. Seine Prüfung `release-preflight` ist erfolgreich, sobald Version, Tag und Changelog stimmen und CI auf `master` für diesen Commit erfolgreich war. Das Mergen startet das Release, das CI vor dem Veröffentlichen noch einmal auf dem Merge-Commit ausführt.
 :::
 
 Der Workflow `.github/workflows/release.yaml` führt danach diese Jobs aus, immer nur ein Release gleichzeitig (`concurrency: release`, nie abgebrochen):

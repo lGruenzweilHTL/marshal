@@ -4,6 +4,8 @@ All notable changes to Marshal are documented here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-22
+
 ### Added
 
 - Published image `ghcr.io/lgruenzweilhtl/marshal` (tags `x.y.z`, `x.y`, `latest`) and a release workflow: pushing the `release` branch checks, publishes the image, tags `v<version>`, creates the GitHub Release from the changelog section and deploys the docs.
