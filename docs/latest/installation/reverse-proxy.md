@@ -8,6 +8,8 @@ description: "Put a TLS reverse proxy in front of Marshal, with or without a pat
 
 Put a TLS reverse proxy in front of Marshal, with or without a path prefix, for Traefik, Caddy or nginx.
 
+The installer can set this up for you: choose "behind my existing reverse proxy" and say where the proxy runs ([the question](installer-questions.md#5-how-you-open-marshal)). With "through a domain" it adds Caddy itself.
+
 ## Before you start
 
 - Marshal reachable from the proxy on port 8080.

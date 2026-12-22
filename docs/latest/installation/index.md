@@ -11,6 +11,7 @@ Deploy Marshal with Docker Compose, put it behind a reverse proxy, upgrade it an
 
 ::: cards
 - [Install with Docker Compose](docker-compose.md)
+- [The installer's questions](installer-questions.md)
 - [Volumes and layout](volumes-and-layout.md)
 - [Models setup](models-setup.md)
 - [Reverse proxy](reverse-proxy.md)

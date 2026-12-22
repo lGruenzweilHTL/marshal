@@ -25,6 +25,8 @@ auth:
 - Links in Push-Benachrichtigungen nutzen `notifications.publicUrl`. Displays laden Medien von `displays.mediaBaseUrl`, das ein Fernseher erreichen muss; reines HTTP im LAN ist für sie oft am besten.
 - Ein Wechsel der Domain macht bestehende Passkeys ungültig.
 
+Der Installer fragt, welchen Weg du willst ([die drei Wege](installer-questions.md#5-wie-du-marshal-öffnest)). Was das Zertifikat schützt und was nicht: [Sicherheitshinweise](../concepts/security-model.md#der-installer-und-die-erste-anmeldung).
+
 ## Möglichkeiten
 
 | Aufbau | Zertifikat |
