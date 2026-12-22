@@ -4,5 +4,5 @@ namespace Marshal.Core.Configuration.Migrations;
 public static class ConfigMigrations
 {
     /// <summary>All migrations; add a class and list it here when a release changes the config format.</summary>
-    public static IReadOnlyList<IConfigMigration> All { get; } = [];
+    public static IReadOnlyList<IConfigMigration> All { get; } = [new ExposedOnlyHomeAssistantMcpMigration()];
 }
