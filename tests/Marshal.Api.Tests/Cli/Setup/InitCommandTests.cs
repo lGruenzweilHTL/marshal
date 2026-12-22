@@ -264,7 +264,7 @@ public sealed class InitCommandTests : IDisposable
     [Fact]
     public void HttpPort_IsPrintedInTheNextSteps_AndWritten()
     {
-        Assert.Equal(0, Command().Run(["--out", _out, "--non-interactive", "--used-ports", "8080", "--http-port", "8082"]));
+        Assert.Equal(0, Command().Run(["--out", _out, "--non-interactive", "--used-ports", "8080", "--http-port", "8082", "--host-address", "10.0.0.35"]));
 
         Assert.Contains("8082:8080", File.ReadAllText(Path.Combine(_out, "compose.yaml")), StringComparison.Ordinal);
         string output = _terminal.Output;

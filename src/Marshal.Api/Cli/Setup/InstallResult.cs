@@ -43,19 +43,10 @@ internal static class InstallResult
             Line("https_port", draft.HttpsPort.ToString(CultureInfo.InvariantCulture));
         Line("public_url", draft.PublicUrl);
 
-        string address = draft.HostAddress.Length > 0 ? draft.HostAddress : hostAddress;
-        if (address.Length > 0)
-            Line("token_url", $"http://{address}:{draft.HttpPort.ToString(CultureInfo.InvariantCulture)}");
+        if (TokenUrl(draft, hostAddress) is { } tokenUrl)
+            Line("token_url", tokenUrl);
 
-        List<string> links = draft.PublicUrl.Length > 0 ? [draft.PublicUrl] : [];
-        if (draft.LocalCertificate)
-        {
-            string local = $"https://localhost:{draft.HttpsPort.ToString(CultureInfo.InvariantCulture)}/";
-            if (!links.Contains(local))
-                links.Add(local);
-        }
-
-        foreach (string link in links)
+        foreach (string link in Links(draft))
             Line("link", link);
 
         foreach (string model in InitCommand.PullModels(draft))
@@ -69,5 +60,26 @@ internal static class InstallResult
         foreach (string item in SetupServices.StillToDo(draft))
             Line("todo", item);
         return text.ToString();
+    }
+
+    // The plain HTTP address for Home Assistant and other clients with a token; none when the host's address is unknown.
+    internal static string? TokenUrl(SetupDraft draft, string hostAddress)
+    {
+        string address = draft.HostAddress.Length > 0 ? draft.HostAddress : hostAddress;
+        return address.Length > 0 ? $"http://{address}:{draft.HttpPort.ToString(CultureInfo.InvariantCulture)}" : null;
+    }
+
+    // The addresses a browser can sign in at: always HTTPS.
+    internal static IReadOnlyList<string> Links(SetupDraft draft)
+    {
+        List<string> links = draft.PublicUrl.Length > 0 ? [draft.PublicUrl] : [];
+        if (draft.LocalCertificate)
+        {
+            string local = $"https://localhost:{draft.HttpsPort.ToString(CultureInfo.InvariantCulture)}/";
+            if (!links.Contains(local))
+                links.Add(local);
+        }
+
+        return links;
     }
 }

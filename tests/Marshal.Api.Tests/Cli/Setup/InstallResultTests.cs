@@ -61,6 +61,27 @@ public sealed class InstallResultTests : IDisposable
         Assert.Contains("Marshal is set up", _terminal.Output, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("", "https://10.0.0.35:8443/ or https://localhost:8443/")]
+    [InlineData("marshal.example.com", "https://marshal.example.com/")]
+    public void PlainRun_NamesTheSetupCodeAndTheHttpsLinks(string domain, string links)
+    {
+        Assert.Equal(0, domain.Length > 0 ? Run("--public-domain", domain) : Run());
+
+        Assert.Contains("docker compose exec marshal marshal setup-code", _terminal.Output, StringComparison.Ordinal);
+        Assert.Contains($"Open {links} ", _terminal.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("<this host>", _terminal.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PlainRun_PullsOnlyTheModelsOfTheBundledOllama()
+    {
+        Assert.Equal(0, Run("--provider", "openai-compatible", "--model-endpoint", "http://models.lan:8000", "--embedding-source", "bundled", "--fast-model", "chat-a", "--standard-model", "chat-b", "--embedding-model", "embed"));
+
+        Assert.Contains("ollama pull embed", _terminal.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("ollama pull chat-", _terminal.Output, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Lan_ResultHasThePortsAndTheLinksWithRealAddresses()
     {
