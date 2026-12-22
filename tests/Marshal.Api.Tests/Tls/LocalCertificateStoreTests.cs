@@ -20,10 +20,12 @@ public sealed class LocalCertificateStoreTests : IDisposable
 
     private string TlsFolder => Path.Combine(data, "tls");
 
-    private LocalCertificateStore Create(params string[] names) =>
+    private LocalCertificateStore Create(params string[] names) => Create(time, names);
+
+    private LocalCertificateStore Create(TimeProvider clock, string[] names) =>
         new(Options.Create(new PathsOptions { Data = data }),
             Options.Create(new HttpOptions { LocalCertificate = { Enabled = true, Names = [.. names] } }),
-            time, log);
+            clock, log);
 
     private static string[] LanNames => ["marshal.lan", "10.0.0.35"];
 
@@ -235,6 +237,38 @@ public sealed class LocalCertificateStoreTests : IDisposable
         store.Ensure();
 
         Assert.NotEqual(before, store.Current.Thumbprint);
+    }
+
+    [Fact]
+    public void Ensure_RootEndsBeforeAFullServerLifetime_RenewsUntilTheEndOfTheRoot()
+    {
+        LocalCertificateStore store = Create(LanNames);
+        store.Ensure();
+        X509Certificate2 root = RootOf(store);
+
+        time.Advance(TimeSpan.FromDays(3650 - 200));
+        store.Ensure();
+
+        Assert.Equal(root.Thumbprint, RootOf(store).Thumbprint);
+        Assert.Equal(root.NotAfter, store.Current.NotAfter);
+        Assert.True(BuildChain(store.Current, RootOf(store), out _));
+    }
+
+    [Fact]
+    public void Ensure_ClockSetBackBeforeTheRootStarts_StillIssuesACertificate()
+    {
+        LocalCertificateStore store = Create(LanNames);
+        store.Ensure();
+        X509Certificate2 root = RootOf(store);
+        File.Delete(Path.Combine(TlsFolder, "server.pem"));
+
+        // FakeTimeProvider only moves forward, so a second one is a few hours earlier.
+        var earlier = new FakeTimeProvider(time.GetUtcNow().AddHours(-6));
+        LocalCertificateStore restarted = Create(earlier, LanNames);
+        restarted.Ensure();
+
+        Assert.Equal(root.Thumbprint, RootOf(restarted).Thumbprint);
+        Assert.Equal(root.NotBefore, restarted.Current.NotBefore);
     }
 
     [Fact]

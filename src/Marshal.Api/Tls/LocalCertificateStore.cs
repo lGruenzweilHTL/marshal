@@ -210,9 +210,16 @@ internal sealed partial class LocalCertificateStore(IOptions<PathsOptions> paths
         byte[] serial = RandomNumberGenerator.GetBytes(16);
         serial[0] &= 0x7F;
         // 397 days: the longest lifetime Apple platforms accept without a public CA.
-        using X509Certificate2 certificate = request.Create(rootWithKey, now - BackDate, now - BackDate + ServerLifetime, serial);
+        // A certificate cannot start before or outlive its root (.NET refuses to create one), so it is cut to the root's dates.
+        DateTime starts = Later(now - BackDate, rootWithKey.NotBefore.ToUniversalTime());
+        DateTime ends = Earlier(now - BackDate + ServerLifetime, rootWithKey.NotAfter.ToUniversalTime());
+        using X509Certificate2 certificate = request.Create(rootWithKey, starts, ends, serial);
         return X509Certificate2.CreateFromPem(certificate.ExportCertificatePem(), key.ExportPkcs8PrivateKeyPem());
     }
+
+    private static DateTime Later(DateTime left, DateTime right) => left > right ? left : right;
+
+    private static DateTime Earlier(DateTime left, DateTime right) => left < right ? left : right;
 
     private void PrepareFolder()
     {
