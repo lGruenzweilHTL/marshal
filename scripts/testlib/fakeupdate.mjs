@@ -57,7 +57,10 @@ case "$1" in
         if [ -f "$FAKE/up.fail.once" ]; then rm -f "$FAKE/up.fail.once"; echo "up failed" >&2; exit 1; fi
         touch "$FAKE/running"
         exit 0 ;;
-      logs) cat "$FAKE/logs.out" 2>/dev/null; exit 0 ;;
+      logs)
+        # --since shows only what the new version logged.
+        case "$*" in *--since*) cat "$FAKE/logs.since" 2>/dev/null ;; *) cat "$FAKE/logs.out" 2>/dev/null ;; esac
+        exit 0 ;;
       exec)
         shift
         [ "$1" != -T ] || shift

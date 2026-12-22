@@ -93,6 +93,7 @@ trap cleanup EXIT
 # 0 while nothing of the install was changed; 1 from the first change until the update succeeded.
 touched=0
 config_touched=0
+update_since=
 backup_dir=
 data_backup=
 current=
@@ -617,8 +618,13 @@ rollback() {
     ui_summary "Nothing was changed."
     exit 1
   fi
+  # Only what the new version logged counts: the old container's own start logged its migrations long ago. When the log cannot be read, assume the worst.
   migrated=0
-  docker compose logs --no-color marshal 2>&1 | grep -q 'Applied [0-9][0-9]* pending database migrations' && migrated=1 || true
+  if docker compose logs --no-color --since "$update_since" marshal >"$tmp/rollback.logs" 2>&1; then
+    ! grep -q 'Applied [0-9][0-9]* pending database migrations' "$tmp/rollback.logs" || migrated=1
+  else
+    migrated=1
+  fi
   ui_warn "Putting back compose.yaml and config/ and starting $current again."
   if ! restore_files; then
     ui_error "The copy in $backup_dir is missing; restore compose.yaml and config/ by hand."
@@ -819,6 +825,7 @@ fi
 ui_gutter "Files: $backup_dir"
 
 touched=1
+update_since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
 ui_gap
 ui_open "Config"

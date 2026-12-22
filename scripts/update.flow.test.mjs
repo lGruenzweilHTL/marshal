@@ -159,6 +159,27 @@ test("Marshal that never becomes healthy after the upgrade: complete rollback, 0
   assert.doesNotMatch(r.out, /Marshal is now at/);
 });
 
+test("a rollback names the database only when the new version ran: a failed docker compose up is not that", () => {
+  const s = scenario();
+  // The old container logged its own migrations when it started long ago; that is not a reason to warn.
+  s.state("logs.out", "old line\nApplied 41 pending database migrations\n");
+  s.state("up.fail.once");
+  const r = s.run();
+  assert.equal(r.code, 1);
+  assert.doesNotMatch(r.out, /may already have changed the database/);
+  assert.match(s.read("calls.log"), /compose logs --no-color --since \S+ marshal/);
+});
+
+test("a rollback after the new version ran and migrated the database says how to restore it", () => {
+  const s = scenario();
+  s.state("unhealthy.new");
+  s.state("logs.since", "Applied 3 pending database migrations\n");
+  const r = s.run();
+  assert.equal(r.code, 1);
+  assert.match(r.out, /may already have changed the database/);
+  assert.match(r.out, /cp \/data\/backups\/20261222-010203\/marshal\.db/);
+});
+
 test("a failed config migration still rolls back as before", () => {
   const s = scenario();
   const before = s.snapshot();
