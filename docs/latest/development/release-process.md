@@ -49,13 +49,15 @@ A breaking change to a published API version needs a new API version instead ([A
 
 ## CI
 
-`ci.yaml` runs on pushes to `master`, on pull requests against `master` or `release`, and can be called by other workflows. A pull request into `release` runs only the job `release-preflight`: the [release preflight](#gates) gate, a check that the pull request comes from `master`, and a wait for `ci.yaml` on `master` for the same commit, which must pass. It builds nothing, because master's run already built and tested that commit. Every other run has three jobs:
+`ci.yaml` runs on pushes to `master`, on pull requests against `master`, and can be called by other workflows. It has three jobs:
 
 | Job | Runs |
 |---|---|
 | `dotnet` | Builds `Marshal.sln` in Release and runs every project under `tests/*.Tests`. A failing project is named in the run's annotations; the other projects still run. |
 | `web` | Exports the OpenAPI document of the commit, then `npm ci`, `npm test` and `npm run build` in `web/`. |
 | `gates` | The contract and docs-version [gates](#gates), `npx clay-doc@5 check`, `node --test 'scripts/*.test.mjs'`, `shellcheck` on every tracked `*.sh`, and a Docker build that is not pushed. |
+
+Pull requests into `release` run `release-pr.yaml` instead, with the single job `release-preflight`: the [release preflight](#gates) gate, a check that the pull request comes from `master`, and a wait for `ci.yaml` on `master` for the same commit, which must pass. It builds nothing, because master's run already built and tested that commit.
 
 Pull requests cancel their own older runs. The jobs have read-only repository access and publish nothing.
 

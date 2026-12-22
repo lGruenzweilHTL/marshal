@@ -45,6 +45,7 @@ jobs:
   checks:
     needs: preflight
     uses: ./.github/workflows/ci.yaml
+    # A called workflow fails to start if any of its jobs asks for more than the caller grants here
     permissions:
       contents: read
 

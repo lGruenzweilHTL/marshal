@@ -49,13 +49,15 @@ Eine inkompatible Änderung an einer veröffentlichten API-Version braucht statt
 
 ## CI
 
-`ci.yaml` läuft bei Pushes auf `master`, bei Pull Requests gegen `master` oder `release` und kann von anderen Workflows aufgerufen werden. Ein Pull Request in `release` führt nur den Job `release-preflight` aus: die Prüfung [Release-Vorabprüfung](#prüfungen), eine Prüfung, dass der Pull Request von `master` kommt, und ein Warten auf `ci.yaml` auf `master` für denselben Commit, der erfolgreich sein muss. Er baut nichts, weil der Lauf auf `master` diesen Commit schon gebaut und getestet hat. Jeder andere Lauf hat drei Jobs:
+`ci.yaml` läuft bei Pushes auf `master`, bei Pull Requests gegen `master` und kann von anderen Workflows aufgerufen werden. Er hat drei Jobs:
 
 | Job | Macht |
 |---|---|
 | `dotnet` | Baut `Marshal.sln` in Release und führt jedes Projekt unter `tests/*.Tests` aus. Ein scheiterndes Projekt steht in den Annotationen des Laufs; die übrigen Projekte laufen weiter. |
 | `web` | Exportiert das OpenAPI-Dokument des Commits, dann `npm ci`, `npm test` und `npm run build` in `web/`. |
 | `gates` | Die Prüfungen zu [Vertrag und Doku-Version](#prüfungen), `npx clay-doc@5 check`, `node --test 'scripts/*.test.mjs'`, `shellcheck` für jede versionierte `*.sh` und einen Docker-Build, der nicht gepusht wird. |
+
+Pull Requests in `release` führen stattdessen `release-pr.yaml` mit dem einzigen Job `release-preflight` aus: die [Release-Vorprüfung](#prüfungen), eine Prüfung, dass der Pull Request von `master` kommt, und ein Warten auf `ci.yaml` auf `master` für denselben Commit, der erfolgreich sein muss. Er baut nichts, weil der Lauf auf `master` diesen Commit schon gebaut und getestet hat.
 
 Pull Requests brechen ihre eigenen älteren Läufe ab. Die Jobs haben nur Lesezugriff auf das Repository und veröffentlichen nichts.
 
