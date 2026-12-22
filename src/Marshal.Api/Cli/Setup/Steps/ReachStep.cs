@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using Marshal.Abstractions.Setup;
+using Marshal.Api.Tls;
 
 namespace Marshal.Api.Cli.Setup.Steps;
 
@@ -210,7 +211,7 @@ internal sealed class ReachStep(HostFacts host) : ISetupStep
         switch (draft.Reach)
         {
             case Lan:
-                PlanLan(draft);
+                PlanLan(draft, prompter);
                 break;
             case Domain:
                 draft.CaddyDomain = draft.PublicDomain;
@@ -226,11 +227,20 @@ internal sealed class ReachStep(HostFacts host) : ISetupStep
         }
     }
 
-    private void PlanLan(SetupDraft draft)
+    private void PlanLan(SetupDraft draft, ISetupPrompter prompter)
     {
         draft.LocalCertificate = true;
-        draft.LocalNames = [.. new[] { draft.HostAddress, host.Name, "localhost" }.Where(name => name.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];
-        string reached = draft.HostAddress.Length > 0 ? draft.HostAddress : host.Name.Length > 0 ? host.Name : "localhost";
+
+        // A host name that is no valid certificate name (an underscore, for example) would fail the validation at the end.
+        string name = host.Name;
+        if (name.Length > 0 && !CertificateName.TryParse(name, out _))
+        {
+            prompter.Note(SetupNoteKind.Warning, $"The host name \"{name}\" cannot be a name in a certificate, so it is left out: browsers open Marshal by its address or as localhost.");
+            name = "";
+        }
+
+        draft.LocalNames = [.. new[] { draft.HostAddress, name, "localhost" }.Where(entry => entry.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];
+        string reached = draft.HostAddress.Length > 0 ? draft.HostAddress : name.Length > 0 ? name : "localhost";
         draft.PublicUrl = $"https://{reached}:{draft.HttpsPort.ToString(CultureInfo.InvariantCulture)}/";
     }
 

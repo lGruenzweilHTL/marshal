@@ -52,6 +52,43 @@ public sealed class ReachStepTests
         Assert.Equal("https://localhost:8443/", bare.PublicUrl);
     }
 
+    [Theory]
+    [InlineData("my_box")]
+    [InlineData("box.")]
+    [InlineData("-box")]
+    [InlineData("bo x")]
+    [InlineData("büro")]
+    public void Lan_AHostNameThatIsNoCertificateName_IsLeftOutWithANote(string name)
+    {
+        var prompter = new ScriptedSetupPrompter();
+
+        SetupDraft draft = Run(prompter, _host with { Name = name });
+
+        Assert.Equal(["10.0.0.35", "localhost"], draft.LocalNames);
+        Assert.Contains(prompter.Notes, note => note.Kind == SetupNoteKind.Warning && note.Text.Contains(name, StringComparison.Ordinal) && note.Text.Contains("certificate", StringComparison.Ordinal));
+        Assert.Equal("https://10.0.0.35:8443/", draft.PublicUrl);
+    }
+
+    [Fact]
+    public void Lan_AnInvalidHostNameWithoutAnAddress_FallsBackToLocalhost()
+    {
+        SetupDraft draft = Run(new ScriptedSetupPrompter(), new HostFacts { Name = "my_box" });
+
+        Assert.Equal(["localhost"], draft.LocalNames);
+        Assert.Equal("https://localhost:8443/", draft.PublicUrl);
+    }
+
+    [Fact]
+    public void Lan_AValidHostNameIsKeptWithoutANote()
+    {
+        var prompter = new ScriptedSetupPrompter();
+
+        SetupDraft draft = Run(prompter);
+
+        Assert.Contains("claude-dev", draft.LocalNames);
+        Assert.DoesNotContain(prompter.Notes, note => note.Kind == SetupNoteKind.Warning);
+    }
+
     [Fact]
     public void Lan_AnInvalidAddressIsRefused()
     {

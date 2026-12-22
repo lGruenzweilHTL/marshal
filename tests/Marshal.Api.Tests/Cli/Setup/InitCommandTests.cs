@@ -273,6 +273,17 @@ public sealed class InitCommandTests : IDisposable
     }
 
     [Fact]
+    public void HostNameThatIsNoCertificateName_DoesNotFailTheValidation()
+    {
+        int exit = Command().Run(["--out", _out, "--non-interactive", "--host-name", "my_box", "--host-address", "10.0.0.35"]);
+
+        Assert.Equal(0, exit);
+        string main = File.ReadAllText(Path.Combine(_out, "config", "marshal.yaml"));
+        Assert.DoesNotContain("my_box", main, StringComparison.Ordinal);
+        Assert.Contains("my_box", _terminal.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void HostGid_NeedsANumber()
     {
         Assert.Equal(2, Command().Run(["--out", _out, "--non-interactive", "--host-gid", "staff"]));
