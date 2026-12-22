@@ -6,11 +6,11 @@ namespace Marshal.Api.Cli.Setup;
 /// <summary>
 /// Writes the setup files below one folder. A file is created with its final mode (never readable first) in a temporary
 /// file that replaces the target in one step. Secret files go to the image's user, everything else to the operator
-/// (<paramref name="hostUid"/>, when given). <paramref name="chown"/> is the seam for the privileged owner change; when it
+/// (<paramref name="hostUid"/>, when given); the shared config tree belongs to <paramref name="hostGid"/> (else the image's group). <paramref name="chown"/> is the seam for the privileged owner change; when it
 /// fails the writer keeps going and reports the command the operator has to run.
 /// </summary>
 [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
-internal sealed class FileSetupWriter(string root, int? hostUid, ImageUser imageUser, Func<string, int, int, bool> chown) : ISetupWriter
+internal sealed class FileSetupWriter(string root, int? hostUid, ImageUser imageUser, Func<string, int, int, bool> chown, int? hostGid = null) : ISetupWriter
 {
     private const UnixFileMode PrivateDirectory = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
     private const UnixFileMode SharedDirectory = PrivateDirectory | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute;
@@ -19,6 +19,9 @@ internal sealed class FileSetupWriter(string root, int? hostUid, ImageUser image
     private const UnixFileMode GroupWritableDirectory = SharedDirectory | UnixFileMode.GroupWrite | UnixFileMode.SetGroup;
 
     private readonly string _root = Path.GetFullPath(root);
+
+    // The group of the shared tree: the host user's primary group, or Marshal's own for an install as root.
+    private int SharedGroup => hostGid is > 0 ? hostGid.Value : imageUser.Gid;
 
     public bool Exists(string path) => File.Exists(Resolve(path));
 
@@ -86,8 +89,8 @@ internal sealed class FileSetupWriter(string root, int? hostUid, ImageUser image
         {
             current = Path.Combine(current, segment);
             int uid = hostUid ?? SystemOwnership.KeepOwner;
-            if (!chown(current, uid, imageUser.Gid))
-                notes.Add($"Could not set the group of {Path.GetRelativePath(_root, current)}; run: sudo chown {SystemOwnership.Spec(uid, imageUser.Gid)} {current} && sudo chmod 2775 {current}");
+            if (!chown(current, uid, SharedGroup))
+                notes.Add($"Could not set the group of {Path.GetRelativePath(_root, current)}; run: sudo chown {SystemOwnership.Spec(uid, SharedGroup)} {current} && sudo chmod 2775 {current}");
 
             // After the owner: a change of owner can clear setgid.
             File.SetUnixFileMode(current, GroupWritableDirectory);
@@ -99,7 +102,7 @@ internal sealed class FileSetupWriter(string root, int? hostUid, ImageUser image
         (int uid, int gid)? owner = file.Owner switch
         {
             SetupFileOwner.Application => (imageUser.Uid, imageUser.Gid),
-            SetupFileOwner.Shared => (hostUid ?? SystemOwnership.KeepOwner, imageUser.Gid),
+            SetupFileOwner.Shared => (hostUid ?? SystemOwnership.KeepOwner, SharedGroup),
             _ => hostUid is { } host ? (host, host) : null,
         };
         if (owner is not { } target || chown(path, target.uid, target.gid))

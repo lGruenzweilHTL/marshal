@@ -51,7 +51,7 @@ internal sealed class SetupWizard
         new HomeAssistantStep(probes),
         new ModelsStep(probes, host),
         new ReachStep(host),
-        new EditorStep(),
+        new EditorStep(host),
         new ServicesStep(),
     ];
 

@@ -114,6 +114,15 @@ internal sealed record SetupDraft
     /// <summary>True when admins may change the configuration in the web UI: <c>config/</c> is writable for Marshal.</summary>
     public bool ConfigEditor { get; set; } = true;
 
+    /// <summary>The host user's primary group (0 when unknown or an install as root): <c>config/</c> belongs to it and Marshal gets it as an added group.</summary>
+    public int HostGid { get; set; }
+
+    /// <summary>The group of <c>config/</c>: the host user's group, or Marshal's own (1654).</summary>
+    public int ConfigGroup => HostGid > 0 ? HostGid : ImageUser.Fallback.Gid;
+
+    /// <summary>True when Marshal needs the host user's group as an added group (<c>group_add</c>) to write <c>config/</c>.</summary>
+    public bool NeedsGroupAdd => ConfigEditor && ConfigGroup != ImageUser.Fallback.Gid;
+
     /// <summary>Empty when web search is not configured.</summary>
     public string SearxngUrl { get; set; } = "";
 

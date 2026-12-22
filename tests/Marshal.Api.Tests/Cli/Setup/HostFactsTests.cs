@@ -18,6 +18,7 @@ public sealed class HostFactsTests
             ["used-ports"] = "80, 8443",
             ["networks"] = "proxy=172.20.0.0/16,web=172.21.0.0/24",
             ["network-subnet"] = "172.30.1.0/24",
+            ["host-gid"] = "1001",
         });
 
         Assert.True(facts.IsSuccess, facts.IsFailure ? facts.Error.Message : "");
@@ -25,16 +26,19 @@ public sealed class HostFactsTests
         Assert.Equal([80, 8443], facts.Value.UsedPorts);
         Assert.Equal([new DockerNetwork("proxy", "172.20.0.0/16"), new DockerNetwork("web", "172.21.0.0/24")], facts.Value.Networks);
         Assert.Equal("172.30.1.0/24", facts.Value.Subnet);
+        Assert.Equal(1001, facts.Value.Gid);
 
         HostFacts none = HostFacts.Parse(new Dictionary<string, string>()).Value;
         Assert.Null(none.Gpu);
         Assert.Null(none.FreeDiskGb);
+        Assert.Null(none.Gid);
         Assert.Equal("172.29.77.0/24", none.Subnet);
     }
 
     [Theory]
     [InlineData("host-address", "10.0.0.300")]
     [InlineData("gpu", "maybe")]
+    [InlineData("host-gid", "staff")]
     [InlineData("free-disk", "lots")]
     [InlineData("memory", "-1")]
     [InlineData("used-ports", "80,http")]

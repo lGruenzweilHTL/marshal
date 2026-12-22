@@ -247,6 +247,26 @@ public sealed class InitCommandTests : IDisposable
         Assert.Contains(("secrets/anthropic_key", 1654, 1654), _owners);
     }
 
+    [Theory]
+    [InlineData("1000", "1000", 1000)]
+    [InlineData("0", "0", 1654)]
+    [InlineData("1000", "", 1654)]
+    public void HostGid_IsTheGroupOfTheConfigFolder_ExceptForRootOrWithoutOne(string uid, string gid, int expected)
+    {
+        string[] gidOptions = gid.Length > 0 ? ["--host-gid", gid] : [];
+        Assert.Equal(0, Command().Run(["--out", _out, "--non-interactive", "--host-uid", uid, .. gidOptions]));
+
+        Assert.Contains(("config/marshal.yaml", int.Parse(uid, System.Globalization.CultureInfo.InvariantCulture), expected), _owners);
+        string compose = File.ReadAllText(Path.Combine(_out, "compose.yaml"));
+        Assert.Equal(expected is not 1654, compose.Contains("group_add", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void HostGid_NeedsANumber()
+    {
+        Assert.Equal(2, Command().Run(["--out", _out, "--non-interactive", "--host-gid", "staff"]));
+    }
+
     [Fact]
     public void ExistingFiles_AreKeptAndNamed_UnlessForced()
     {

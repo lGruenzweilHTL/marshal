@@ -3,10 +3,10 @@ using Marshal.Abstractions.Setup;
 namespace Marshal.Api.Cli.Setup.Steps;
 
 /// <summary>
-/// Whether admins may change the configuration in the web UI. Yes mounts <c>config/</c> writable and gives it to Marshal's group
-/// (group write, setgid); no mounts it read-only. Most integrations the installer leaves out are set up in that editor.
+/// Whether admins may change the configuration in the web UI. Yes mounts <c>config/</c> writable and gives it to the host user's group
+/// (group write, setgid), the host user's group, which Marshal gets as an added group; no mounts it read-only. Most integrations the installer leaves out are set up in that editor.
 /// </summary>
-internal sealed class EditorStep : ISetupStep
+internal sealed class EditorStep(HostFacts host) : ISetupStep
 {
     public string Id => "editor";
 
@@ -14,6 +14,11 @@ internal sealed class EditorStep : ISetupStep
 
     public SetupStepResult Run(SetupDraft draft, ISetupPrompter prompter, bool fromEnd) => SetupFlow.Run(
         fromEnd,
+        () =>
+        {
+            draft.HostGid = host.Gid is > 0 ? host.Gid.Value : 0;
+            return SetupPart.Skip;
+        },
         () => SetupFlow.Confirm(prompter, "configEditor", "Let admins change the configuration in the web UI?", draft.ConfigEditor, value => draft.ConfigEditor = value));
 
     public void Clear(SetupDraft draft)

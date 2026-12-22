@@ -13,12 +13,12 @@ public sealed class FileSetupWriterTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
-    private FileSetupWriter Writer(int? hostUid = 1000, bool chownWorks = true) =>
+    private FileSetupWriter Writer(int? hostUid = 1000, bool chownWorks = true, int? hostGid = null) =>
         new(_root, hostUid, new ImageUser(1654, 1654), (path, uid, gid) =>
         {
             _owners.Add((Path.GetRelativePath(_root, path), uid, gid));
             return chownWorks;
-        });
+        }, hostGid);
 
     [Fact]
     public void Write_CreatesFoldersAndSetsTheMode()
@@ -64,6 +64,29 @@ public sealed class FileSetupWriterTests : IDisposable
         Assert.Equal(SharedFile, File.GetUnixFileMode(Path.Combine(_root, "config", "marshal.yaml")));
         Assert.Equal(SharedFolder, File.GetUnixFileMode(Path.Combine(_root, "config")));
         Assert.Equal(SharedFolder, File.GetUnixFileMode(Path.Combine(_root, "config", "mcp")));
+    }
+
+    [Fact]
+    public void Write_SharedFiles_WithAHostGid_BelongToTheGroupOfTheHostUser()
+    {
+        FileSetupWriter writer = Writer(hostGid: 1001);
+
+        Result<IReadOnlyList<string>> result = writer.Write(new SetupFile("config/mcp/ha.yaml", "y", SetupFileOwner.Shared, SharedFile), overwrite: false);
+
+        Assert.Contains(("config/mcp/ha.yaml", 1000, 1001), _owners);
+        Assert.Contains(("config", 1000, 1001), _owners);
+        Assert.Contains(("config/mcp", 1000, 1001), _owners);
+        Assert.DoesNotContain(_owners, owner => owner.Gid == 1654);
+        Assert.Equal(SharedFolder, File.GetUnixFileMode(Path.Combine(_root, "config", "mcp")));
+        Assert.Empty(result.Value);
+    }
+
+    [Fact]
+    public void Write_SharedWhenTheHostGroupCannotBeSet_SaysWhichCommandToRun()
+    {
+        Result<IReadOnlyList<string>> result = Writer(hostGid: 1001, chownWorks: false).Write(new SetupFile("config/marshal.yaml", "x", SetupFileOwner.Shared, SharedFile), overwrite: false);
+
+        Assert.Contains(result.Value, note => note.Contains("sudo chown 1000:1001", StringComparison.Ordinal));
     }
 
     [Fact]

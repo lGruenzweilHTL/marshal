@@ -19,7 +19,7 @@ namespace Marshal.Api.Cli.Setup;
 internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, InitEnvironment environment, SetupProbes? probes = null)
 {
     private const string Usage = """
-        Usage: marshal init [--out <dir>] [--force] [--host-uid <uid>]
+        Usage: marshal init [--out <dir>] [--force] [--host-uid <uid>] [--host-gid <gid>]
                marshal init --non-interactive [--out <dir>] [--answers <file.yaml>] [--<answer> <value>]...
                                                [--secret <name>=@<file> | --secret <name>=-]...
         Answers: language, provider, model-endpoint, fast-model, standard-model, embedding-source (same, bundled or other),
@@ -30,7 +30,8 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
                  on another machine at those addresses.
         Host facts the install script passes (all optional): --host-address <ipv4>, --host-name <name>, --host-timezone <zone>,
                  --gpu yes|no, --free-disk <GB>, --memory <GB>, --used-ports <p,p,...>, --networks <name=subnet,...>,
-                 --network-subnet <subnet pinned for the Marshal network>.
+                 --network-subnet <subnet pinned for the Marshal network>,
+                 --host-gid <primary group of the host user: the group of config/, added to the Marshal container>.
         Secrets (anthropic_key, openai_key, embedding_key, ha_token, oidc_client) are read from files or standard input, never from options.
         """;
 
@@ -96,7 +97,7 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
             return 1;
         }
 
-        var writer = new FileSetupWriter(options.Out, options.HostUid, environment.Image, environment.Chown);
+        var writer = new FileSetupWriter(options.Out, options.HostUid, environment.Image, environment.Chown, options.Host.Gid);
         SetupOutcome outcome = new SetupInstaller(writer, prompter, options.Force).Install(files.Value);
 
         IReadOnlyList<StartupError> errors = new SetupValidator().Validate(Path.GetFullPath(options.Out));
@@ -213,6 +214,10 @@ internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, 
         Result<HostFacts> host = HostFacts.Parse(hostOptions);
         if (host.IsFailure)
             return Result.Failure<InitOptions>(host.Error);
+
+        // An install as root has no group of its own to share: config/ keeps Marshal's group.
+        if (hostUid == 0 || host.Value.Gid == 0)
+            host = host.Value with { Gid = null };
 
         if (!nonInteractive && (answersFile is not null || fromOptions.Count > 0 || secretSpecs.Count > 0))
             return Fail("Answers, an answers file and secrets need --non-interactive.");

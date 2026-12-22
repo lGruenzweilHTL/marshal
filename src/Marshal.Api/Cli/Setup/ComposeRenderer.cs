@@ -42,11 +42,13 @@ internal static class ComposeRenderer
 
             """);
         text.Append(a.ConfigEditor
-            ? "      # rw: admins can change the configuration in the web UI (the folder belongs to group 1654, group write, setgid).\n      - ./config:/config:rw\n"
-            : "      # ro: the config editor in the web UI cannot save. Change it to rw (and run: sudo chown -R :1654 config && sudo chmod -R g+w config\n      # && sudo find config -type d -exec chmod g+s {} +) to let admins edit the configuration there.\n      - ./config:/config:ro\n");
+            ? string.Create(CultureInfo.InvariantCulture, $"      # rw: admins can change the configuration in the web UI (the folder belongs to group {a.ConfigGroup}, group write, setgid).\n      - ./config:/config:rw\n")
+            : ReadOnlyConfig(a));
         text.Append("      - marshal-data:/data\n");
         if (secrets.Length > 0)
             text.Append("    secrets:\n").AppendJoin("", secrets.Select(name => $"      - {name}\n"));
+        if (a.NeedsGroupAdd)
+            text.Append(CultureInfo.InvariantCulture, $"    # The group of config/ (your user's primary group), so Marshal and you can both edit the files.\n    group_add:\n      - \"{a.ConfigGroup}\"\n");
         if (a.UsesHostGateway)
             text.Append("    extra_hosts:\n      - \"host.docker.internal:host-gateway\"\n");
         if (a.ExternalNetwork.Length > 0)
@@ -147,6 +149,19 @@ internal static class ComposeRenderer
         if (ollama)
             text.Append("  ollama-models:\n");
         return text.ToString();
+    }
+
+    // The comment must be a recipe that works: rw, the group under group_add (unless it is Marshal's own), and the folder's group.
+    private static string ReadOnlyConfig(SetupDraft a)
+    {
+        int group = a.ConfigGroup;
+        string addGroup = group == ImageUser.Fallback.Gid ? "" : string.Create(CultureInfo.InvariantCulture, $", add group_add: [\"{group}\"] to this service");
+        return string.Create(CultureInfo.InvariantCulture, $$"""
+                  # ro: the config editor in the web UI cannot save. To let admins edit the configuration there, change ro to rw{{addGroup}},
+                  # and run: sudo chown -R :{{group}} config && sudo chmod -R g+w config && sudo find config -type d -exec chmod g+s {} +
+                  - ./config:/config:ro
+
+            """);
     }
 
     public static string Caddyfile(SetupDraft a) => $$"""

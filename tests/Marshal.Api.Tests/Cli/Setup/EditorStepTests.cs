@@ -60,6 +60,63 @@ public sealed class EditorStepTests
         Assert.All(files.Where(file => file.Key.StartsWith("config/", StringComparison.Ordinal)), file => Assert.Equal(SetupFileOwner.Shared, file.Value.Owner));
     }
 
+    private static string Service(string compose)
+    {
+        int start = compose.IndexOf("  marshal:", StringComparison.Ordinal);
+        int end = compose.IndexOf("\n\n", start, StringComparison.Ordinal);
+        return compose[start..end];
+    }
+
+    [Fact]
+    public void Yes_WithTheHostUsersGroup_AddsThatGroupToMarshal()
+    {
+        SetupDraft draft = new SetupWizard(new ScriptedSetupPrompter(), host: new HostFacts { Gid = 1001 }).Run();
+
+        string marshal = Service(Render(draft)["compose.yaml"].Content);
+
+        Assert.Contains("    group_add:\n      - \"1001\"\n", marshal, StringComparison.Ordinal);
+        Assert.Contains("group 1001", marshal, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(1654)]
+    public void Yes_WithoutAHostGroup_NeedsNoGroupAdd(int? gid)
+    {
+        SetupDraft draft = new SetupWizard(new ScriptedSetupPrompter(), host: new HostFacts { Gid = gid }).Run();
+
+        string marshal = Service(Render(draft)["compose.yaml"].Content);
+
+        Assert.DoesNotContain("group_add", marshal, StringComparison.Ordinal);
+        Assert.Contains("group 1654", marshal, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void No_AddsNoGroup_AndTheCommentSaysHowToSwitchToWritable()
+    {
+        SetupDraft draft = new SetupWizard(new ScriptedSetupPrompter().Script("configEditor", "n"), host: new HostFacts { Gid = 1001 }).Run();
+
+        string marshal = Service(Render(draft)["compose.yaml"].Content);
+
+        string[] code = [.. marshal.Split('\n').Where(line => !line.TrimStart().StartsWith('#'))];
+        Assert.DoesNotContain(code, line => line.Contains("group_add", StringComparison.Ordinal));
+        string comment = string.Join('\n', marshal.Split('\n').Where(line => line.TrimStart().StartsWith('#')));
+        Assert.Contains("group_add", comment, StringComparison.Ordinal);
+        Assert.Contains("sudo chown -R :1001 config", comment, StringComparison.Ordinal);
+        Assert.Contains("rw", comment, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void No_WithoutAHostGroup_NamesGroup1654InTheComment_AndNeedsNoGroupAdd()
+    {
+        SetupDraft draft = new SetupWizard(new ScriptedSetupPrompter().Script("configEditor", "n")).Run();
+
+        string comment = string.Join('\n', Service(Render(draft)["compose.yaml"].Content).Split('\n').Where(line => line.TrimStart().StartsWith('#')));
+
+        Assert.Contains("sudo chown -R :1654 config", comment, StringComparison.Ordinal);
+        Assert.DoesNotContain("group_add", comment, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void No_MountsConfigReadOnly_AndKeepsTheFilesWithTheOperator()
     {

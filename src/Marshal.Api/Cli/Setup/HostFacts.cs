@@ -12,7 +12,7 @@ internal sealed record DockerNetwork(string Name, string Subnet);
 /// <summary>
 /// What only the host knows and the setup container cannot see: given by <c>install.sh</c> as options of <c>marshal init</c>
 /// (<c>--host-address</c>, <c>--host-name</c>, <c>--host-timezone</c>, <c>--gpu</c>, <c>--free-disk</c>, <c>--memory</c>,
-/// <c>--used-ports</c>, <c>--networks</c> and <c>--network-subnet</c>). Every one is optional: without it the wizard asks or
+/// <c>--used-ports</c>, <c>--networks</c>, <c>--network-subnet</c> and <c>--host-gid</c>). Every one is optional: without it the wizard asks or
 /// uses a safe default.
 /// </summary>
 internal sealed record HostFacts
@@ -44,12 +44,18 @@ internal sealed record HostFacts
     /// <summary>The Docker networks of the host (to join the one a reverse proxy is in).</summary>
     public IReadOnlyList<DockerNetwork> Networks { get; init; } = [];
 
+    /// <summary>
+    /// The primary group of the host user (<c>--host-gid</c>): the group of <c>config/</c> with the config editor, so the host user
+    /// and Marshal (which gets it as an added group) can both edit the files. Null for an install as root or when unknown.
+    /// </summary>
+    public int? Gid { get; init; }
+
     /// <summary>The subnet <c>install.sh</c> picked for Marshal's compose network.</summary>
     public string Subnet { get; init; } = DefaultSubnet;
 
     /// <summary>The options by name (without <c>--</c>) that carry host facts.</summary>
     public static readonly IReadOnlyList<string> OptionNames =
-        ["host-address", "host-name", "host-timezone", "gpu", "free-disk", "memory", "used-ports", "networks", "network-subnet"];
+        ["host-address", "host-name", "host-timezone", "gpu", "free-disk", "memory", "used-ports", "networks", "network-subnet", "host-gid"];
 
     /// <summary>Reads the options; a wrong value fails naming its option.</summary>
     public static Result<HostFacts> Parse(IReadOnlyDictionary<string, string> options)
@@ -115,8 +121,17 @@ internal sealed record HostFacts
         if (subnet.Length > 0 && !IsSubnet(subnet, 16, 29))
             return Fail("network-subnet", "needs an IPv4 subnet from /16 to /29, for example 172.29.77.0/24.");
 
+        int? gid = null;
+        if (Value("host-gid").Length > 0)
+        {
+            if (!int.TryParse(Value("host-gid"), NumberStyles.None, CultureInfo.InvariantCulture, out int group))
+                return Fail("host-gid", "needs a group id.");
+            gid = group;
+        }
+
         return new HostFacts
         {
+            Gid = gid,
             Address = address,
             Name = Value("host-name"),
             TimeZone = Value("host-timezone"),
