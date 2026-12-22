@@ -39,10 +39,10 @@ Jedes Speichern, Anlegen, Löschen und Wiederherstellen kopiert zuerst die vorhe
 
 Der Editor ist nur lesbar, mit angezeigtem Grund, wenn:
 
-- `/config` nur lesend eingebunden ist (`:ro` in `docker-compose.yml`), oder
+- `/config` nur lesend eingebunden ist (`:ro` in `compose.yaml`), oder
 - der [Demo-Modus](marshal-yaml/demo.md) aktiv ist. Im Demo-Modus zeigt der Editor die Dateien, prüft Entwürfe und zeigt Diffs, speichert aber nie.
 
-Binde `/config` als Verzeichnis mit Schreibrechten ein, um das Speichern zu aktivieren. Binde das Verzeichnis selbst ein, nicht einzelne Dateien, weil das Speichern die Datei atomar ersetzt.
+Binde `/config` als Verzeichnis mit Schreibrechten ein, um das Speichern zu aktivieren. Binde das Verzeichnis selbst ein, nicht einzelne Dateien, weil das Speichern die Datei atomar ersetzt. Der Installer fragt, ob er das tun soll ([die Frage](../installation/installer-questions.md#6-konfigurationseditor)), und gibt `config/` dann auch deiner Benutzergruppe mit Gruppenschreibrecht, sodass du und Marshal die Dateien bearbeiten könnt. Zum späteren Umstellen starte den Installer erneut oder ändere in `compose.yaml` `:ro` zu `:rw` und folge dem Kommentar über dieser Zeile.
 
 ```yaml [deploy/docker-compose.yml]
 volumes:

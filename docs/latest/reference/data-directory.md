@@ -59,7 +59,7 @@ The path comes from `paths.data` (environment `MARSHAL__Paths__Data`, default `/
 
 | Location | Content |
 |---|---|
-| `/config` | Human-edited configuration (`marshal.yaml`, `risk.yaml`, `satellites.yaml`, `plugins.yaml`, `plugins/`, `mcp/`, `skills/`, `templates/`, `tasks/`). Mounted read-only. No secrets. |
+| `/config` | Human-edited configuration (`marshal.yaml`, `risk.yaml`, `satellites.yaml`, `plugins.yaml`, `plugins/`, `mcp/`, `skills/`, `templates/`, `tasks/`). Mounted writable when you let admins use the config editor (installer default), otherwise read-only. No secrets. |
 | `/run/secrets` | Docker secret files, read by the secret store. |
 
 See [volumes and layout](../installation/volumes-and-layout.md) for the installation view.
