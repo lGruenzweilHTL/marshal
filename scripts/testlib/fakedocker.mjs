@@ -59,6 +59,7 @@ case "$1" in
         shift
         [ "$1" != -T ] || shift
         service=$1; shift
+        cat >/dev/null 2>&1 </dev/stdin || true
         case "$service $*" in
           "marshal bash"*) if [ -f "$FAKE/healthy" ]; then printf 'HTTP/1.0 200 OK\\n'; exit 0; fi; exit 1 ;;
           "marshal marshal check")

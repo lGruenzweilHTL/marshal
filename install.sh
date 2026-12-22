@@ -135,6 +135,7 @@ on_signal() {
   case $phase in
     prepare) ui_summary "Nothing was changed." ;;
     wizard) ui_summary "Cancelled during the setup. Files that were already written stay; run the installer again to continue." ;;
+    written) ui_summary "Cancelled before Marshal was started. The files are written; run the installer again to start it." ;;
     *) ui_summary "Cancelled before it finished: Marshal may be only partly started and nothing was checked. Run the installer again; it continues where it stopped." ;;
   esac
   exit 130
@@ -511,7 +512,7 @@ pull_models() {
   done
   while IFS= read -r model; do
     [ -n "$model" ] || continue
-    if docker compose exec -T ollama ollama list 2>/dev/null | awk -v m="$model" 'NR > 1 && ($1 == m || $1 == m ":latest") { found = 1 } END { exit !found }'; then
+    if docker compose exec -T ollama ollama list 2>/dev/null </dev/null | awk -v m="$model" 'NR > 1 && ($1 == m || $1 == m ":latest") { found = 1 } END { exit !found }'; then
       ui_gutter "$model is already downloaded."
       continue
     fi
@@ -520,7 +521,12 @@ pull_models() {
     if have_tty && [ -t 1 ]; then
       docker compose exec ollama ollama pull "$model" <"$tty_device" || pulled=no
     else
-      docker compose exec -T ollama ollama pull "$model" </dev/null || pulled=no
+      # No terminal: ollama's progress bar would fill the log with control codes, so only the end is shown.
+      ui_gutter "Downloading $model (this can take a while)"
+      docker compose exec -T ollama ollama pull "$model" >"$tmp/pull.out" 2>&1 </dev/null || pulled=no
+      if [ "$pulled" = no ]; then
+        tail -c 400 "$tmp/pull.out" | tr '\033\r' '\n' | grep -v '^\[' | tail -n 3 | while IFS= read -r line; do ui_gutter "$line"; done
+      fi
     fi
     if [ "$pulled" = no ]; then
       ui_warn "The download of $model failed."
@@ -617,7 +623,7 @@ test_links() {
 "
         ;;
       2)
-        ui_gutter "$link answers, but its certificate is not trusted."
+        if [ "$r_reach" = lan ]; then ui_gutter "$link answers (with Marshal's own certificate)."; else ui_gutter "$link answers, but its certificate is not trusted."; fi
         tested_links="$tested_links$link
 "
         if [ "$r_reach" != lan ]; then
@@ -818,6 +824,7 @@ main() {
   esac
   read_result "$dir/$result_name" || fail "The setup finished without a result file." "Run the installer again."
   rm -f "$dir/$result_name"
+  phase=written
   [ "$r_changed" = yes ] || ui_info "The setup changed nothing; checking that Marshal runs as set up."
 
   if [ "$start" = ask ]; then
