@@ -86,9 +86,9 @@ The main address `/api/mcp` can offer more. Home Assistant 2026.12 creates the i
 Marshal protects the calls in two ways, whichever address you use:
 
 - A call that addresses something with `entity_id`, `device_id`, `area_id`, `floor_id`, `label_id`, `target`, `action` or `service` is `confirm` (reason `unresolved_target`), because Marshal cannot tell what it acts on.
-- Through the main address, a call without any target is `confirm` too, unless the tool only reads (`homeassistant__GetLiveContext`, `llm__GetDateTime`, `todo__get_items`). Through `/api/mcp/assist` such calls keep the tier of your rules, so an exposed script runs without asking.
+- Through the main address, only `intent__*` tools get their `name`, `area`, `floor` and `domain` arguments resolved to exposed entities. Any other tool with such arguments (`config__*`, `automation__*`, ...) is `confirm`, because the words may name something else than an entity. A call without any target is `confirm` too, unless the tool only reads (`homeassistant__GetLiveContext`, `llm__GetDateTime`, `todo__get_items`). Through `/api/mcp/assist` such calls keep the tier of your rules, so an exposed script runs without asking.
 
-If your Home Assistant answers 404 on `/api/mcp/assist` (older than 2026.9), Marshal connects to `/api/mcp` and shows the health warning `ha.mcp_not_exposed_only`. Update Home Assistant; the warning disappears at the next reconnect. The update to 0.3.0 changes a configured `/api/mcp` to `/api/mcp/assist` in `config/mcp/*.yaml` (`marshal migrate-config`).
+If your Home Assistant answers 404 on `/api/mcp/assist` (older than 2026.9), Marshal connects to `/api/mcp` and shows the health warning `ha.mcp_not_exposed_only`. Update Home Assistant; the warning disappears at the next reconnect. The update to 0.3.0 changes a configured `/api/mcp` to `/api/mcp/assist` in `config/mcp/*.yaml` (`marshal migrate-config`), only for the server with `id: ha` or one that has the same scheme, host and port as `ha.url` in `marshal.yaml`. Other products that use the same path stay as they are. Marshal checks and switches the address only for the server `ha`.
 
 ## Tool names
 

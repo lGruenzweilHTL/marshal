@@ -9,7 +9,7 @@ namespace Marshal.Integrations.HomeAssistant;
 /// the entities exposed to Assist. When a Home Assistant answers 404 there, the main address <c>…/api/mcp</c> is
 /// used instead and a health warning recommends updating Home Assistant; the risk resolver then treats calls
 /// without a recognizable target as unresolved. The address is chosen on every connection, so an update of Home
-/// Assistant is picked up at the next reconnect. A server that cannot be reached keeps the configured address.
+/// Assistant is picked up at the next reconnect. A server that cannot be reached keeps the configured address. Only the server with the id <c>ha</c> is handled.
 /// </summary>
 public sealed class HaMcpEndpointResolver(IHttpClientFactory httpClients) : IMcpEndpointResolver, IHaMcpAccess, IHealthWarningProvider
 {
@@ -19,6 +19,7 @@ public sealed class HaMcpEndpointResolver(IHttpClientFactory httpClients) : IMcp
     /// <summary>Health code of the fallback to the main address.</summary>
     public const string WarningCode = "ha.mcp_not_exposed_only";
 
+    private const string HomeAssistantServerId = "ha";
     private const string MainPath = "/api/mcp";
     private const string ExposedOnlyPath = "/api/mcp/assist";
     private static readonly TimeSpan _probeTimeout = TimeSpan.FromSeconds(10);
@@ -30,7 +31,9 @@ public sealed class HaMcpEndpointResolver(IHttpClientFactory httpClients) : IMcp
 
     public async ValueTask<Uri?> ResolveAsync(McpConnectionSettings settings, CancellationToken cancellationToken)
     {
-        if (settings.Server.Url is not { } configured)
+        // The state belongs to the server `ha` (the namespace the risk resolver handles); any other server, even
+        // one at the same kind of address, must not change it.
+        if (settings.Server.Id != HomeAssistantServerId || settings.Server.Url is not { } configured)
             return null;
 
         string path = configured.AbsolutePath.TrimEnd('/');

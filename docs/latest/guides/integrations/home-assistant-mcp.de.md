@@ -86,9 +86,9 @@ Die Hauptadresse `/api/mcp` kann mehr anbieten. Home Assistant 2026.12 legt die 
 Marshal schützt die Aufrufe auf zwei Arten, egal welche Adresse du nutzt:
 
 - Ein Aufruf, der etwas mit `entity_id`, `device_id`, `area_id`, `floor_id`, `label_id`, `target`, `action` oder `service` anspricht, ist `confirm` (Grund `unresolved_target`), weil Marshal nicht erkennen kann, worauf er wirkt.
-- Über die Hauptadresse ist auch ein Aufruf ganz ohne Ziel `confirm`, außer das Werkzeug liest nur (`homeassistant__GetLiveContext`, `llm__GetDateTime`, `todo__get_items`). Über `/api/mcp/assist` behalten solche Aufrufe die Stufe deiner Regeln, ein freigegebenes Skript läuft also ohne Rückfrage.
+- Über die Hauptadresse werden nur bei `intent__*`-Werkzeugen die Argumente `name`, `area`, `floor` und `domain` zu freigegebenen Entitäten aufgelöst. Jedes andere Werkzeug mit solchen Argumenten (`config__*`, `automation__*`, ...) ist `confirm`, weil die Wörter etwas anderes als eine Entität meinen können. Auch ein Aufruf ganz ohne Ziel ist `confirm`, außer das Werkzeug liest nur (`homeassistant__GetLiveContext`, `llm__GetDateTime`, `todo__get_items`). Über `/api/mcp/assist` behalten solche Aufrufe die Stufe deiner Regeln, ein freigegebenes Skript läuft also ohne Rückfrage.
 
-Antwortet dein Home Assistant auf `/api/mcp/assist` mit 404 (älter als 2026.9), verbindet sich Marshal mit `/api/mcp` und zeigt die Zustandswarnung `ha.mcp_not_exposed_only`. Aktualisiere Home Assistant; die Warnung verschwindet bei der nächsten Neuverbindung. Das Update auf 0.3.0 ändert ein konfiguriertes `/api/mcp` in `config/mcp/*.yaml` zu `/api/mcp/assist` (`marshal migrate-config`).
+Antwortet dein Home Assistant auf `/api/mcp/assist` mit 404 (älter als 2026.9), verbindet sich Marshal mit `/api/mcp` und zeigt die Zustandswarnung `ha.mcp_not_exposed_only`. Aktualisiere Home Assistant; die Warnung verschwindet bei der nächsten Neuverbindung. Das Update auf 0.3.0 ändert ein konfiguriertes `/api/mcp` in `config/mcp/*.yaml` zu `/api/mcp/assist` (`marshal migrate-config`), nur beim Server mit `id: ha` oder einem mit demselben Schema, Host und Port wie `ha.url` in `marshal.yaml`. Andere Produkte mit demselben Pfad bleiben unverändert. Marshal prüft und wechselt die Adresse nur beim Server `ha`.
 
 ## Werkzeugnamen
 

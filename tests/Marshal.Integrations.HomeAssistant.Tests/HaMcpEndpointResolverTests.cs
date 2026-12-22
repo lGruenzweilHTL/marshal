@@ -141,8 +141,51 @@ public sealed class HaMcpEndpointResolverTests
         Assert.Equal(new Uri("https://example.org/ha/api/mcp"), endpoint);
     }
 
-    private static McpConnectionSettings Settings(string url) => new(
-        new McpServerDefinition { Id = "ha", Namespace = "ha", Transport = McpTransportKind.Http, Url = new Uri(url), File = "ha.yaml" },
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ServerOtherThanHa_OnExposedOnlyAddress_DoesNotChangeTheState(bool otherFirst)
+    {
+        var resolver = new HaMcpEndpointResolver(new Factory(_handler));
+
+        if (otherFirst)
+            Assert.Null(await resolver.ResolveAsync(Settings("http://second.lan:8123/api/mcp/assist", "home2"), Ct));
+        Assert.Equal(new Uri(Main), await resolver.ResolveAsync(Settings(Main), Ct));
+        if (!otherFirst)
+            Assert.Null(await resolver.ResolveAsync(Settings("http://second.lan:8123/api/mcp/assist", "home2"), Ct));
+
+        Assert.False(resolver.ExposedOnly);
+        Assert.Empty(_handler.Requests);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ServerOtherThanHa_OnMainAddress_DoesNotChangeTheState(bool otherFirst)
+    {
+        var resolver = new HaMcpEndpointResolver(new Factory(_handler));
+
+        if (otherFirst)
+            Assert.Null(await resolver.ResolveAsync(Settings(Main, "home2"), Ct));
+        Assert.Equal(new Uri(Assist), await resolver.ResolveAsync(Settings(Assist), Ct));
+        if (!otherFirst)
+            Assert.Null(await resolver.ResolveAsync(Settings(Main, "home2"), Ct));
+
+        Assert.True(resolver.ExposedOnly);
+    }
+
+    [Fact]
+    public async Task ServerOtherThanHa_NotFound_DoesNotRaiseTheWarning()
+    {
+        var resolver = new HaMcpEndpointResolver(new Factory(new Handler(HttpStatusCode.NotFound)));
+
+        Assert.Null(await resolver.ResolveAsync(Settings(Assist, "home2"), Ct));
+
+        Assert.Empty(await resolver.GetConditionsAsync(Ct));
+    }
+
+    private static McpConnectionSettings Settings(string url, string id = "ha") => new(
+        new McpServerDefinition { Id = id, Namespace = id, Transport = McpTransportKind.Http, Url = new Uri(url), File = "ha.yaml" },
         new Dictionary<string, string> { ["Authorization"] = "Bearer t" },
         new Dictionary<string, string>());
 

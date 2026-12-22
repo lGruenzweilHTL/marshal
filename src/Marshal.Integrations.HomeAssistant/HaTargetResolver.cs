@@ -13,7 +13,8 @@ namespace Marshal.Integrations.HomeAssistant;
 /// is not loaded is unresolved, which the risk engine treats as <c>confirm</c>. A call without targeting arguments
 /// (e.g. <c>GetLiveContext</c>) yields one target without attributes, so only rules without target conditions match.
 /// A call that addresses something in a form not understood (<c>entity_id</c>, <c>target</c>, an action name, ...) is
-/// unresolved. So is a call without any target unless the connection is known to use the exposed-only address or the
+/// unresolved. Unless the connection is known to use the exposed-only address, only <c>intent__*</c> tools get their
+/// arguments expanded; any other tool with such arguments is unresolved. So is a call without any target unless the connection is known to use the exposed-only address or the
 /// tool only reads (<see cref="IHaMcpAccess"/>).
 /// </summary>
 public sealed class HaTargetResolver(IHomeAssistantCache cache, IHaMcpAccess? access = null) : IRiskTargetResolver
@@ -32,6 +33,7 @@ public sealed class HaTargetResolver(IHomeAssistantCache cache, IHaMcpAccess? ac
         "llm__GetDateTime",
         "todo__get_items",
     };
+    private const string IntentPrefix = "intent__";
     private static readonly RiskTarget _untargeted = new("ha:untargeted", new Dictionary<string, string>());
 
     public string Namespace => "ha";
@@ -50,11 +52,19 @@ public sealed class HaTargetResolver(IHomeAssistantCache cache, IHaMcpAccess? ac
         if (_unknownTargetArguments.FirstOrDefault(name => arguments.TryGetProperty(name, out _)) is { } unknown)
             return Unresolved($"The call addresses something with '{unknown}', which is not understood.");
 
-        if (!_targetArguments.Any(name => arguments.TryGetProperty(name, out _)))
+        bool exposedOnly = access is { ExposedOnly: true };
+        bool hasTargetArguments = _targetArguments.Any(name => arguments.TryGetProperty(name, out _));
+
+        // Only Assist's intent tools match name, area, floor and domain against exposed entities. Through the main
+        // address any other tool (config, automation, script, ...) may use the same words for something else.
+        if (hasTargetArguments && !exposedOnly && !tool.Name.StartsWith(IntentPrefix, StringComparison.Ordinal))
+            return Unresolved($"'{tool.Name}' is not an intent tool, so its arguments do not tell what it acts on.");
+
+        if (!hasTargetArguments)
         {
             // Through the exposed-only address a call can only act on exposed entities. Through the main address,
             // or when nothing is known, a call without a target may act on anything unless it only reads.
-            return access is { ExposedOnly: true } || _readOnlyTools.Contains(tool.Name)
+            return exposedOnly || _readOnlyTools.Contains(tool.Name)
                 ? new[] { _untargeted }
                 : Unresolved("The call has no target and may act on anything.");
         }

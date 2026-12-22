@@ -218,6 +218,59 @@ public sealed class HaTargetResolverTests
         Assert.Equal(RiskTier.Safe, assessment.Tier);
     }
 
+    [Theory]
+    [InlineData("config__delete_area", """{"area":"Hall"}""")]
+    [InlineData("config__update_area", """{"name":"Bed Light"}""")]
+    [InlineData("automation__remove_automation", """{"name":"Bed Light"}""")]
+    [InlineData("automation__update_automation", """{"area":"Bedroom","domain":["light"]}""")]
+    [InlineData("script__delete_script", """{"name":"Bed Light"}""")]
+    [InlineData("repairs__ignore_issue", """{"domain":"light"}""")]
+    [InlineData("vacuum__HassVacuumStart", """{"name":"Bed Light"}""")]
+    public async Task TargetArguments_OnNonIntentTools_ThroughTheMainAddress_AreUnresolved(string tool, string arguments)
+    {
+        foreach (IHaMcpAccess? access in new IHaMcpAccess?[] { null, new FixedAccess(ExposedOnly: false) })
+        {
+            Result<IReadOnlyList<RiskTarget>> result = await new HaTargetResolver(_cache, access).ResolveAsync(new ToolId("ha", tool), JsonDocument.Parse(arguments).RootElement, TestContext.Current.CancellationToken);
+
+            Assert.True(result.IsFailure, tool);
+        }
+    }
+
+    [Theory]
+    [InlineData("intent__HassTurnOn", """{"name":"Bed Light"}""")]
+    [InlineData("intent__HassLightSet", """{"area":"Bedroom","domain":["light"]}""")]
+    public async Task TargetArguments_OnIntentTools_ThroughTheMainAddress_AreResolved(string tool, string arguments)
+    {
+        foreach (IHaMcpAccess? access in new IHaMcpAccess?[] { null, new FixedAccess(ExposedOnly: false) })
+        {
+            Result<IReadOnlyList<RiskTarget>> result = await new HaTargetResolver(_cache, access).ResolveAsync(new ToolId("ha", tool), JsonDocument.Parse(arguments).RootElement, TestContext.Current.CancellationToken);
+
+            Assert.True(result.IsSuccess, tool);
+        }
+    }
+
+    [Theory]
+    [InlineData("script__say_hello", """{"name":"Bed Light"}""")]
+    [InlineData("vacuum__HassVacuumStart", """{"name":"Bed Light"}""")]
+    public async Task TargetArguments_OnOtherTools_ThroughTheExposedOnlyAddress_AreResolved(string tool, string arguments)
+    {
+        Result<IReadOnlyList<RiskTarget>> result = await new HaTargetResolver(_cache, new FixedAccess(ExposedOnly: true)).ResolveAsync(new ToolId("ha", tool), JsonDocument.Parse(arguments).RootElement, TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess, tool);
+    }
+
+    [Fact]
+    public async Task DefaultRiskRules_AdminToolWithAnExposedLightName_NeedsConfirmationThroughTheMainAddress()
+    {
+        using var rules = YamlConfigFile.Load<RiskRulesFile>(Path.Combine(AppContext.BaseDirectory, "risk.yaml"), new ConfigSecretScanner(), RiskRulesFile.Validate, NullLogger.Instance, watch: false);
+        var engine = new RuleBasedRiskEngine(rules, [new HaTargetResolver(_cache, new FixedAccess(ExposedOnly: false))]);
+        var registered = new RegisteredTool(new FakeTool("ha.config__delete_area"), "ha_config__delete_area", "ha", IsBuiltIn: false);
+
+        RiskAssessment assessment = await engine.AssessAsync(registered, JsonDocument.Parse("""{"name":"Bed Light"}""").RootElement, TestContext.Current.CancellationToken);
+
+        Assert.Equal(RiskTier.Confirm, assessment.Tier);
+    }
+
     private sealed record FixedAccess(bool ExposedOnly) : IHaMcpAccess;
 
     private async Task<IReadOnlyList<RiskTarget>> ResolveAsync(string tool, object arguments)

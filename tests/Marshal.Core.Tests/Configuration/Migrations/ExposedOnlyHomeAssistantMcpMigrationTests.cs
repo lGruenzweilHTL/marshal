@@ -34,7 +34,7 @@ public sealed class ExposedOnlyHomeAssistantMcpMigrationTests
     [InlineData("url: https://example.org/ha/api/mcp", "https://example.org/ha/api/mcp/assist")]
     public void OtherSpellingsOfTheMainAddress_AreChanged(string line, string expected)
     {
-        var folder = new ConfigFolder(new Dictionary<string, string> { ["mcp/home.yaml"] = $"id: home\ntransport: http\n{line}\n" });
+        var folder = new ConfigFolder(new Dictionary<string, string> { ["mcp/home.yaml"] = $"id: ha\ntransport: http\n{line}\n" });
 
         Result<IReadOnlyList<string>> result = _migration.Apply(folder, new YamlTextPatcher());
 
@@ -89,17 +89,76 @@ public sealed class ExposedOnlyHomeAssistantMcpMigrationTests
     }
 
     [Fact]
-    public void SeveralServers_AreAllChanged()
+    public void SeveralServers_OfTheSameOrigin_AreAllChanged()
     {
         var folder = new ConfigFolder(new Dictionary<string, string>
         {
+            ["marshal.yaml"] = "ha:\n  url: http://homeassistant.local:8123\n",
             ["mcp/ha.yaml"] = Ha,
-            ["mcp/ha2.yaml"] = "id: ha2\ntransport: http\nurl: http://other-ha:8123/api/mcp\n",
+            ["mcp/ha2.yaml"] = "id: ha2\ntransport: http\nurl: http://homeassistant.local:8123/api/mcp\n",
         });
 
         Result<IReadOnlyList<string>> result = _migration.Apply(folder, new YamlTextPatcher());
 
         Assert.Equal(2, result.Value.Count);
         Assert.Equal(2, folder.Changed.Count);
+    }
+
+    [Theory]
+    [InlineData("ha:\n  url: http://homeassistant.local:8123\n")]
+    [InlineData("ha:\n  url: http://homeassistant.local:8123/\n")]
+    [InlineData("ha:\n  url: HTTP://HomeAssistant.local:8123/lovelace\n")]
+    [InlineData("ha:\n  url: \"http://homeassistant.local:8123\"\n")]
+    public void RenamedId_WithTheOriginOfHaUrl_IsChanged(string marshalYaml)
+    {
+        var folder = new ConfigFolder(new Dictionary<string, string>
+        {
+            ["marshal.yaml"] = marshalYaml,
+            ["mcp/home.yaml"] = "id: home\ntransport: http\nurl: http://homeassistant.local:8123/api/mcp\n",
+        });
+
+        Result<IReadOnlyList<string>> result = _migration.Apply(folder, new YamlTextPatcher());
+
+        Assert.Single(result.Value);
+        Assert.Contains("/api/mcp/assist", folder.Read("mcp/home.yaml"), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("ha:\n  url: http://homeassistant.local:8123\n", "http://homeassistant.local:8080/api/mcp")]
+    [InlineData("ha:\n  url: http://homeassistant.local:8123\n", "https://homeassistant.local:8123/api/mcp")]
+    [InlineData("ha:\n  url: http://homeassistant.local:8123\n", "http://paperless:8123/api/mcp")]
+    [InlineData("", "http://paperless:8000/api/mcp")]
+    [InlineData("ha:\n  token: x\n", "http://paperless:8000/api/mcp")]
+    [InlineData("ha: [broken\n", "http://paperless:8000/api/mcp")]
+    public void ForeignServer_IsNotTouched(string marshalYaml, string url)
+    {
+        string text = $"id: paperless\ntransport: http\nurl: {url}\n";
+        var folder = new ConfigFolder(new Dictionary<string, string> { ["marshal.yaml"] = marshalYaml, ["mcp/paperless.yaml"] = text });
+
+        Result<IReadOnlyList<string>> result = _migration.Apply(folder, new YamlTextPatcher());
+
+        Assert.True(result.IsSuccess);
+        Assert.Empty(result.Value);
+        Assert.Equal(text, folder.Read("mcp/paperless.yaml"));
+    }
+
+    [Fact]
+    public void IdHa_WithoutHaUrlInMarshalYaml_IsChanged()
+    {
+        var folder = new ConfigFolder(new Dictionary<string, string> { ["mcp/ha.yaml"] = Ha });
+
+        Result<IReadOnlyList<string>> result = _migration.Apply(folder, new YamlTextPatcher());
+
+        Assert.Single(result.Value);
+    }
+
+    [Fact]
+    public void IdHa_OnAnotherOriginThanHaUrl_IsStillChanged()
+    {
+        var folder = new ConfigFolder(new Dictionary<string, string> { ["marshal.yaml"] = "ha:\n  url: http://elsewhere:8123\n", ["mcp/ha.yaml"] = Ha });
+
+        Result<IReadOnlyList<string>> result = _migration.Apply(folder, new YamlTextPatcher());
+
+        Assert.Single(result.Value);
     }
 }
