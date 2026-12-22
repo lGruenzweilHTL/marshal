@@ -80,8 +80,13 @@ Each warning has a `component` (for example `database`, `mcp:paperless`), a stab
 | `plugin.pending` | warning | A plugin is new or changed and waits for [approval](../guides/integrations/plugins.md#approve-a-plugin). |
 | `plugin.invalid` | warning | A plugin has errors and is inactive. |
 | `plugin.tools_rejected` | warning | The tools of an active plugin are missing, because another source, such as an MCP server with the same id, already uses the name. |
+| `model.unreachable` | warning | The provider of a configured model or of the embedding model does not answer. The component is `model:<key>` (`model:embedding` for the embedding model). |
+| `model.unauthorized` | warning | The provider refuses the API key of a model. |
+| `model.missing` | warning | The provider answers but does not have the model. For Ollama the message names the `ollama pull` command. |
 | `tools.unknown_core_namespace` | warning | `tools.core` names a namespace no tool source has. |
 | `http.forwarded_headers_unconfigured` | warning | `http.trustForwardedHeaders` is on, neither `http.trustedProxies` nor the `local` provider's `serverDomain` is set, and a request carried `X-Forwarded-*` headers from an untrusted peer (named in the message), so they were ignored. A proxy on another address is not trusted ([reverse proxy](../installation/reverse-proxy.md#trust-the-proxy)). |
+
+The `model.*` warnings come from a listing request to each model provider about every five minutes: Ollama's model list, an OpenAI-compatible server's `/models` and, for Claude, one model lookup. These are metadata reads: no completion or embedding call is made and nothing is billed. A warning goes away by itself within about five minutes after the provider works again. An OpenAI-compatible server without a model listing raises no `model.missing`. `marshal check` makes a real call instead.
 
 The web UI shows the warnings in a banner on every page, and the model can read them with `system.health` (see [tools](tools.md)).
 

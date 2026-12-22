@@ -77,6 +77,19 @@ public sealed class SystemApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Health_ModelNotOnTheServer_CodedWarningNamingTheModel()
+    {
+        _factory.ModelCatalog["qwen3"] = Core.Models.ModelAvailability.Missing;
+        (HttpClient browser, _) = await Browser.SignInAsync(_factory, "user");
+
+        JsonElement health = await browser.GetFromJsonAsync<JsonElement>("/api/v1/system/health", Ct);
+
+        string[] codes = [.. health.GetProperty("warnings").EnumerateArray().Select(warning => $"{warning.GetProperty("component").GetString()} {warning.GetProperty("code").GetString()}")];
+        Assert.Equal(["model:fast model.missing", "model:standard model.missing"], codes);
+        Assert.Contains("ollama pull qwen3", health.GetProperty("warnings")[0].GetProperty("message").GetProperty("en").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Health_McpServerDown_CodedWarningWithoutTransportError()
     {
         Directory.CreateDirectory(Path.Combine(_factory.ConfigDirectory, "mcp"));

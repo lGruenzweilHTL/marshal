@@ -80,6 +80,9 @@ public sealed class MarshalApiFactory : WebApplicationFactory<Program>
 
     public FakeEmbeddingGenerator Embeddings { get; } = new();
 
+    /// <summary>What the model providers answer to the health probe, by model name; everything else is available.</summary>
+    public Dictionary<string, ModelAvailability> ModelCatalog { get; } = [];
+
     public IReadOnlyList<ITool> Tools { get; }
 
     /// <summary>Extra service registrations applied after the host's own (e.g. a fake IdP backchannel).</summary>
@@ -122,6 +125,8 @@ public sealed class MarshalApiFactory : WebApplicationFactory<Program>
         {
             services.RemoveAll<IChatClientFactory>();
             services.AddSingleton<IChatClientFactory>(new FakeFactory(Model));
+            services.RemoveAll<IModelCatalogProbe>();
+            services.AddSingleton<IModelCatalogProbe>(new FakeCatalogProbe(ModelCatalog));
             services.RemoveAll<IEmbeddingGeneratorFactory>();
             services.AddSingleton<IEmbeddingGeneratorFactory>(new FakeEmbeddingFactory(Embeddings));
             foreach (ITool tool in Tools)
@@ -161,6 +166,12 @@ public sealed class MarshalApiFactory : WebApplicationFactory<Program>
     private sealed class FakeFactory(IChatClient client) : IChatClientFactory
     {
         public IChatClient Create(string key, ModelOptions options) => client;
+    }
+
+    private sealed class FakeCatalogProbe(Dictionary<string, ModelAvailability> answers) : IModelCatalogProbe
+    {
+        public Task<ModelAvailability> ProbeAsync(ModelEndpoint target, CancellationToken cancellationToken) =>
+            Task.FromResult(answers.GetValueOrDefault(target.Model, ModelAvailability.Available));
     }
 
     private sealed class FakeEmbeddingFactory(IEmbeddingGenerator<string, Embedding<float>> generator) : IEmbeddingGeneratorFactory

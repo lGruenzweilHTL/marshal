@@ -25,7 +25,7 @@ Groups 1 to 3 change Marshal itself and can be merged one by one. Every group en
 ## 3. Models, health and startup
 
 - [x] 3.1 Write failing tests with captured requests, then add `maxOutputTokens`, its Anthropic default, the "cut off" mark, and `num_ctx` for Ollama
-- [ ] 3.2 Write failing tests with fake servers, then add the model health warnings (unreachable, key refused, model missing, recovery, no completion calls)
+- [x] 3.2 Write failing tests with fake servers, then add the model health warnings (unreachable, key refused, model missing, recovery, no completion calls)
 - [ ] 3.3 Write a failing test for `ha.url` without `tokenSecret` (one error line, no stack trace), then fix `ConfigurationStage`
 - [ ] 3.4 Write failing tests for a timeout in demo seeding and later seeding of memories, then fix both
 - [ ] 3.5 Log SQL only at `Debug`; comment out the example satellites, drop the unused example tasks and the fixed time zone; correct the docs that mention them and the retired model names

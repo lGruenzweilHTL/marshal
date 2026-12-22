@@ -45,6 +45,9 @@ public static class ApiServiceCollectionExtensions
         services.AddSingleton<IValidateOptions<Marshal.Core.Recording.TelemetryOptions>, TelemetryOptionsValidator>();
         services.AddSingleton<IHealthWarningProvider, LoginProviderWarnings>();
         services.AddSingleton<IHealthWarningProvider, ModelWarnings>();
+        services.AddHttpClient(Marshal.Api.Models.HttpModelCatalogProbe.ClientName);
+        services.AddSingleton<Marshal.Core.Models.IModelCatalogProbe, Marshal.Api.Models.HttpModelCatalogProbe>();
+        services.AddSingleton<IHealthWarningProvider, ModelAvailabilityWarnings>();
         services.AddSingleton<HookRateLimiter>();
         services.AddOptions<OwnerOptions>().Bind(configuration.GetSection("owner")).ValidateAttributes().ValidateOnStart();
 

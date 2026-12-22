@@ -80,8 +80,13 @@ Jede Warnung hat eine Komponente `component` (zum Beispiel `database`, `mcp:pape
 | `plugin.pending` | warning | Ein Plugin ist neu oder geändert und wartet auf [Freigabe](../guides/integrations/plugins.md#ein-plugin-freigeben). |
 | `plugin.invalid` | warning | Ein Plugin hat Fehler und ist inaktiv. |
 | `plugin.tools_rejected` | warning | Die Werkzeuge eines aktiven Plugins fehlen, weil eine andere Quelle den Namen schon verwendet, zum Beispiel ein MCP-Server mit derselben Id. |
+| `model.unreachable` | warning | Der Anbieter eines konfigurierten Modells oder des Embedding-Modells antwortet nicht. Die Komponente ist `model:<key>` (`model:embedding` beim Embedding-Modell). |
+| `model.unauthorized` | warning | Der Anbieter lehnt den API-Schlüssel eines Modells ab. |
+| `model.missing` | warning | Der Anbieter antwortet, hat das Modell aber nicht. Bei Ollama nennt die Meldung den Befehl `ollama pull`. |
 | `tools.unknown_core_namespace` | warning | `tools.core` nennt einen Namensraum, den keine Werkzeugquelle hat. |
 | `http.forwarded_headers_unconfigured` | warning | `http.trustForwardedHeaders` ist eingeschaltet, weder `http.trustedProxies` noch der `serverDomain` des `local`-Anbieters ist gesetzt, und eine Anfrage trug `X-Forwarded-*`-Header von einer nicht vertrauenswürdigen Adresse (in der Meldung genannt), sodass sie ignoriert wurden. Ein Proxy auf einer anderen Adresse gilt nicht als vertrauenswürdig ([Reverse Proxy](../installation/reverse-proxy.md#dem-proxy-vertrauen)). |
+
+Die `model.*`-Warnungen kommen aus einer Listenabfrage an jeden Modellanbieter etwa alle fünf Minuten: Ollamas Modellliste, `/models` eines OpenAI-kompatiblen Servers und bei Claude eine Modellabfrage. Das sind reine Metadaten-Abfragen: Es gibt weder einen Completion- noch einen Embedding-Aufruf, und nichts wird berechnet. Eine Warnung verschwindet von selbst etwa fünf Minuten, nachdem der Anbieter wieder funktioniert. Ein OpenAI-kompatibler Server ohne Modellliste löst kein `model.missing` aus. `marshal check` macht stattdessen einen echten Aufruf.
 
 Die Weboberfläche zeigt die Warnungen in einem Banner auf jeder Seite, und das Modell kann sie mit `system.health` lesen (siehe [Werkzeuge](tools.md)).
 
