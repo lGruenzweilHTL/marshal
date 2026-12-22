@@ -24,6 +24,7 @@ using Marshal.Api.Printers;
 using Marshal.Api.Proposals;
 using Marshal.Api.Runs;
 using Marshal.Api.Security;
+using Marshal.Api.Tls;
 using Marshal.Api.Stats;
 using Marshal.Api.Suggestions;
 using Marshal.Api.Tasks;
@@ -59,12 +60,31 @@ public static class MarshalApp
     /// <summary>Environment variable holding the config directory (read before configuration exists).</summary>
     public const string ConfigDirectoryVariable = "MARSHAL__Paths__Config";
 
+    /// <summary>
+    /// The plain HTTP listener of <c>http.urls</c>, and, with <c>http.localCertificate.enabled</c>, one HTTPS listener whose
+    /// certificate Kestrel asks the store for on every connection (so a renewal needs no restart). With the feature off,
+    /// nothing is added.
+    /// </summary>
+    private static void ConfigureListeners(WebApplicationBuilder builder)
+    {
+        string urls = builder.Configuration["http:urls"] ?? new HttpOptions().Urls;
+        LocalCertificateOptions local = builder.Configuration.GetSection("http:localCertificate").Get<LocalCertificateOptions>() ?? new LocalCertificateOptions();
+        if (local.Enabled)
+        {
+            urls = $"{urls};https://0.0.0.0:{local.Port.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+            builder.WebHost.ConfigureKestrel(kestrel => kestrel.ConfigureHttpsDefaults(https =>
+                https.ServerCertificateSelector = (_, _) => kestrel.ApplicationServices.GetRequiredService<ILocalCertificateSource>().Current));
+        }
+
+        builder.WebHost.UseUrls(urls);
+    }
+
     public static WebApplication Create(string[] args, IDictionary environment)
     {
         WebApplicationBuilder builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args });
         builder.Configuration.Sources.Clear();
         builder.Configuration.AddMarshalConfiguration(environment[ConfigDirectoryVariable] as string ?? "/config", environment);
-        builder.WebHost.UseUrls(builder.Configuration["http:urls"] ?? new HttpOptions().Urls);
+        ConfigureListeners(builder);
 
         AddMarshalServices(builder.Services, builder.Configuration, environment);
         // The startup snapshot of marshal.yaml: taken now, before anything can edit the file.
