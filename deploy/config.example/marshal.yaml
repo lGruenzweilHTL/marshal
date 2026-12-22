@@ -1,8 +1,9 @@
 # Marshal instance configuration. Keys are camelCase; environment variables override them
 # (MARSHAL__Section__Key). Never put secret values here — only secret names (keys ending in "Secret").
 
-instance:
-  timeZone: Europe/Vienna   # IANA id; new users start with it (unset: Home Assistant's time zone, else UTC)
+# Time zone of new users (IANA id). Unset, it is Home Assistant's time zone, else UTC.
+# instance:
+#   timeZone: Europe/Vienna
 
 # Home Assistant (optional). The token is a long-lived access token of an admin user (the exposure list needs
 # admin); the same secret authenticates the HA MCP server in mcp/ha.yaml.
@@ -116,7 +117,7 @@ models:
   # advisor:
   #   tier: advisor
   #   provider: anthropic
-  #   model: claude-sonnet-4-5
+  #   model: claude-sonnet-5-5
   #   apiKeySecret: anthropic_key       # file /run/secrets/anthropic_key or MARSHAL_SECRET_ANTHROPIC_KEY
   #   contextLength: 200000
   #   maxOutputTokens: 16000            # default for Anthropic; unset elsewhere

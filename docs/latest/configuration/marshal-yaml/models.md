@@ -20,7 +20,7 @@ models:
   advisor:
     tier: advisor
     provider: anthropic
-    model: claude-sonnet-4-5
+    model: claude-sonnet-5-5
     apiKeySecret: anthropic_key
     contextLength: 200000
     price: { inputPerMTok: 3, outputPerMTok: 15, cachedPerMTok: 0.3 }

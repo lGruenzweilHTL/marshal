@@ -1,12 +1,14 @@
 # Optional per-satellite profiles, keyed by satellite entity id. Unlisted satellites use defaults.
 # A convenience limit for fixed devices, not an authorization boundary. Hot-reloaded.
-satellites:
-  assist_satellite.kitchen:
-    verbosity: short
-    notes: "Cooking area. Timer and recipe questions are common."
-    # display: kitchen_tv                  # a display from displays.surfaces in marshal.yaml: artifacts_show plays there
-    # speaker: kitchen                     # a speaker from music.speakers in marshal.yaml: music_* tools default to it
-  assist_satellite.kids_room:
-    verbosity: short
-    denyConfirm: [printer.*, calendar.*]   # confirm-tier tools hidden here
-    denyTools: [mail.*]                    # hidden entirely (e.g. [mail.*, music.*])
+# The entries below are examples: remove the "#" in front of them and use the entity ids of your own satellites
+# (Home Assistant: Settings > Devices > your Assist satellite > entity id).
+satellites: {}
+#  assist_satellite.kitchen:
+#    verbosity: short
+#    notes: "Cooking area. Timer and recipe questions are common."
+#    # display: kitchen_tv                  # a display from displays.surfaces in marshal.yaml: artifacts_show plays there
+#    # speaker: kitchen                     # a speaker from music.speakers in marshal.yaml: music_* tools default to it
+#  assist_satellite.kids_room:
+#    verbosity: short
+#    denyConfirm: [printer.*, calendar.*]   # confirm-tier tools hidden here
+#    denyTools: [mail.*]                    # hidden entirely (e.g. [mail.*, music.*])

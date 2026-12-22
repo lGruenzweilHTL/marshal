@@ -40,6 +40,24 @@ public sealed class SetupRendererTests
     }
 
     [Fact]
+    public void Install_HasNoExampleSatellitesAndNoExampleTasks()
+    {
+        Dictionary<string, SetupFile> files = Render(Ollama());
+
+        Assert.DoesNotContain(files.Keys, path => path.StartsWith("config/tasks/", StringComparison.Ordinal));
+        Assert.Contains("config/satellites.yaml", files.Keys);
+        Assert.All(files["config/satellites.yaml"].Content.Split('\n').Where(line => line.Contains("assist_satellite.", StringComparison.Ordinal)), line => Assert.StartsWith("#", line, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Config_HasNoFixedTimeZone()
+    {
+        Dictionary<string, SetupFile> files = Render(Ollama());
+
+        Assert.Null(Configuration(files)["instance:timeZone"]);
+    }
+
+    [Fact]
     public void Config_ModelAnswersAreFilledIn()
     {
         Dictionary<string, SetupFile> files = Render(Ollama() with { FastModel = "qwen3:4b", EmbeddingModel = "nomic" });

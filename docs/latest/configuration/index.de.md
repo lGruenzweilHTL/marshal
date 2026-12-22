@@ -21,7 +21,7 @@ Marshal liest von Menschen bearbeitete Dateien aus `/config` und Umgebungsvariab
 | `mcp/*.yaml` | Eine Datei pro MCP-Server. | [mcp-servers.md](mcp-servers.md) |
 | `skills/<name>/SKILL.md` | Skills mit optionalen zusätzlichen Dateien. | [skills-format.md](skills-format.md) |
 | `templates/*.md` | Agent-Templates. | [templates-format.md](templates-format.md) |
-| `tasks/*.yaml` | Beispiele für Aufgabendefinitionen. Marshal liest diesen Ordner nicht; die Dateien sind die Argumente von `tasks.create`. | [tasks-format.md](tasks-format.md) |
+| `tasks/*.yaml` | Beispiele für Aufgabendefinitionen im Repository (`deploy/config.example/tasks/`). Marshal liest einen solchen Ordner nicht, und `marshal init` kopiert sie nicht; die Dateien sind die Argumente von `tasks.create`. | [tasks-format.md](tasks-format.md) |
 
 Die Beispielkonfiguration in [`deploy/config.example/`](https://github.com/lGruenzweilHTL/marshal/tree/master/deploy/config.example) hat diesen Aufbau:
 
@@ -45,12 +45,9 @@ Die Beispielkonfiguration in [`deploy/config.example/`](https://github.com/lGrue
     briefing.md
     house-inspector.md
     rss-scorer.md
-  tasks/
-    briefing.yaml  # das tägliche Briefing
-    media-available.yaml
 ```
 
-Jede Datei ist optional. Eine fehlende `marshal.yaml` bedeutet eingebaute Standardwerte, aber Marshal verweigert dann den Start, weil `embedding` Pflicht ist. Das Konfigurationsverzeichnis ist `/config`; setz `MARSHAL__Paths__Config`, um es zu ändern. Siehe [Umgebungsvariablen](environment-variables.md).
+`satellites.yaml` führt im Beispiel keinen Satelliten auf: Die Beispiele sind auskommentiert, weil die Entity-IDs die deines eigenen Home Assistants sind. Jede Datei ist optional. Eine fehlende `marshal.yaml` bedeutet eingebaute Standardwerte, aber Marshal verweigert dann den Start, weil `embedding` Pflicht ist. Das Konfigurationsverzeichnis ist `/config`; setz `MARSHAL__Paths__Config`, um es zu ändern. Siehe [Umgebungsvariablen](environment-variables.md).
 
 Schlüsselnamen sind camelCase und entsprechen den Eigenschaftsnamen der .NET-Optionen. Unbekannte Schlüssel in `risk.yaml` und `satellites.yaml` sind Fehler. `marshal.yaml` ignoriert unbekannte Schlüssel, ein falsch geschriebener Schlüssel behält also still seinen Standardwert. Prüf die [Konfigurationsansicht](#konfigurationsansicht-in-der-weboberfläche).
 

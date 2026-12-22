@@ -13,7 +13,7 @@ public sealed class ModelOptions
     /// <summary><c>ollama</c>, <c>openai-compatible</c> or <c>anthropic</c>.</summary>
     public string Provider { get; set; } = "";
 
-    /// <summary>Provider model name (e.g. <c>qwen3:8b</c>, <c>claude-sonnet-4-5</c>).</summary>
+    /// <summary>Provider model name (e.g. <c>qwen3:8b</c>, <c>claude-sonnet-5-5</c>).</summary>
     public string Model { get; set; } = "";
 
     /// <summary>Server URL (Ollama, OpenAI-compatible servers).</summary>
