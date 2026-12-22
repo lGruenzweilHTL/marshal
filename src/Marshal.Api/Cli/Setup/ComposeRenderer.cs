@@ -4,7 +4,7 @@ using System.Text;
 namespace Marshal.Api.Cli.Setup;
 
 /// <summary>
-/// The text of <c>compose.yaml</c> and the Caddyfile. Port 8080 is published in every way (Home Assistant and other clients with
+/// The text of <c>compose.yaml</c> and the Caddyfile. The plain HTTP port (8080 unless taken) is published in every way (Home Assistant and other clients with
 /// a token use it). The running instance only gets <c>config/</c> and its data volume: never <c>compose.yaml</c>,
 /// <c>update.sh</c> or the <c>secrets/</c> folder (its secrets arrive as Docker secrets, one file each).
 /// </summary>
@@ -13,6 +13,9 @@ internal static class ComposeRenderer
     public const string Image = "ghcr.io/lgruenzweilhtl/marshal";
     public const string CaddyImage = "caddy:2";
     public const string CaddyfilePath = "caddy/Caddyfile";
+
+    /// <summary>The port of Marshal's plain HTTP inside the container.</summary>
+    public const int ContainerHttpPort = 8080;
 
     /// <summary>The port of Marshal's own HTTPS inside the container.</summary>
     public const int ContainerHttpsPort = 8443;
@@ -32,9 +35,9 @@ internal static class ComposeRenderer
                 image: {Image}:{tag}
                 restart: unless-stopped
                 ports:
-                  - "8080:8080"
 
             """);
+        text.Append(CultureInfo.InvariantCulture, $"      - \"{a.HttpPort}:{ContainerHttpPort}\"\n");
         if (a.LocalCertificate)
             text.Append(CultureInfo.InvariantCulture, $"      - \"{a.HttpsPort}:{ContainerHttpsPort}\"\n");
         text.Append("""

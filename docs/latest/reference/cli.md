@@ -62,6 +62,7 @@ The wizard asks in this order, and every question has a default. An answer is ch
 | `haUrl` | always | none (skipped) | The Home Assistant URL. |
 | `reach` | always | `lan` | How you open Marshal: `lan` (Marshal serves HTTPS itself with its own certificate), `domain` (adds Caddy with a public certificate) or `proxy` (your existing reverse proxy). Always sets `notifications.publicUrl`. |
 | `hostAddress`, `httpsPort` | `lan` | detected address, first free port from `8443` | The address in the certificate and the HTTPS port on the host. Port `8080` stays published in every way. |
+| `httpPort` | port `8080` is in use on the host | first free port from `8080` | The host port of the plain HTTP address for Home Assistant and other clients with a token. The container's port stays `8080`. |
 | `publicDomain` | `domain`, `proxy` | none | The domain (for `proxy` also a full `https://` URL with a path). Sets the passkey domain for the local login when it is a real name. |
 | `proxyLocation` | `proxy` | `host` | Where the proxy runs: `host`, `container` or `machine`. Marshal trusts only the address that follows from it. |
 | `proxyNetwork`, `proxySubnet` | `container` | none | The Docker network of the proxy and, if the installer does not know it, its subnet. |

@@ -24,7 +24,7 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
                                                [--secret <name>=@<file> | --secret <name>=-]...
         Answers: language, provider, model-endpoint, fast-model, standard-model, embedding-source (same, bundled or other),
                  embedding-provider, embedding-endpoint, embedding-model, ha-url,
-                 reach (lan, domain or proxy), https-port, public-domain, proxy-location (host, container or machine), proxy-network,
+                 reach (lan, domain or proxy), http-port, https-port, public-domain, proxy-location (host, container or machine), proxy-network,
                  proxy-subnet, proxy-address, login-provider, oidc-authority, oidc-client-id, oidc-admin-group, demo, searxng-url.
                  --public-domain without --reach means --reach domain; with --trusted-proxies (still accepted) it means a proxy
                  on another machine at those addresses.
@@ -131,7 +131,7 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
             reporter.Note(SetupNoteKind.Info, $"  {step++}. Pull the models: {string.Join(" && ", models.Select(model => $"docker compose exec ollama ollama pull {model}"))}");
         }
 
-        reporter.Note(SetupNoteKind.Info, $"  {step++}. Open http://<this host>:8080/ and set up the admin account.");
+        reporter.Note(SetupNoteKind.Info, string.Create(CultureInfo.InvariantCulture, $"  {step++}. Open http://<this host>:{answers.HttpPort}/ and set up the admin account."));
         if (answers.HaUrl.Length > 0)
             reporter.Note(SetupNoteKind.Info, $"  {step}. Connect Home Assistant: https://lgruenzweilhtl.github.io/marshal/getting-started/connect-home-assistant/");
         reporter.End("Marshal is set up.");

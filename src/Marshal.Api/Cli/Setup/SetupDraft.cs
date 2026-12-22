@@ -66,6 +66,9 @@ internal sealed record SetupDraft
 
     // ---- ... and what follows from them, which the files are written from.
 
+    /// <summary>The host port of Marshal's plain HTTP for clients with a token (Home Assistant); the container's is always 8080.</summary>
+    public int HttpPort { get; set; } = 8080;
+
     /// <summary>The host port that serves Marshal's own HTTPS (<c>lan</c>); the container's is always 8443.</summary>
     public int HttpsPort { get; set; } = 8443;
 

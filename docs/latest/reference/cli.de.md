@@ -62,6 +62,7 @@ Der Assistent fragt in dieser Reihenfolge, und jede Frage hat einen Vorschlag. E
 | `haUrl` | immer | keiner (übersprungen) | Die URL von Home Assistant. |
 | `reach` | immer | `lan` | Wie du Marshal öffnest: `lan` (Marshal liefert HTTPS mit eigenem Zertifikat), `domain` (ergänzt Caddy mit öffentlichem Zertifikat) oder `proxy` (dein vorhandener Reverse-Proxy). Setzt immer `notifications.publicUrl`. |
 | `hostAddress`, `httpsPort` | `lan` | erkannte Adresse, erster freier Port ab `8443` | Die Adresse im Zertifikat und der HTTPS-Port am Host. Port `8080` bleibt in jedem Fall veröffentlicht. |
+| `httpPort` | Port `8080` ist am Host belegt | erster freier Port ab `8080` | Der Host-Port der HTTP-Adresse für Home Assistant und andere Clients mit Token. Der Port im Container bleibt `8080`. |
 | `publicDomain` | `domain`, `proxy` | keiner | Die Domain (bei `proxy` auch eine vollständige `https://`-URL mit Pfad). Setzt bei einem echten Namen die Passkey-Domain der lokalen Anmeldung. |
 | `proxyLocation` | `proxy` | `host` | Wo der Proxy läuft: `host`, `container` oder `machine`. Marshal vertraut nur der Adresse, die sich daraus ergibt. |
 | `proxyNetwork`, `proxySubnet` | `container` | keiner | Das Docker-Netz des Proxys und, falls der Installer es nicht kennt, sein Subnetz. |

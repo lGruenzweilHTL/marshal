@@ -262,6 +262,17 @@ public sealed class InitCommandTests : IDisposable
     }
 
     [Fact]
+    public void HttpPort_IsPrintedInTheNextSteps_AndWritten()
+    {
+        Assert.Equal(0, Command().Run(["--out", _out, "--non-interactive", "--used-ports", "8080", "--http-port", "8082"]));
+
+        Assert.Contains("8082:8080", File.ReadAllText(Path.Combine(_out, "compose.yaml")), StringComparison.Ordinal);
+        string output = _terminal.Output;
+        Assert.Contains(":8082/", output, StringComparison.Ordinal);
+        Assert.DoesNotContain(":8080/", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void HostGid_NeedsANumber()
     {
         Assert.Equal(2, Command().Run(["--out", _out, "--non-interactive", "--host-gid", "staff"]));

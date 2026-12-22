@@ -16,7 +16,7 @@ internal sealed class ReachStep(HostFacts host) : ISetupStep
     private const string Domain = "domain";
     private const string Proxy = "proxy";
     private const int ContainerHttpsPort = 8443;
-    private const int PlainHttpPort = 8080;
+    private const int DefaultHttpPort = 8080;
 
     private static readonly SetupChoice[] _ways =
     [
@@ -47,13 +47,21 @@ internal sealed class ReachStep(HostFacts host) : ISetupStep
                 Hint = "browsers use it; the certificate covers it. Empty: only localhost and the host name",
                 Validate = ValidateAddress,
             }, value => draft.HostAddress = value),
+        () => !host.UsedPorts.Contains(DefaultHttpPort) && draft.HttpPort == DefaultHttpPort
+            ? SetupPart.Skip
+            : SetupFlow.Ask(prompter, new SetupQuestion("httpPort", "HTTP port on this host")
+            {
+                Default = (host.UsedPorts.Contains(draft.HttpPort) ? FreePort(DefaultHttpPort, except: draft.HttpsPort) : draft.HttpPort).ToString(CultureInfo.InvariantCulture),
+                Hint = $"port {DefaultHttpPort} is in use on this host; Home Assistant and other clients with a token reach Marshal on the port you choose (the container's stays {DefaultHttpPort})",
+                Validate = value => ValidateHttpPort(value, draft),
+            }, value => draft.HttpPort = int.Parse(value, CultureInfo.InvariantCulture)),
         () => draft.Reach != Lan
             ? SetupPart.Skip
             : SetupFlow.Ask(prompter, new SetupQuestion("httpsPort", "HTTPS port on this host")
             {
-                Default = (draft.HttpsPort != ContainerHttpsPort || !host.UsedPorts.Contains(ContainerHttpsPort) ? draft.HttpsPort : FreePort(ContainerHttpsPort)).ToString(CultureInfo.InvariantCulture),
-                Hint = "the port of the address you open; port 8080 stays for Home Assistant and other clients with a token",
-                Validate = ValidatePort,
+                Default = (host.UsedPorts.Contains(draft.HttpsPort) || draft.HttpsPort == draft.HttpPort ? FreePort(ContainerHttpsPort, except: draft.HttpPort) : draft.HttpsPort).ToString(CultureInfo.InvariantCulture),
+                Hint = $"the port of the address you open; port {draft.HttpPort.ToString(CultureInfo.InvariantCulture)} stays for Home Assistant and other clients with a token",
+                Validate = value => ValidatePort(value, draft),
             }, value => draft.HttpsPort = int.Parse(value, CultureInfo.InvariantCulture)),
         () => draft.Reach == Lan
             ? SetupPart.Skip
@@ -87,6 +95,8 @@ internal sealed class ReachStep(HostFacts host) : ISetupStep
     {
         yield return new(Id, "Opened at", draft.PublicUrl);
         yield return new(Id, "How", _ways.First(choice => choice.Value == draft.Reach).Label);
+        if (draft.HttpPort != DefaultHttpPort)
+            yield return new(Id, "HTTP port (clients with a token)", draft.HttpPort.ToString(CultureInfo.InvariantCulture));
         if (draft.TrustedProxies.Count > 0)
             yield return new(Id, "Trusted proxies", string.Join(", ", draft.TrustedProxies));
     }
@@ -145,13 +155,24 @@ internal sealed class ReachStep(HostFacts host) : ISetupStep
             ? null
             : $"{value} is not an IPv4 address such as 192.168.1.20.";
 
-    private string? ValidatePort(string value)
+    private string? ValidatePort(string value, SetupDraft draft)
     {
         if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int port) || port is < 1 or > 65535)
             return "Enter a port number from 1 to 65535.";
-        if (port == PlainHttpPort)
-            return $"Port {PlainHttpPort} is Marshal's plain HTTP port; choose another one for HTTPS.";
+        if (port == draft.HttpPort)
+            return $"Port {port} is Marshal's plain HTTP port; choose another one for HTTPS.";
         return host.UsedPorts.Contains(port) ? $"Port {port} is in use on this host (checked by the installer). Choose another one." : null;
+    }
+
+    private string? ValidateHttpPort(string value, SetupDraft draft)
+    {
+        if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int port) || port is < 1 or > 65535)
+            return "Enter a port number from 1 to 65535.";
+        if (host.UsedPorts.Contains(port))
+            return $"Port {port} is in use on this host (checked by the installer). Choose another one.";
+        if (draft.Reach == Lan && port == draft.HttpsPort)
+            return $"Port {port} is the HTTPS port; choose another one.";
+        return draft.Reach == Domain && WebPorts.Contains(port) ? $"Port {port} is one of the ports of the bundled Caddy (80 and 443). Choose another one." : null;
     }
 
     private static string? ValidateDomainOrUrl(string value) =>
@@ -162,10 +183,10 @@ internal sealed class ReachStep(HostFacts host) : ISetupStep
     private static string? ValidateSubnet(string value) =>
         HostFacts.Parse(new Dictionary<string, string> { ["networks"] = "x=" + value }).IsSuccess ? null : $"{value} is not a subnet such as 172.20.0.0/16.";
 
-    private int FreePort(int start)
+    private int FreePort(int start, int except)
     {
         int port = start;
-        while (host.UsedPorts.Contains(port) || port == PlainHttpPort)
+        while (host.UsedPorts.Contains(port) || port == except)
             port++;
         return port;
     }
@@ -174,6 +195,8 @@ internal sealed class ReachStep(HostFacts host) : ISetupStep
     private void Plan(SetupDraft draft, ISetupPrompter prompter)
     {
         draft.HostTimeZone = host.TimeZone;
+        if (draft.HttpPort != DefaultHttpPort)
+            prompter.Note(SetupNoteKind.Info, $"Port {DefaultHttpPort} is in use on this host: Marshal's plain HTTP port (Home Assistant and other clients with a token) is {draft.HttpPort.ToString(CultureInfo.InvariantCulture)}.");
         draft.LocalCertificate = false;
         draft.LocalNames = [];
         draft.CaddyDomain = "";
@@ -231,7 +254,7 @@ internal sealed class ReachStep(HostFacts host) : ISetupStep
                 // A proxy outside Docker connects through the published port: Marshal sees the gateway of its network.
                 draft.PinnedSubnet = host.Subnet;
                 draft.TrustedProxies = [HostFacts.Gateway(host.Subnet)];
-                prompter.Note(SetupNoteKind.Warning, "A proxy on this host reaches Marshal through the Docker gateway, so Marshal trusts that address. With Docker Desktop or rootless Docker every client of port 8080 looks like the gateway; the bundled Caddy avoids that.");
+                prompter.Note(SetupNoteKind.Warning, "A proxy on this host reaches Marshal on its published HTTP port through the Docker gateway, so Marshal trusts that address. With Docker Desktop or rootless Docker every client of the plain HTTP port looks like the gateway; the bundled Caddy avoids that.");
                 break;
         }
     }

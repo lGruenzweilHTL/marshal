@@ -80,6 +80,81 @@ public sealed class ReachStepTests
     }
 
     [Fact]
+    public void HttpPort_IsOnlyAskedWhen8080IsTaken_WithTheFirstFreePortAsTheDefault()
+    {
+        var free = new ScriptedSetupPrompter();
+        Assert.Equal(8080, Run(free).HttpPort);
+        Assert.DoesNotContain("httpPort", free.Asked);
+
+        var taken = new ScriptedSetupPrompter();
+        SetupDraft draft = Run(taken, _host with { UsedPorts = [8080, 8081] });
+
+        Assert.Equal(["reach", "hostAddress", "httpPort", "httpsPort"], taken.Asked.SkipWhile(id => id != "reach").Take(4));
+        Assert.Equal("8082", taken.Questions["httpPort"].Default);
+        Assert.Equal(8082, draft.HttpPort);
+        Assert.Contains(taken.Notes, note => note.Kind == SetupNoteKind.Info && note.Text.Contains("8082", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("8080", "in use")]
+    [InlineData("0", "port number")]
+    [InlineData("many", "port number")]
+    public void HttpPort_ATakenOrWrongAnswerIsRefused(string answer, string reason)
+    {
+        ScriptedSetupPrompter prompter = new ScriptedSetupPrompter().Script("httpPort", answer, "8090");
+
+        SetupDraft draft = Run(prompter, _host with { UsedPorts = [8080] });
+
+        Assert.Contains(prompter.Notes, note => note.Kind == SetupNoteKind.Error && note.Text.Contains(reason, StringComparison.Ordinal));
+        Assert.Equal(8090, draft.HttpPort);
+    }
+
+    [Fact]
+    public void HttpPort_TheHttpsPortMustDifferFromIt()
+    {
+        ScriptedSetupPrompter prompter = new ScriptedSetupPrompter().Script("httpPort", "8444").Script("httpsPort", "8444", "8445");
+
+        SetupDraft draft = Run(prompter, _host with { UsedPorts = [8080] });
+
+        Assert.Contains(prompter.Notes, note => note.Kind == SetupNoteKind.Error && note.Text.Contains("8444", StringComparison.Ordinal));
+        Assert.Equal((8444, 8445), (draft.HttpPort, draft.HttpsPort));
+    }
+
+    [Fact]
+    public void HttpPort_CannotBeThePortOfTheHttpsAddress()
+    {
+        ScriptedSetupPrompter prompter = new ScriptedSetupPrompter().Script("httpPort", "8443", "8090");
+
+        SetupDraft draft = Run(prompter, _host with { UsedPorts = [8080] });
+
+        Assert.Contains(prompter.Notes, note => note.Kind == SetupNoteKind.Error && note.Text.Contains("HTTPS port", StringComparison.Ordinal));
+        Assert.Equal((8090, 8443), (draft.HttpPort, draft.HttpsPort));
+    }
+
+    [Fact]
+    public void HttpPort_WithTheBundledProxy_CannotBeTheWebPorts()
+    {
+        ScriptedSetupPrompter prompter = new ScriptedSetupPrompter().Script("reach", "domain").Script("publicDomain", "marshal.example.com").Script("httpPort", "443", "8090");
+
+        SetupDraft draft = Run(prompter, _host with { UsedPorts = [8080] });
+
+        Assert.Equal(8090, draft.HttpPort);
+        Assert.Contains(prompter.Notes, note => note.Kind == SetupNoteKind.Error && note.Text.Contains("443", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void HttpPort_IsInTheReview_OnlyWhenItIsNot8080()
+    {
+        var plain = new ScriptedSetupPrompter();
+        Run(plain);
+        Assert.DoesNotContain(plain.Reviews[0], line => line.Label.Contains("HTTP port", StringComparison.Ordinal));
+
+        var moved = new ScriptedSetupPrompter();
+        Run(moved, _host with { UsedPorts = [8080] });
+        Assert.Equal("8081", Assert.Single(moved.Reviews[0], line => line.Label.Contains("HTTP port", StringComparison.Ordinal)).Value);
+    }
+
+    [Fact]
     public void Lan_TheDefaultPortIsTheFirstFreeOne()
     {
         var prompter = new ScriptedSetupPrompter();

@@ -80,6 +80,20 @@ public sealed class SetupReachRenderTests
         Assert.NotEmpty(result.Config["notifications:publicUrl"]!);
     }
 
+    [Theory]
+    [MemberData(nameof(Ways))]
+    public void EveryWay_PublishesTheChosenHttpPort_ForTheContainersPort8080(string way)
+    {
+        Result result = Install(For(way), _host with { UsedPorts = [8080] });
+
+        YamlMappingNode marshal = Map(Map(result.Compose, "services"), "marshal");
+        Assert.Contains("8081:8080", Texts(Child(marshal, "ports")));
+        Assert.DoesNotContain("8080:8080", Texts(Child(marshal, "ports")));
+        // Caddy reaches the container's port inside the network.
+        if (way == "domain")
+            Assert.Contains("reverse_proxy marshal:8080", result.Files["caddy/Caddyfile"].Content, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Lan_PublishesTheHttpsPortAndEnablesTheCertificate()
     {
