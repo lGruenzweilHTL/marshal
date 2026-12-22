@@ -32,6 +32,19 @@ public sealed class SpaHostingTests
         Assert.Equal("no-cache", response.Headers.CacheControl?.ToString());
     }
 
+    [Theory]
+    [InlineData("/system/config/edit/marshal.yaml")]
+    [InlineData("/system/config/edit/skills/briefing-format/SKILL.md")]
+    public async Task ConfigEditorDeepLink_WithAFileName_ReturnsTheEntryPage(string path)
+    {
+        using MarshalApiFactory factory = await WithSpaAsync();
+
+        HttpResponseMessage response = await factory.CreateClient().GetAsync(path, Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("marshal-spa", await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Root_ReturnsTheEntryPage()
     {
