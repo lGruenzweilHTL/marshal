@@ -77,7 +77,9 @@ internal sealed class SetupChange(IYamlPatcher patcher, ISetupWriter writer, str
         foreach (string name in old.Secrets.Keys.Except(updated.Secrets.Keys, StringComparer.Ordinal).Order(StringComparer.Ordinal))
             notes.Add($"secrets/{name} is no longer used; delete it when you like.");
 
-        if (writes.Count == 0)
+        // The config editor needs the folder as it is now, not only the files that change: its group and write mode.
+        bool share = updated.ConfigEditor && (!old.ConfigEditor || old.ConfigGroup != updated.ConfigGroup);
+        if (writes.Count == 0 && !share)
             return new SetupChangeResult([], notApplied, notes, null);
 
         string backup = Backup(existing);
@@ -93,6 +95,17 @@ internal sealed class SetupChange(IYamlPatcher patcher, ISetupWriter writer, str
 
             changed.Add(what);
             notes.AddRange(written.Value);
+        }
+
+        if (share)
+        {
+            Result<IReadOnlyList<string>> shared = writer.ShareTree("config");
+            if (shared.IsFailure)
+                notApplied.Add($"config/ could not be given to the config editor: {shared.Error.Message}");
+            else if (shared.Value.Count > 0)
+                notApplied.AddRange(shared.Value.Select(note => $"The config editor cannot save yet. {note}"));
+            else
+                changed.Add($"config/ (group {updated.ConfigGroup} with write access for the config editor)");
         }
 
         notApplied.AddRange(ReadBack(patch, writes));

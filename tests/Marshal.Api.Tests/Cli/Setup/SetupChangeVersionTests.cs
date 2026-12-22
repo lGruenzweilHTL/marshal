@@ -253,4 +253,61 @@ public sealed class SetupChangeVersionTests : IDisposable
         Assert.True(exit == 0, terminal.Output);
         return exit;
     }
+
+    [Fact]
+    public void AReadOnlyCompose_StillTellsTheGroupOfConfig()
+    {
+        RunInit("--config-editor", "no");
+
+        SetupDraft draft = SetupStateReader.Read(_out).Value.Draft;
+
+        Assert.False(draft.ConfigEditor);
+        Assert.Equal(1000, draft.HostGid);
+    }
+
+    [Fact]
+    public void TurningTheEditorOn_OfAReadOnlyInstall_IsAnUneditedComposeAndSharesTheTree()
+    {
+        RunInit("--config-editor", "no");
+
+        int exit = RunInit("--config-editor", "yes");
+
+        Assert.Equal(0, exit);
+        Assert.False(File.Exists(Path.Combine(_out, "compose.yaml.new")));
+        Assert.Contains("./config:/config:rw", File.ReadAllText(Path.Combine(_out, "compose.yaml")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WhenTheGroupCannotBeSet_TheEditorIsReportedNotApplied_WithTheCommand()
+    {
+        RunInit("--config-editor", "no");
+        ExistingInstall existing = SetupStateReader.Read(_out).Value;
+        SetupDraft updated = SetupStateReader.Read(_out).Value.Draft;
+        updated.ConfigEditor = true;
+        var writer = new FileSetupWriter(_out, null, ImageUser.Fallback, (_, _, _) => false, 1000);
+        var applier = new SetupChange(new YamlTextPatcher(), writer, _out, _example, _templates, () => DateTime.UnixEpoch);
+
+        SetupChangeResult result = applier.Apply(existing, updated).Value;
+
+        string problem = Assert.Single(result.NotApplied, text => text.Contains("config editor cannot save", StringComparison.Ordinal));
+        Assert.Contains("sudo chown -R :1000", problem, StringComparison.Ordinal);
+        Assert.Contains("chmod -R g+w", problem, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ChangingTheGroup_WithTheEditorOn_SharesTheTreeAgain()
+    {
+        RunInit();
+        var chowned = new List<string>();
+        ExistingInstall existing = SetupStateReader.Read(_out).Value;
+        SetupDraft updated = SetupStateReader.Read(_out).Value.Draft;
+        updated.HostGid = 2000;
+        var writer = new FileSetupWriter(_out, null, ImageUser.Fallback, (path, _, gid) => { chowned.Add($"{path}:{gid}"); return true; }, 2000);
+        var applier = new SetupChange(new YamlTextPatcher(), writer, _out, _example, _templates, () => DateTime.UnixEpoch);
+
+        SetupChangeResult result = applier.Apply(existing, updated).Value;
+
+        Assert.Empty(result.NotApplied);
+        Assert.Contains($"{Path.Combine(_out, "config", "marshal.yaml")}:2000", chowned);
+    }
 }

@@ -19,4 +19,13 @@ public sealed class InMemorySetupWriter : ISetupWriter
         Files[file.Path] = file;
         return Result.Success<IReadOnlyList<string>>([]);
     }
+
+    /// <summary>The folders passed to <see cref="ShareTree"/>.</summary>
+    public List<string> Shared { get; } = [];
+
+    public Result<IReadOnlyList<string>> ShareTree(string folder)
+    {
+        Shared.Add(folder);
+        return Result.Success<IReadOnlyList<string>>([]);
+    }
 }

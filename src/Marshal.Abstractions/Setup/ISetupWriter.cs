@@ -13,4 +13,11 @@ public interface ISetupWriter
     /// exists and <paramref name="overwrite"/> is false. The result lists what could not be done exactly (an owner that needs root).
     /// </summary>
     Result<IReadOnlyList<string>> Write(SetupFile file, bool overwrite);
+
+    /// <summary>
+    /// Gives the folder at the relative <paramref name="folder"/> and everything below it to the shared group with group write (folders
+    /// also setgid), so the config editor of the web UI can save there. The result lists what could not be done (an owner that needs root),
+    /// each with the command to run; an empty list means all done.
+    /// </summary>
+    Result<IReadOnlyList<string>> ShareTree(string folder);
 }

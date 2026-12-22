@@ -38,7 +38,7 @@ internal static partial class SetupStateReader
             return new Error("setup.unreadable", "compose.yaml or config/marshal.yaml is not valid YAML; fix it, then run the installer again.", ErrorType.Validation);
 
         var draft = new SetupDraft { FromInstall = true };
-        ReadCompose(compose, draft);
+        ReadCompose(compose, composeText, draft);
         ReadSecrets(root, compose, draft);
         ReadModels(config, draft);
         ReadReach(root, compose, config, draft);
@@ -95,7 +95,7 @@ internal static partial class SetupStateReader
         draft.PathBase = config.Text("http.pathBase");
     }
 
-    private static void ReadCompose(ConfigDocument compose, SetupDraft draft)
+    private static void ReadCompose(ConfigDocument compose, string composeText, SetupDraft draft)
     {
         foreach (string port in compose.List("services.marshal.ports"))
         {
@@ -111,6 +111,8 @@ internal static partial class SetupStateReader
 
         draft.ConfigEditor = compose.List("services.marshal.volumes").Any(volume => volume.StartsWith("./config:/config", StringComparison.Ordinal) && volume.EndsWith(":rw", StringComparison.Ordinal));
         draft.HostGid = compose.List("services.marshal.group_add").Select(group => int.TryParse(group, out int gid) ? gid : 0).FirstOrDefault();
+        if (draft.HostGid == 0 && !draft.ConfigEditor && ReadOnlyGroup().Match(composeText) is { Success: true } comment && int.TryParse(comment.Groups[1].Value, out int commented) && commented != ImageUser.Fallback.Gid)
+            draft.HostGid = commented;
         draft.OllamaGpu = compose.Has("services.ollama.deploy.resources.reservations.devices");
         foreach ((string name, ConfigDocument network) in compose.Entries("networks"))
         {
@@ -183,6 +185,10 @@ internal static partial class SetupStateReader
 
     [GeneratedRegex(@"^\s+image:\s*ghcr\.io/lgruenzweilhtl/marshal:(\S+)\s*$", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex ImageLine();
+
+    // The recipe in the comment of a read-only config volume names the group the folder belongs to.
+    [GeneratedRegex(@"chown -R :(\d+) config", RegexOptions.CultureInvariant)]
+    private static partial Regex ReadOnlyGroup();
 
     [GeneratedRegex(@"^# Written by `marshal init` for Marshal (\S+)\. ", RegexOptions.CultureInvariant)]
     private static partial Regex WrittenByLine();

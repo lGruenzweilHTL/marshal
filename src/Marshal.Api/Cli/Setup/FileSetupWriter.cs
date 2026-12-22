@@ -58,6 +58,37 @@ internal sealed class FileSetupWriter(string root, int? hostUid, ImageUser image
         return notes;
     }
 
+    public Result<IReadOnlyList<string>> ShareTree(string folder)
+    {
+        string top = Resolve(folder);
+        if (!top.StartsWith(_root + Path.DirectorySeparatorChar, StringComparison.Ordinal) || !Directory.Exists(top))
+            return Result.Failure<IReadOnlyList<string>>(new Error("setup.path", $"{folder} is not a folder of the output folder.", ErrorType.Validation));
+
+        int uid = hostUid ?? SystemOwnership.KeepOwner;
+        bool failed = false;
+        foreach (string path in new[] { top }.Concat(Directory.EnumerateFileSystemEntries(top, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)))
+        {
+            bool directory = Directory.Exists(path);
+            try
+            {
+                failed |= !chown(path, uid, SharedGroup);
+
+                // After the owner: a change of owner can clear setgid.
+                File.SetUnixFileMode(path, directory ? GroupWritableDirectory : File.GetUnixFileMode(path) | UnixFileMode.GroupRead | UnixFileMode.GroupWrite);
+            }
+            catch (Exception failure) when (failure is UnauthorizedAccessException or IOException)
+            {
+                failed = true;
+            }
+        }
+
+        string relative = Path.GetRelativePath(_root, top);
+        IReadOnlyList<string> notes = failed
+            ? [$"Could not give {relative}/ to group {SharedGroup} with group write; run: sudo chown -R {SystemOwnership.Spec(uid, SharedGroup)} {top} && sudo chmod -R g+w {top} && sudo find {top} -type d -exec chmod g+s {{}} +"]
+            : [];
+        return Result.Success(notes);
+    }
+
     private string Resolve(string path) => Path.GetFullPath(Path.Combine(_root, path));
 
     private void CreateFolders(string folder, bool isSecretFolder, List<string> notes)
