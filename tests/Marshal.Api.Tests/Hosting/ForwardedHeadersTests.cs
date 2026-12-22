@@ -125,9 +125,8 @@ public sealed class ForwardedHeadersTests
 
     [Theory]
     [InlineData("http:trustedProxies:0", "10.0.0.0/8", null)]
-    [InlineData("http:trustForwardedHeaders", "false", "http:trustedProxies:0")]
     [InlineData("auth:providers:0:serverDomain", "marshal.example.com", "http:trustedProxies:0")]
-    public async Task Health_ProxiesDomainOrTrustOff_DoesNotWarnDespiteSighting(string key, string value, string? clear)
+    public async Task Health_UntrustedPeerWithProxiesOrDomain_StillWarnsNamingThePeer(string key, string value, string? clear)
     {
         var extra = new Dictionary<string, string?> { [key] = value };
         if (clear is not null)
@@ -135,7 +134,59 @@ public sealed class ForwardedHeadersTests
         using MarshalApiFactory factory = LocalFactory(IPAddress.Parse("192.168.5.5"), extra);
         await PingAsync(factory);
 
+        HealthWarning warning = Assert.Single(await WarningsAsync(factory), warning => warning.Code == "http.forwarded_headers_unconfigured");
+        Assert.Contains("192.168.5.5", warning.Message.En, StringComparison.Ordinal);
+        Assert.Contains("192.168.5.5", warning.Message.De, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Health_TrustOff_DoesNotWarnDespiteHeaders()
+    {
+        using MarshalApiFactory factory = LocalFactory(IPAddress.Parse("192.168.5.5"), new() { ["http:trustForwardedHeaders"] = "false", ["http:trustedProxies:0"] = null });
+        await PingAsync(factory);
+
         Assert.DoesNotContain(await WarningsAsync(factory), warning => warning.Code == "http.forwarded_headers_unconfigured");
+    }
+
+    [Fact]
+    public void Observer_LogsEachNewPeerOnce_NamingPeerAndSettingButNoHeaderValue()
+    {
+        var log = new CapturingLogger<ForwardedHeadersObserver>();
+        var observer = new ForwardedHeadersObserver(TimeProvider.System, log);
+
+        observer.Record(IPAddress.Parse("172.21.0.1"));
+        observer.Record(IPAddress.Parse("172.21.0.1"));
+        observer.Record(IPAddress.Parse("172.21.0.7"));
+
+        Assert.Equal(2, log.Messages.Count);
+        Assert.Contains("172.21.0.1", log.Messages[0], StringComparison.Ordinal);
+        Assert.Contains("http.trustedProxies", log.Messages[0], StringComparison.Ordinal);
+        Assert.Equal(["172.21.0.1", "172.21.0.7"], observer.Sightings.Select(sighting => sighting.Peer.ToString()));
+    }
+
+    [Fact]
+    public void Observer_ManyPeers_StaysBoundedAndDoesNotFloodTheLog()
+    {
+        var log = new CapturingLogger<ForwardedHeadersObserver>();
+        var observer = new ForwardedHeadersObserver(TimeProvider.System, log);
+
+        for (int index = 1; index <= 200; index++)
+            observer.Record(IPAddress.Parse($"203.0.113.{index}"));
+
+        Assert.True(observer.Sightings.Count <= 8);
+        Assert.True(log.Messages.Count <= 9);
+    }
+
+    private sealed class CapturingLogger<T> : Microsoft.Extensions.Logging.ILogger<T>
+    {
+        public List<string> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Messages.Add(formatter(state, exception));
     }
 
     private static async Task PingAsync(MarshalApiFactory factory, string header = "X-Forwarded-For", string value = "203.0.113.5", bool withForwardedHeaders = true)

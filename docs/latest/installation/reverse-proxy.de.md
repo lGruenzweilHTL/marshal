@@ -32,7 +32,7 @@ http:
 
 Die Adresse findest du mit `docker network inspect <Netz>` (das Subnetz) oder als LAN-Adresse des Proxy-Hosts. Ein Eintrag ist eine IP-Adresse oder ein CIDR-Netz; ein falscher Eintrag stoppt den Start.
 
-Ohne den passenden Eintrag sieht Marshal einfaches http: Browser-Sitzungen schlagen mit `auth.https_required` fehl, und `GET /api/v1/system/health` zeigt die Warnung `http.forwarded_headers_unconfigured` (mit der Adresse des Proxys), sobald eine Anfrage mit Forwarded-Headern von einer nicht vertrauenswürdigen Adresse eintrifft und solange weder `http.trustedProxies` noch der `serverDomain` des `local`-Anbieters gesetzt ist. Ohne Proxy treffen solche Header nie ein, dann gibt es keine Warnung.
+Ohne den passenden Eintrag sieht Marshal einfaches http: Browser-Sitzungen schlagen mit `auth.https_required` fehl. Das Log und `GET /api/v1/system/health` (Warnung `http.forwarded_headers_unconfigured`) nennen dann die Adresse, von der der Proxy verbindet; genau diese Adresse oder ihr Netz gehört in `http.trustedProxies`. Das gilt auch, wenn `http.trustedProxies` oder ein `serverDomain` schon gesetzt ist: die Warnung heißt, dass der Eintrag nicht passt. Ohne Proxy treffen solche Header nie ein, dann gibt es keine Warnung.
 
 > [!WARNING]
 > **Update.** Frühere Versionen vertrauten Forwarded-Headern von jedem Absender. Nach dem Update braucht ein Proxy in einem anderen Container oder auf einem anderen Host seinen Eintrag in `http.trustedProxies`, sonst scheitert die Anmeldung mit `auth.https_required`. Ein Proxy auf Loopback, etwa der Vite-Entwicklungsserver, funktioniert weiter.

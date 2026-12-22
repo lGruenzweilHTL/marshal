@@ -3,7 +3,6 @@ using Marshal.Abstractions.Health;
 using Marshal.Abstractions.Mcp;
 using Marshal.Abstractions.Skills;
 using Marshal.Abstractions.Templates;
-using Marshal.Api.Auth;
 using Marshal.Api.Hosting;
 using Marshal.Core.Configuration;
 using Marshal.Core.Guard;
@@ -148,21 +147,22 @@ internal sealed class ModelWarnings(IOptions<Marshal.Core.Models.ModelRoutingOpt
 }
 
 /// <summary>
-/// <c>http.forwarded_headers_unconfigured</c>: forwarded headers are on, no proxy is trusted besides loopback and no passkey
-/// domain is pinned, and a request actually carried <c>X-Forwarded-*</c> headers from an untrusted peer (so they were ignored).
+/// <c>http.forwarded_headers_unconfigured</c>: forwarded headers are on and a request carried <c>X-Forwarded-*</c> headers from
+/// an untrusted peer (so they were ignored). Names the peers, never the header values; shown whatever else is configured.
 /// </summary>
-internal sealed class HttpWarnings(IOptions<HttpOptions> http, IOptions<AuthOptions> auth, IForwardedHeadersObserver observer) : IHealthWarningProvider
+internal sealed class HttpWarnings(IOptions<HttpOptions> http, IForwardedHeadersObserver observer) : IHealthWarningProvider
 {
     public ValueTask<IReadOnlyList<HealthCondition>> GetConditionsAsync(CancellationToken cancellationToken)
     {
-        bool domainSet = auth.Value.Providers.Any(provider => provider.Type == LoginProviderOptions.LocalType && !string.IsNullOrWhiteSpace(provider.ServerDomain));
-        ForwardedHeadersSighting? sighting = observer.FirstSighting;
-        return ValueTask.FromResult<IReadOnlyList<HealthCondition>>(sighting is not null && http.Value.TrustForwardedHeaders && http.Value.TrustedProxies.Count == 0 && !domainSet
-            ?
+        IReadOnlyList<ForwardedHeadersSighting> sightings = observer.Sightings;
+        if (sightings.Count == 0 || !http.Value.TrustForwardedHeaders)
+            return ValueTask.FromResult<IReadOnlyList<HealthCondition>>([]);
+
+        string peers = string.Join(", ", sightings.Select(sighting => sighting.Peer.ToString()));
+        return ValueTask.FromResult<IReadOnlyList<HealthCondition>>(
             [new HealthCondition("http", "http.forwarded_headers_unconfigured", HealthSeverity.Warning,
                 new HealthText(
-                    $"Weitergeleitete Header von {sighting.Peer} wurden ignoriert, weil die Adresse nicht vertraut wird. Hinter einem Reverse Proxy auf dieser Adresse http.trustedProxies setzen.",
-                    $"Forwarded headers from {sighting.Peer} were ignored because the address is not trusted. If that is your reverse proxy, set http.trustedProxies."), "/system/config")]
-            : []);
+                    $"Weitergeleitete Header von {peers} wurden ignoriert, weil die Adresse nicht vertraut wird. Hinter einem Reverse Proxy auf dieser Adresse http.trustedProxies setzen.",
+                    $"Forwarded headers from {peers} were ignored because the address is not trusted. If that is your reverse proxy, set http.trustedProxies."), "/system/config")]);
     }
 }
