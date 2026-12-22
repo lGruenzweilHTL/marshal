@@ -4,10 +4,51 @@ All notable changes to Marshal are documented here. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+
+- `install.sh` now ends with a working Marshal: it detects the LAN address, time zone, NVIDIA runtime, free disk, memory and used ports, downloads the Ollama models with progress, starts Marshal, waits until it is healthy, opens every link it prints, runs `marshal check` and prints one summary with the links, the setup code, a token for Home Assistant and every open problem with its fix. Exit code `0` (all works), `2` (runs with open problems), `1` (does not run). `--secrets <folder>` passes secret files to an unattended install.
+- The setup wizard is a list of steps you can go back through (`Esc`, or `<` without a terminal) and ends with a review. It tests your answers (Home Assistant: reachable, certificate, token, administrator, MCP integration; model servers; services) and warns without ever blocking. A `localhost` address is changed to `host.docker.internal`.
+- Three ways to reach Marshal, asked once: only on the network (Marshal serves HTTPS itself on port 8443), through a domain (the installer adds Caddy) or behind an existing reverse proxy (the installer sets the trusted address from where the proxy runs). Port 8080 stays for Home Assistant and other clients with a token; `notifications.publicUrl` is always set.
+- Marshal's own HTTPS certificate: `http.localCertificate` makes a name-constrained root and a server certificate for your names and addresses in `/data/tls`, renews it 30 days before it ends without a restart and includes it in the backup. `marshal tls export` prints the root certificate for your devices.
+- Wizard questions for the models (found models as choices, where the embeddings run, a warning without an NVIDIA GPU or with too little disk, `vision` and prices for known Claude models) and for the config editor in the web UI (writable `config/`, shared with your user group).
+- A "connect more services" step: 3D printers, SearXNG, FreshRSS, CalDAV, notes, Seerr, Sonarr, Radarr, Jellyfin, GitHub, Proxmox, single sign-on next to the local login, other MCP servers over HTTP and a plugin quickstart. Mail, music, displays, webhooks and the coding executor are listed with a link.
+- Running the installer again changes settings: current values are the defaults, only changed keys are patched (comments and web UI edits stay), a backup goes to `backups/` first, and an edited `compose.yaml` is never overwritten (`compose.yaml.new` and the differing lines instead).
+- `marshal check` calls every configured model, the embedding model, Home Assistant, MCP servers with an HTTP address and the connected services once and prints one line per check with its fix. Exit code `2` when a check fails.
+- `marshal setup-code` creates the one-time code that claims the admin account.
+- `marshal init --upgrade`, run by `update.sh`, moves a 0.2.0 install to the new layout without questions.
+- `update.sh` also tests the links, runs `marshal check`, prints the setup code when the admin account does not exist yet, and reports open problems. They are warnings: the exit code stays `0` and nothing is rolled back.
+- Model option `maxOutputTokens` (default 16,000 for Anthropic). A reply that ends at the limit is marked as cut off in the final event, the history and the web chat.
+- Health warnings for models (`model.unreachable`, `model.unauthorized`, `model.missing`), checked about every five minutes with listing requests only, and `ha.mcp_not_exposed_only`.
+- Compose files get log rotation (10 MB, 3 files).
+- Docs: a page for the installer's questions, security notes for the first login, upgrade notes from 0.2.0, and corrected pages for the quick start, requirements, models, Home Assistant and reverse proxy (English and German).
+
+### Changed
+
+- **Breaking:** creating the first admin account needs a one-time setup code. The installer prints it and a link that carries it (`/setup#code=...`); `marshal setup-code` makes a new one. `setupCode` is a new optional field of the v1 setup request, but a request without the right code is refused with `auth.setup_code_required` or `auth.setup_code_invalid`. An existing account needs no code. The first login through an identity provider still claims the account without one.
+- New port `8443`: Marshal serves HTTPS itself when `http.localCertificate` is on. `update.sh` turns it on for a 0.2.0 install without a domain or proxy and publishes `8443` next to `8080`; an install behind a proxy keeps its trust settings, and an edited `compose.yaml` stays (the new layout is written to `compose.yaml.new`).
+- **Breaking:** Home Assistant's MCP address is now `/api/mcp/assist`, which serves only the entities you exposed to Assist. `marshal migrate-config` changes a `/api/mcp` address of the server `ha`. Tools of the main address (`homeassistant__call_action`, `config__*`, `automation__*`, ...) are no longer offered; go back on purpose by setting the address in `config/mcp/ha.yaml`, with the risk named in [upgrading](docs/latest/installation/upgrading.md). A Home Assistant without the address (older than 2026.9) gets the main address and a health warning.
+- The installer's time zone is always written (Home Assistant's, else the host's). The example config no longer fixes `Europe/Vienna`, no longer lists example satellites, and `marshal init` no longer copies the example tasks, which nothing reads.
+- `contextLength` is sent to Ollama as `num_ctx`.
+- SQL statements are logged at `Debug` only.
+- Docs for reverse proxies in Docker name the right trusted address (the gateway or subnet of the compose network, not `127.0.0.1`).
+
 ### Fixed
 
 - A hot-reloaded config file that a writer truncates before writing (most editors, `File.WriteAllText`) is no longer read as an empty file; the previous values stay until the finished content arrives, so a broken save no longer drops them.
 - CalDAV requests no longer get lost on a connection the server is closing (seen with Radicale); before, they were repeated after a delay or failed.
+- Claude replies were cut off silently at 1,024 tokens.
+- `ha.url` without `ha.tokenSecret` crashed the start with a stack trace; it is now one error line.
+- A timeout while demo data was seeded stopped the host; memories that could not be embedded are added at the next start.
+- The web app no longer logs an unhandled error when the browser refuses the service worker (an untrusted certificate).
+- The live event stream opens at once instead of after the first event (up to 25 seconds).
+- The health warning `http.forwarded_headers_unconfigured` also shows when `http.trustedProxies` or a domain is set, which is when a wrong entry needs it, and names each untrusted address.
+- The installer no longer prints "running" while Marshal restarts in a loop, and no longer sends you to an `http://...:8080` address that cannot sign in.
+
+### Security
+
+- Anyone who could reach Marshal before the first admin account existed could claim it, and any request with a made-up `Authorization: Bearer` header skipped the HTTPS and antiforgery checks of the login endpoints, so the account could be claimed over plain HTTP. Claiming needs the setup code now, and every `/api/v1/auth` endpoint checks HTTPS and the antiforgery token.
+- With Home Assistant 2026.12, the main MCP address offers administrative tools, and 0.2.0 resolved their calls to "safe", so a lock that was not exposed to Assist could be unlocked without confirmation. Marshal now uses the exposed-only address, and a call that addresses something in a form the resolver does not know (`entity_id`, `device_id`, `area_id`, `floor_id`, `label_id`, `target`, `action`, `service`) needs confirmation. Through the main address, a call without a target needs it too, unless the tool only reads.
+- Marshal's own certificate has a name constraint: its root can vouch only for the names and addresses of your install. The private keys in `/data/tls` have mode 600.
 
 ## [0.2.0] - 2026-12-22
 
