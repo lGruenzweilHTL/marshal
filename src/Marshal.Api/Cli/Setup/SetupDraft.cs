@@ -26,6 +26,18 @@ internal sealed record SetupDraft
 
     public string EmbeddingModel { get; set; } = "";
 
+    /// <summary>Where the memory model runs: <c>same</c> (the chat server), <c>bundled</c> (the Ollama of this install) or <c>other</c>.</summary>
+    public string EmbeddingSource { get; set; } = "";
+
+    /// <summary>The models the chat server listed (empty when it lists none or was not asked).</summary>
+    public IReadOnlyList<string> FoundChatModels { get; set; } = [];
+
+    /// <summary>The models the embedding server listed.</summary>
+    public IReadOnlyList<string> FoundEmbeddingModels { get; set; } = [];
+
+    /// <summary>True when the Ollama service of <c>compose.yaml</c> gets the NVIDIA GPU.</summary>
+    public bool OllamaGpu { get; set; }
+
     /// <summary>Empty when Home Assistant is not configured.</summary>
     public string HaUrl { get; set; } = "";
 

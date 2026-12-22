@@ -22,7 +22,8 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
         Usage: marshal init [--out <dir>] [--force] [--host-uid <uid>]
                marshal init --non-interactive [--out <dir>] [--answers <file.yaml>] [--<answer> <value>]...
                                                [--secret <name>=@<file> | --secret <name>=-]...
-        Answers: language, provider, model-endpoint, fast-model, standard-model, embedding-endpoint, embedding-model, ha-url,
+        Answers: language, provider, model-endpoint, fast-model, standard-model, embedding-source (same, bundled or other),
+                 embedding-provider, embedding-endpoint, embedding-model, ha-url,
                  reach (lan, domain or proxy), https-port, public-domain, proxy-location (host, container or machine), proxy-network,
                  proxy-subnet, proxy-address, login-provider, oidc-authority, oidc-client-id, oidc-admin-group, demo, searxng-url.
                  --public-domain without --reach means --reach domain; with --trusted-proxies (still accepted) it means a proxy
@@ -30,7 +31,7 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
         Host facts the install script passes (all optional): --host-address <ipv4>, --host-name <name>, --host-timezone <zone>,
                  --gpu yes|no, --free-disk <GB>, --memory <GB>, --used-ports <p,p,...>, --networks <name=subnet,...>,
                  --network-subnet <subnet pinned for the Marshal network>.
-        Secrets (anthropic_key, openai_key, ha_token, oidc_client) are read from files or standard input, never from options.
+        Secrets (anthropic_key, openai_key, embedding_key, ha_token, oidc_client) are read from files or standard input, never from options.
         """;
 
     public int Run(IReadOnlyList<string> args)
@@ -270,6 +271,10 @@ internal sealed record InitOptions(string Out, bool NonInteractive, bool Force, 
     // Before 0.3.0 a domain meant "behind my proxy at these addresses". The old answers still work.
     private static void UpgradeLegacyAnswers(Dictionary<string, string> answers)
     {
+        // Before 0.3.0 only an Anthropic install had an embedding address, always an Ollama.
+        if (answers.TryGetValue("embeddingEndpoint", out string? embedding) && !answers.ContainsKey("embeddingSource"))
+            answers["embeddingSource"] = embedding == SetupWizard.OllamaEndpoint ? "bundled" : "other";
+
         bool proxies = answers.Remove(LegacyTrustedProxiesId, out string? addresses);
         if (answers.ContainsKey("reach") || !answers.ContainsKey("publicDomain"))
             return;

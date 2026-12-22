@@ -80,8 +80,8 @@ public sealed class InitCommandTests : IDisposable
     [Fact]
     public void Interactive_AnswersAreUsed_AndSecretsStayOutOfTheOutput()
     {
-        // language Deutsch, demo, HA url, provider Anthropic, key, fast, standard, embedding server, embedding, reach, address, port, login, searxng, review
-        _terminal.Type("2", "", "", "2", "sk-ant-secret", "", "", "http://ollama:11434", "", "", "", "", "", "", "");
+        // language Deutsch, demo, HA url, provider Anthropic, key, fast, standard, embedding source, embedding, reach, address, port, login, searxng, review
+        _terminal.Type("2", "", "", "2", "sk-ant-secret", "", "", "", "", "", "", "", "", "", "");
 
         int exit = Command().Run(["--out", _out]);
 
@@ -187,6 +187,16 @@ public sealed class InitCommandTests : IDisposable
         Assert.Equal(0, exit);
         Assert.False(File.Exists(Path.Combine(_out, "caddy", "Caddyfile")));
         Assert.Contains("10.0.0.5", File.ReadAllText(Path.Combine(_out, "config", "marshal.yaml")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NonInteractive_EmbeddingEndpointAlone_MeansAnotherServer()
+    {
+        int exit = Command().Run(["--out", _out, "--non-interactive", "--provider", "anthropic", "--embedding-endpoint", "http://10.0.0.9:11434", "--secret", $"anthropic_key=@{Secret("anthropic_key", "sk-1")}"]);
+
+        Assert.Equal(0, exit);
+        Assert.Contains("endpoint: \"http://10.0.0.9:11434\"", File.ReadAllText(Path.Combine(_out, "config", "marshal.yaml")), StringComparison.Ordinal);
+        Assert.DoesNotContain("ollama/ollama", File.ReadAllText(Path.Combine(_out, "compose.yaml")), StringComparison.Ordinal);
     }
 
     [Fact]

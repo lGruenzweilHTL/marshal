@@ -29,8 +29,8 @@ internal sealed record HostFacts
     /// <summary>The host's IANA time zone (empty when unknown).</summary>
     public string TimeZone { get; init; } = "";
 
-    /// <summary>True when the NVIDIA container runtime was found.</summary>
-    public bool Gpu { get; init; }
+    /// <summary>True when the NVIDIA container runtime was found, false when it was not, null when unknown (no warning then).</summary>
+    public bool? Gpu { get; init; }
 
     /// <summary>Free disk space in GB (null when unknown).</summary>
     public int? FreeDiskGb { get; init; }
@@ -61,7 +61,7 @@ internal sealed record HostFacts
         if (address.Length > 0 && !(IPAddress.TryParse(address, out IPAddress? parsed) && parsed.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork))
             return Fail("host-address", "needs an IPv4 address.");
 
-        bool gpu = false;
+        bool? gpu = null;
         string gpuText = Value("gpu").ToLowerInvariant();
         if (gpuText.Length > 0)
         {
@@ -71,6 +71,7 @@ internal sealed record HostFacts
                     gpu = true;
                     break;
                 case "no" or "false" or "n" or "0":
+                    gpu = false;
                     break;
                 default:
                     return Fail("gpu", "needs yes or no.");

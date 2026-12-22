@@ -55,8 +55,9 @@ Der Assistent fragt in dieser Reihenfolge, und jede Frage hat einen Vorschlag. E
 | `language` | immer | `en` | `en` oder `de`; die Sprache des Eigentümers. |
 | `provider` | immer | `ollama` | `ollama`, `anthropic` oder `openai-compatible` (llama.cpp, vLLM, LM Studio). |
 | `modelEndpoint` | nicht bei `anthropic` | `http://ollama:11434` bei Ollama | Die URL des Modellservers. Beim Ollama-Vorschlag startet die geschriebene `compose.yaml` auch einen Ollama-Container. Pflicht bei `openai-compatible`. |
-| `fastModel`, `standardModel` | immer | `qwen3:8b`, `qwen3:30b` (Anthropic: `claude-haiku-5-5`, `claude-sonnet-5-5`) | Modellnamen für die schnelle und die Standard-Stufe. |
-| `embeddingEndpoint` | nur `anthropic` | `http://ollama:11434` | Anthropic hat keine Embeddings, das Gedächtnis nutzt daher ein mehrsprachiges Modell auf Ollama. Andere Anbieter nutzen `modelEndpoint`. |
+| `fastModel`, `standardModel` | immer | `qwen3:8b`, `qwen3:30b` (Anthropic: `claude-haiku-5-5`, `claude-sonnet-5-5`) | Modellnamen für die schnelle und die Standard-Stufe. Modelle, die der Server auflistet, werden zur Auswahl angeboten; jeder andere Name bleibt möglich. Ohne GPU warnt der Assistent, dass lokale Modelle langsam sind, und zeigt die Downloadgröße; du kannst fortfahren oder zurückgehen. Bekannte Claude-Modelle bekommen `vision: true` und ihren Preis. |
+| `embeddingSource` | nicht bei `ollama` | `same` (OpenAI-kompatibel), `bundled` (Anthropic) | Wo das Gedächtnismodell läuft: `same` (der Chat-Server), `bundled` (das Ollama dieser Installation) oder `other`. Anthropic hat keine Embeddings und bietet nur `bundled` und `other`. |
+| `embeddingProvider`, `embeddingEndpoint` | `other` | `ollama`, keiner | Art und URL des anderen Embedding-Servers. Ein OpenAI-kompatibler kann einen eigenen Schlüssel haben (`embedding_key`). `--embedding-endpoint` allein bedeutet weiterhin `other`. |
 | `embeddingModel` | immer | `bge-m3` | Ein mehrsprachiges Embedding-Modell. |
 | `haUrl` | immer | keiner (übersprungen) | Die URL von Home Assistant. |
 | `reach` | immer | `lan` | Wie du Marshal öffnest: `lan` (Marshal liefert HTTPS mit eigenem Zertifikat), `domain` (ergänzt Caddy mit öffentlichem Zertifikat) oder `proxy` (dein vorhandener Reverse-Proxy). Setzt immer `notifications.publicUrl`. |
@@ -70,7 +71,7 @@ Der Assistent fragt in dieser Reihenfolge, und jede Frage hat einen Vorschlag. E
 | `demo` | immer | `no` | Schaltet den [Demo-Modus](../guides/demo-mode.md) ein. Home Assistant und die Integrationen können leer bleiben. |
 | `searxngUrl` | immer | keiner (übersprungen) | Die URL deines SearXNG für die Websuche. Weitere Integrationen richtest du in `config/marshal.yaml` ein. |
 
-Secrets werden getrennt gefragt und verdeckt eingegeben: `anthropic_key` (Anthropic-API-Schlüssel, Pflicht bei `anthropic`), `openai_key` (optional bei `openai-compatible`), `ha_token` (Pflicht, wenn `haUrl` gesetzt ist) und `oidc_client` (Pflicht bei `oidc`).
+Secrets werden getrennt gefragt und verdeckt eingegeben: `anthropic_key` (Anthropic-API-Schlüssel, Pflicht bei `anthropic`), `openai_key` (optional bei `openai-compatible`), `embedding_key` (optional, für einen anderen OpenAI-kompatiblen Embedding-Server), `ha_token` (Pflicht, wenn `haUrl` gesetzt ist) und `oidc_client` (Pflicht bei `oidc`).
 
 ### Dateien
 

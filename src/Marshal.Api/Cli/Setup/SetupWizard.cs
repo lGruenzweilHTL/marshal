@@ -20,7 +20,7 @@ internal sealed class SetupWizard
     /// <summary>The ids of the questions that take a text, choice or yes/no answer (the keys of an answers file, the options of <c>--non-interactive</c>).</summary>
     public static readonly IReadOnlyList<string> AnswerIds =
     [
-        "language", "provider", "modelEndpoint", "fastModel", "standardModel", "embeddingEndpoint", "embeddingModel", "haUrl",
+        "language", "provider", "modelEndpoint", "fastModel", "standardModel", "embeddingSource", "embeddingProvider", "embeddingEndpoint", "embeddingModel", "haUrl",
         "reach", "hostAddress", "httpsPort", "publicDomain", "proxyLocation", "proxyNetwork", "proxySubnet", "proxyAddress", "loginProvider", "oidcAuthority", "oidcClientId", "oidcAdminGroup", "demo", "searxngUrl",
     ];
 
@@ -49,7 +49,7 @@ internal sealed class SetupWizard
         new LanguageStep(),
         new DemoStep(),
         new HomeAssistantStep(probes),
-        new ModelsStep(probes),
+        new ModelsStep(probes, host),
         new ReachStep(host),
         new ServicesStep(),
     ];

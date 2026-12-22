@@ -87,7 +87,19 @@ internal static class ComposeRenderer
                     restart: unless-stopped
                     volumes:
                       - ollama-models:/root/.ollama
-                    # With an NVIDIA GPU add:
+
+                """);
+            text.Append(a.OllamaGpu ? """
+                    deploy:
+                      resources:
+                        reservations:
+                          devices:
+                            - driver: nvidia
+                              count: all
+                              capabilities: [gpu]
+
+                """ : """
+                    # With an NVIDIA GPU (and its container runtime) add:
                     # deploy:
                     #   resources:
                     #     reservations:
@@ -144,6 +156,6 @@ internal static class ComposeRenderer
         """;
 
     // The compose service name `ollama`: the example's default endpoint, which only works with the service next to Marshal.
-    private static bool IsOllamaService(string endpoint) =>
+    internal static bool IsOllamaService(string endpoint) =>
         Uri.TryCreate(endpoint, UriKind.Absolute, out Uri? uri) && uri.Host == "ollama";
 }

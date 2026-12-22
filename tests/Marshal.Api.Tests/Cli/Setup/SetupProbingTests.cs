@@ -156,7 +156,7 @@ public sealed class SetupProbingTests
     public void Localhost_IsRewrittenForTheEmbeddingServerToo()
     {
         ScriptedSetupPrompter prompter = new ScriptedSetupPrompter()
-            .Script("provider", "anthropic").Script("anthropic_key", "k").Script("embeddingEndpoint", "http://localhost:11434");
+            .Script("provider", "anthropic").Script("anthropic_key", "k").Script("embeddingSource", "other").Script("embeddingEndpoint", "http://localhost:11434");
 
         SetupDraft draft = new SetupWizard(prompter, Probes()).Run();
 

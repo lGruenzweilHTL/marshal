@@ -31,6 +31,8 @@ public sealed class SetupValidatorTests : IDisposable
         { "defaults", [] },
         { "anthropic", ["provider=anthropic", "anthropic_key=sk"] },
         { "openai-compatible", ["provider=openai-compatible", "modelEndpoint=http://llama:8080/v1", "openai_key=k"] },
+        { "openai-compatible with other embeddings", ["provider=openai-compatible", "modelEndpoint=http://llama:8080/v1", "openai_key=k", "embeddingSource=other", "embeddingProvider=openai-compatible", "embeddingEndpoint=http://embed:8081/v1", "embedding_key=e"] },
+        { "anthropic with another ollama", ["provider=anthropic", "anthropic_key=sk", "embeddingSource=other", "embeddingEndpoint=http://10.0.0.9:11434"] },
         { "home assistant", ["haUrl=http://ha.local:8123", "ha_token=t"] },
         { "lan", ["hostAddress=10.0.0.35", "httpsPort=9443"] },
         { "domain with caddy", ["reach=domain", "publicDomain=marshal.example.com"] },

@@ -192,7 +192,8 @@ public sealed class SetupWizardTests
 
         Assert.DoesNotContain("modelEndpoint", prompter.Asked);
         Assert.Contains("anthropic_key", prompter.Asked);
-        Assert.Contains("embeddingEndpoint", prompter.Asked);
+        Assert.Contains("embeddingSource", prompter.Asked);
+        Assert.DoesNotContain("embeddingEndpoint", prompter.Asked);
         Assert.Equal("sk-test", answers.Secrets["anthropic_key"]);
         Assert.Equal("claude-haiku-5-5", answers.FastModel);
         Assert.Equal("ollama", answers.EmbeddingProvider);

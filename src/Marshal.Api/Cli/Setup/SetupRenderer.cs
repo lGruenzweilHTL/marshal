@@ -65,6 +65,16 @@ internal sealed class SetupRenderer(IYamlPatcher patcher, string exampleDirector
         return files;
     }
 
+    // The embedding server shares the key of the chat server, or has its own.
+    private static string? EmbeddingKeyName(SetupDraft a)
+    {
+        if (a.EmbeddingProvider != "openai-compatible")
+            return null;
+        if (a.EmbeddingUsesChatKey && a.Secrets.ContainsKey(SetupWizard.OpenAiKey))
+            return SetupWizard.OpenAiKey;
+        return a.Secrets.ContainsKey(SetupWizard.EmbeddingKey) ? SetupWizard.EmbeddingKey : null;
+    }
+
     // Home Assistant's time zone, else the host's; one that this system does not know is left out (the instance then uses UTC).
     private static string? TimeZone(SetupDraft a)
     {
@@ -91,6 +101,16 @@ internal sealed class SetupRenderer(IYamlPatcher patcher, string exampleDirector
             {
                 operations.Add(new YamlRemoveOperation($"{path}.endpoint"));
                 operations.Add(new YamlSetOperation($"{path}.contextLength", 200000));
+                if (KnownModels.ClaudePrice(model) is var (input, output, cached))
+                {
+                    operations.Add(new YamlSetOperation($"{path}.vision", true));
+                    operations.Add(new YamlSetOperation($"{path}.price", new Dictionary<string, object?>
+                    {
+                        ["inputPerMTok"] = input,
+                        ["outputPerMTok"] = output,
+                        ["cachedPerMTok"] = cached,
+                    }));
+                }
             }
             else
             {
@@ -104,6 +124,8 @@ internal sealed class SetupRenderer(IYamlPatcher patcher, string exampleDirector
         operations.Add(new YamlSetOperation("embedding.provider", a.EmbeddingProvider));
         operations.Add(new YamlSetOperation("embedding.model", a.EmbeddingModel));
         operations.Add(new YamlSetOperation("embedding.endpoint", a.EmbeddingEndpoint));
+        if (EmbeddingKeyName(a) is { } embeddingKey)
+            operations.Add(new YamlAddOperation("embedding", "apiKeySecret", embeddingKey));
 
         if (a.HaUrl.Length > 0)
         {

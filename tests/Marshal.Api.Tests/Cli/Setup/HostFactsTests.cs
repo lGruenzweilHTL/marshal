@@ -27,7 +27,7 @@ public sealed class HostFactsTests
         Assert.Equal("172.30.1.0/24", facts.Value.Subnet);
 
         HostFacts none = HostFacts.Parse(new Dictionary<string, string>()).Value;
-        Assert.False(none.Gpu);
+        Assert.Null(none.Gpu);
         Assert.Null(none.FreeDiskGb);
         Assert.Equal("172.29.77.0/24", none.Subnet);
     }
