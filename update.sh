@@ -698,11 +698,14 @@ printf '%s' "$current" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || fail "Cannot rea
 if [ "$rollback_only" = 1 ]; then
   [ -d backups ] || fail "There is no backups/ folder: nothing to roll back to."
   last=
+  # The installer saves files here too when it changes settings: only a copy with another version is from before an update.
   for saved in backups/*/; do
+    [ -f "$saved/compose.yaml" ] || continue
+    ! grep -qF "$image_repo:$current" "$saved/compose.yaml" || continue
     last=${saved#backups/}
     last=${last%/}
   done
-  [ -n "$last" ] && [ -f "backups/$last/compose.yaml" ] || fail "backups/ has no saved compose.yaml."
+  [ -n "$last" ] || fail "backups/ has no saved compose.yaml from before an update."
   backup_dir=backups/$last
   previous=$(awk -v n="$image_line" 'NR == n' "$backup_dir/compose.yaml")
   ui_info "Saved state: $backup_dir ($(printf '%s' "$previous" | sed 's/^ *//'))"

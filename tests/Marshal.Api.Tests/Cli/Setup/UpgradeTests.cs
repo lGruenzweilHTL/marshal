@@ -83,6 +83,24 @@ public sealed class UpgradeTests : IDisposable
     }
 
     [Fact]
+    public void AnInstallWithSecrets_IsNotEdited_AndKeepsItsSecrets()
+    {
+        Install020("marshal-0.2.0-secrets.yaml", File.ReadAllText(Path.Combine(_golden, "compose-0.2.0-secrets.yaml")));
+        Directory.CreateDirectory(Path.Combine(_out, "secrets"));
+        File.WriteAllText(Path.Combine(_out, "secrets", "anthropic_key"), "dummy-anthropic");
+        File.WriteAllText(Path.Combine(_out, "secrets", "ha_token"), "dummy-ha");
+
+        int exit = Upgrade(out string output);
+
+        Assert.True(exit == 0, output);
+        Assert.False(File.Exists(Path.Combine(_out, "compose.yaml.new")));
+        Assert.Contains("\"8443:8443\"", Read("compose.yaml"), StringComparison.Ordinal);
+        Assert.Contains("file: ./secrets/ha_token", Read("compose.yaml"), StringComparison.Ordinal);
+        Assert.Contains("file: ./secrets/anthropic_key", Read("compose.yaml"), StringComparison.Ordinal);
+        Assert.Equal("dummy-ha", Read("secrets/ha_token"));
+    }
+
+    [Fact]
     public void TheConfigFolderStaysReadOnly_AndOtherKeysAreUntouched()
     {
         Install020();

@@ -85,6 +85,58 @@ public sealed class SetupChangeReviewTests : IDisposable
         Assert.Contains("\"38080:8080\"", Text("compose.yaml"), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("\n  timeZone: Europe/Vienna", "\n  timeZone: Asia/Tokyo")]
+    [InlineData("publicUrl: https://10.0.0.35:8443/", "publicUrl: https://marshal.lan:8443/")]
+    [InlineData("localhost", "localhost\n      - marshal.lan")]
+    public void ValuesSetInTheWebUi_SurviveARerunWithoutChanges(string written, string tuned)
+    {
+        Assert.True(Run("1.2.3") == 0, _terminal.Output);
+        string text = Text("config/marshal.yaml");
+        int at = written == "localhost" ? text.IndexOf(written, text.IndexOf("\n  localCertificate:", StringComparison.Ordinal), StringComparison.Ordinal) : text.IndexOf(written, StringComparison.Ordinal);
+        Assert.True(at > 0, text);
+        string before = text[..at] + tuned + text[(at + written.Length)..];
+        File.WriteAllText(Path.Combine(_out, "config", "marshal.yaml"), before);
+
+        int exit = Run("1.2.3");
+
+        Assert.True(exit == 0, _terminal.Output);
+        Assert.Equal(before, Text("config/marshal.yaml"));
+    }
+
+    [Fact]
+    public void AnotherHttpsPort_ChangesThePublicUrl_AndKeepsAddedNames()
+    {
+        Assert.True(Run("1.2.3") == 0, _terminal.Output);
+        ConfigDocument config() => ConfigDocument.Parse(Text("config/marshal.yaml"))!;
+        Edit("config/marshal.yaml", text => text.Replace("      - localhost\n", "      - localhost\n      - marshal.lan\n", StringComparison.Ordinal));
+        Assert.Contains("marshal.lan", config().List("http.localCertificate.names"));
+
+        Assert.True(Run("1.2.3", "--https-port", "9443") == 0, _terminal.Output);
+
+        Assert.Equal("https://10.0.0.35:9443/", config().Text("notifications.publicUrl"));
+        Assert.Contains("marshal.lan", config().List("http.localCertificate.names"));
+    }
+
+    [Fact]
+    public void ATrustedProxyAddedByHand_SurvivesARerunWithoutChanges()
+    {
+        Assert.True(Run("1.2.3", "--reach", "domain", "--public-domain", "marshal.example.com") == 0, _terminal.Output);
+        string caddy = Assert.Single(ConfigDocument.Parse(Text("config/marshal.yaml"))!.List("http.trustedProxies"));
+        Edit("config/marshal.yaml", text =>
+        {
+            // The entry's own line, or the flow list it is in.
+            string line = text.Split('\n').Single(candidate => candidate.Contains(caddy, StringComparison.Ordinal) && !candidate.TrimStart().StartsWith('#'));
+            string added = line.Contains('[', StringComparison.Ordinal) ? line.Replace("]", ", 10.0.0.7]", StringComparison.Ordinal) : line + "\n" + line.Replace(caddy, "10.0.0.7", StringComparison.Ordinal);
+            return text.Replace(line, added, StringComparison.Ordinal);
+        });
+        string before = Text("config/marshal.yaml");
+
+        Assert.True(Run("1.2.3") == 0, _terminal.Output);
+
+        Assert.Equal(before, Text("config/marshal.yaml"));
+    }
+
     [Fact]
     public void LeavingTheDomain_IsRememberedOnTheNextRun()
     {

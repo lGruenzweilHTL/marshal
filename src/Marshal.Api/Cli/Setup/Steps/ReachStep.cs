@@ -199,6 +199,12 @@ internal sealed class ReachStep(HostFacts host) : ISetupStep
         draft.HostTimeZone = host.TimeZone;
         if (draft.HttpPort != DefaultHttpPort)
             prompter.Note(SetupNoteKind.Info, $"Port {DefaultHttpPort} is in use on this host: Marshal's plain HTTP port (Home Assistant and other clients with a token) is {draft.HttpPort.ToString(CultureInfo.InvariantCulture)}.");
+        if (draft.ReachIsInstalled)
+        {
+            KeepInstalled(draft, draft.Installed!);
+            return;
+        }
+
         draft.LocalCertificate = false;
         draft.LocalNames = [];
         draft.CaddyDomain = "";
@@ -228,6 +234,15 @@ internal sealed class ReachStep(HostFacts host) : ISetupStep
         }
     }
 
+    // Working it out again would drop what the operator added since: names of the certificate, another trusted proxy, another public URL.
+    private static void KeepInstalled(SetupDraft draft, SetupDraft installed)
+    {
+        (draft.LocalCertificate, draft.LocalNames) = (installed.LocalCertificate, installed.LocalNames);
+        (draft.CaddyDomain, draft.CaddyAddress) = (installed.CaddyDomain, installed.CaddyAddress);
+        (draft.PinnedSubnet, draft.ExternalNetwork, draft.TrustedProxies) = (installed.PinnedSubnet, installed.ExternalNetwork, installed.TrustedProxies);
+        (draft.PublicUrl, draft.PathBase, draft.ServerDomain) = (installed.PublicUrl, installed.PathBase, installed.ServerDomain);
+    }
+
     private void PlanLan(SetupDraft draft, ISetupPrompter prompter) =>
         PlanLanCertificate(draft, host, text => prompter.Note(SetupNoteKind.Warning, text));
 
@@ -247,7 +262,9 @@ internal sealed class ReachStep(HostFacts host) : ISetupStep
             name = "";
         }
 
-        draft.LocalNames = [.. new[] { draft.HostAddress, name, "localhost" }.Where(entry => entry.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];
+        // Names added to the certificate since the install stay; its old address goes.
+        IEnumerable<string> added = draft.Installed?.LocalNames.Where(entry => !IPAddress.TryParse(entry, out _)) ?? [];
+        draft.LocalNames = [.. new[] { draft.HostAddress, name, "localhost" }.Concat(added).Where(entry => entry.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];
         string reached = draft.HostAddress.Length > 0 ? draft.HostAddress : name.Length > 0 ? name : "localhost";
         draft.PublicUrl = $"https://{reached}:{draft.HttpsPort.ToString(CultureInfo.InvariantCulture)}/";
     }

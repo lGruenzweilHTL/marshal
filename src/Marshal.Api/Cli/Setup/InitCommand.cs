@@ -97,6 +97,7 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
 
                 existing = read.Value;
                 initial = SetupStateReader.Read(root).Value.Draft;
+                initial.Installed = existing.Draft;
                 reporter.Note(SetupNoteKind.Info, $"Found a Marshal {existing.ImageTag} install in {root}. The questions start from its settings; what you do not change stays as it is.");
             }
             else if (read.Error.Code == "setup.unreadable")

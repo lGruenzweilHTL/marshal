@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { writeFileSync, mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { root } from "./testlib/shell.mjs";
@@ -198,6 +198,20 @@ test("--rollback after a finished update puts the files back and removes only th
   assert.equal(s.exists("compose.yaml.new"), true);
   const r = s.run(["--rollback", "--yes"]);
   assert.equal(r.code, 0, r.out + r.err);
+  assert.deepEqual(s.snapshot(), before);
+});
+
+test("--rollback skips the copies the installer made of the updated install, and takes the one from before the update", () => {
+  const s = scenario();
+  const before = s.snapshot();
+  assert.equal(s.run().code, 0);
+  mkdirSync(join(s.install, "backups/29991231-235959"), { recursive: true });
+  writeFileSync(join(s.install, "backups/29991231-235959/compose.yaml"), readFileSync(join(s.install, "compose.yaml")));
+  mkdirSync(join(s.install, "backups/29991231-235959-2"), { recursive: true });
+  const r = s.run(["--rollback", "--yes"]);
+  assert.equal(r.code, 0, r.out + r.err);
+  rmSync(join(s.install, "backups/29991231-235959"), { recursive: true });
+  rmSync(join(s.install, "backups/29991231-235959-2"), { recursive: true });
   assert.deepEqual(s.snapshot(), before);
 });
 
