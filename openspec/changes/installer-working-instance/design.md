@@ -14,7 +14,7 @@ See the proposal for the audit's findings. Facts that shape the design:
 
 ### D1. One question decides how Marshal is reached
 
-`reach` has three answers. All keep `8080:8080` for clients with a token.
+`reach` has three answers. All keep port 8080 published for clients with a token (another host port when 8080 is taken).
 
 | Answer | Written |
 |---|---|
@@ -130,7 +130,7 @@ Exit code: 0 when all passed, 2 when Marshal runs with open problems, 1 when it 
 
 ### D11. Config editor
 
-One question, default "Yes". "Yes" mounts `./config:/config:rw`, sets group 1654, group write and setgid on `config/` recursively, and keeps the host user as owner. The writer, the editor's atomic replace and `migrate-config` keep group and mode. "No" keeps `:ro`. `compose.yaml`, `secrets/` and `update.sh` are never mounted.
+One question, default "Yes". "Yes" mounts `./config:/config:rw`, gives `config/` recursively to the host user and their primary group (`--host-gid`) with group write and setgid, and adds that group to the Marshal container (`group_add` in `compose.yaml`). A file saved in the web UI belongs to Marshal's user but to the host user's group, so both can edit it in place. An install as root uses group 1654 instead. The writer, the editor's atomic replace and `migrate-config` keep group and mode. "No" keeps `:ro`. `compose.yaml`, `secrets/` and `update.sh` are never mounted.
 
 ### D12. Running the installer again
 
