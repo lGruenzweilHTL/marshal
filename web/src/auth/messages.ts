@@ -36,6 +36,8 @@ export const en = {
   setup: {
     title: 'Create the first account',
     intro: 'This account becomes the admin. You can add a passkey right after.',
+    setupCode: 'Setup code',
+    setupCodeHint: "From the installer's last screen, or run 'marshal setup-code' in the Marshal container.",
     displayName: 'Display name',
     userName: 'User name',
     password: 'Password',
@@ -85,6 +87,8 @@ export const de: Catalog<typeof en> = {
   setup: {
     title: 'Erstes Konto anlegen',
     intro: 'Dieses Konto wird Admin. Einen Passkey kannst du gleich danach hinzufügen.',
+    setupCode: 'Einrichtungscode',
+    setupCodeHint: "Steht auf dem letzten Bildschirm des Installers, oder führe 'marshal setup-code' im Marshal-Container aus.",
     displayName: 'Anzeigename',
     userName: 'Benutzername',
     password: 'Passwort',

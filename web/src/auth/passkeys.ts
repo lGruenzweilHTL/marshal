@@ -1,4 +1,5 @@
 import { inject, type InjectionKey } from 'vue'
+import { isIpAddress } from './secureContext'
 
 /** WebAuthn ceremonies in the browser; options and credentials travel as the JSON the server speaks. */
 export interface Passkeys {
@@ -13,7 +14,11 @@ export const passkeysKey: InjectionKey<Passkeys> = Symbol('passkeys')
 
 /** Passkeys through the browser's WebAuthn JSON helpers (`parse*OptionsFromJSON`, `PublicKeyCredential.toJSON`). */
 export const browserPasskeys: Passkeys = {
-  supported: () => typeof PublicKeyCredential !== 'undefined' && typeof PublicKeyCredential.parseRequestOptionsFromJSON === 'function',
+  // A passkey belongs to a domain name: on an IP address the browser refuses it, so the option is not offered there.
+  supported: () =>
+    typeof PublicKeyCredential !== 'undefined' &&
+    typeof PublicKeyCredential.parseRequestOptionsFromJSON === 'function' &&
+    !isIpAddress(window.location.hostname),
   async get(optionsJson) {
     const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(JSON.parse(optionsJson) as PublicKeyCredentialRequestOptionsJSON)
     return serialize(await navigator.credentials.get({ publicKey }))
