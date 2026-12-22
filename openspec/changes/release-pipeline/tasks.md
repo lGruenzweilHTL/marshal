@@ -17,7 +17,7 @@
 
 - [x] 3.1 Look up the current major versions of `actions/checkout`, `setup-dotnet`, `setup-node`, `cache` and the `docker/*` actions, and pin them in a new `.github/workflows/ci.yaml` with the jobs `dotnet`, `web` and `gates` (design D1), triggered by push to master, pull requests and `workflow_call`
 - [x] 3.2 Add `shellcheck` for `*.sh` and `node --test 'scripts/*.test.mjs'` to `gates`; verify by pushing a branch with a deliberately failing test and seeing the run fail on that job, then reverting the test
-- [ ] 3.3 Verify a green run on master, and note the run time per job in `release-process.md`
+- [x] 3.3 Verify a green run on master, and note the run time per job in `release-process.md`
 
 ## 4. Docs site: released, frozen and next
 
@@ -25,7 +25,7 @@
 - [x] 4.2 Move the docs into `docs/latest/` (`npx clay-doc@5 version --yes` first run, as a separate commit), set `version: "1.0"` in `clay.yaml`, move the `head` tags (with the `marshal.css` link, now under `/docs/`) into `head.yaml` for the build script to adapt, and ignore frozen copies in `.gitignore`; verify `clay check` and `check-docs-version.mjs` pass
 - [x] 4.3 Update every path into `docs/` (CLAUDE.md repository map and diagrams section, `docs-style.md`, `diagrams/README.md`, `scripts/docs-openapi.mjs`, `editURL`) and replace CLAUDE.md's 4-step docs-version procedure with the CI rule (design D4), together with the reworded API rule ("never make a breaking change to a published version") in CLAUDE.md and the API versioning docs page; verify `clay check` and a grep for `docs/` paths that do not exist
 - [x] 4.4 Write `scripts/build-docs-site.mjs` (design D5) with a `node --test` case using a temporary git repository with two tags and two API versions, which checks `/`, `/1.0/` and `/next/` in the output and that nothing frozen is left in the working tree
-- [ ] 4.5 Switch `docs.yaml` to the script (push to master on docs inputs, `workflow_call`, `workflow_dispatch`), add the `/next/` link to the development index (English and German); verify a deployment shows `v0.1.0` docs at `/marshal/`, master at `/marshal/next/` with the banner, and both pass `--strict`
+- [x] 4.5 Switch `docs.yaml` to the script (push to master on docs inputs, `workflow_call`, `workflow_dispatch`), add the `/next/` link to the development index (English and German); verify a deployment shows `v0.1.0` docs at `/marshal/`, master at `/marshal/next/` with the banner, and both pass `--strict`
 
 ## 5. Image
 
@@ -64,8 +64,8 @@
 ## 9. Release workflow
 
 - [x] 9.1 Write `.github/workflows/release.yaml` (design D1, D2, D6): `preflight`, `checks` via `ci.yaml`, `publish` (buildx push of three tags with `VERSION`/`REVISION`, `git tag`, GitHub Release with the changelog section, `install.sh` and `update.sh` with the version filled in, and `compose.yaml` pinned to `x.y.z`), and `docs` via `docs.yaml`; `concurrency: release`
-- [ ] 9.2 Rehearse on a fork or with a throwaway version `0.1.1-rc.1` pushed to a test branch wired like `release`: verify image tags and labels on GHCR, the tag, the release notes and assets, then delete the rehearsal tag, release and image
-- [ ] 9.3 Create the `release` branch from master; describe the release steps (bump `<Version>`, date the changelog section, merge into `release`, push) in `release-process.md` (English and German) in place of the hand-made checklist; verify `clay check`
+- [x] 9.2 Rehearsal skipped by the user's decision on 2026-12-22: running a test version through `release.yaml` would move `latest`, publish a normal Release and make the docs root follow the test tag. The first real release (0.2.0) is the first full run; a failure half way is fixed with a patch release
+- [x] 9.3 Create the `release` branch from master; describe the release steps (bump `<Version>`, date the changelog section, merge into `release`, push) in `release-process.md` (English and German) in place of the hand-made checklist; verify `clay check`
 
 ## 10. Integration checks
 
