@@ -8,8 +8,10 @@ namespace Marshal.Api.Cli.Setup;
 /// <summary>What <see cref="SetupStateReader"/> found in an install folder.</summary>
 /// <param name="Draft">The answers that would produce this install.</param>
 /// <param name="ComposeText">The <c>compose.yaml</c> on disk.</param>
-/// <param name="ImageTag">The version in the image line of the Marshal service.</param>
-internal sealed record ExistingInstall(SetupDraft Draft, string ComposeText, string ImageTag);
+/// <param name="ImageTag">The version in the image line of the Marshal service (<c>update.sh</c> changes it).</param>
+/// <param name="WrittenBy">The version in the header comment of <c>compose.yaml</c>: the version of the installer that wrote the layout.
+/// It is the image tag when the file has no header.</param>
+internal sealed record ExistingInstall(SetupDraft Draft, string ComposeText, string ImageTag, string WrittenBy);
 
 /// <summary>
 /// Turns the files of an install (<c>compose.yaml</c>, <c>config/marshal.yaml</c>, the Caddyfile, <c>config/mcp/</c> and the names
@@ -50,7 +52,8 @@ internal static partial class SetupStateReader
                 draft.ServiceData.Remove(service.Id);
         }
 
-        return new ExistingInstall(draft, composeText, image.Groups[1].Value);
+        Match header = WrittenByLine().Match(composeText);
+        return new ExistingInstall(draft, composeText, image.Groups[1].Value, header.Success ? header.Groups[1].Value : image.Groups[1].Value);
     }
 
     // The secrets of the Marshal service in compose.yaml (a stale file in secrets/ is not one of them), with their values.
@@ -173,6 +176,9 @@ internal static partial class SetupStateReader
 
     [GeneratedRegex(@"^\s+image:\s*ghcr\.io/lgruenzweilhtl/marshal:(\S+)\s*$", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex ImageLine();
+
+    [GeneratedRegex(@"^# Written by `marshal init` for Marshal (\S+)\. ", RegexOptions.CultureInvariant)]
+    private static partial Regex WrittenByLine();
 
     [GeneratedRegex(@"^([A-Za-z0-9.-]+)\s*\{\s*$", RegexOptions.CultureInvariant)]
     private static partial Regex CaddySite();

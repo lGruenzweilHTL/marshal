@@ -220,8 +220,11 @@ internal static class ComposeRenderer
         return text.ToString();
     }
 
-    /// <summary>The template that wrote a file of version <paramref name="tag"/>.</summary>
-    public static string ComposeOf(string tag, SetupDraft a) => IsBefore030(tag) ? Compose020(a, tag) : Compose(a, tag);
+    /// <summary>The template that wrote a file of version <paramref name="writtenBy"/>.</summary>
+    public static string ComposeOf(string writtenBy, SetupDraft a) => ComposeOf(writtenBy, a, writtenBy);
+
+    /// <summary>The template of the version <paramref name="writtenBy"/>, with <paramref name="tag"/> as the image tag.</summary>
+    public static string ComposeOf(string writtenBy, SetupDraft a, string tag) => IsBefore030(writtenBy) ? Compose020(a, tag) : Compose(a, tag);
 
     private static bool IsBefore030(string tag) =>
         Version.TryParse(tag.Split('-', '+')[0], out Version? version) && version < new Version(0, 3, 0);

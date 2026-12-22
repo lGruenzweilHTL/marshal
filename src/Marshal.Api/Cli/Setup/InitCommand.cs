@@ -79,6 +79,13 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
             Result<ExistingInstall> read = SetupStateReader.Read(root);
             if (read.IsSuccess)
             {
+                if (VersionMismatch(read.Value.ImageTag, environment.Version) is { } mismatch)
+                {
+                    reporter.Note(SetupNoteKind.Error, mismatch);
+                    reporter.End("Nothing was changed.");
+                    return 1;
+                }
+
                 existing = read.Value;
                 initial = SetupStateReader.Read(root).Value.Draft;
                 reporter.Note(SetupNoteKind.Info, $"Found a Marshal {existing.ImageTag} install in {root}. The questions start from its settings; what you do not change stays as it is.");
@@ -137,6 +144,19 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
 
         Report(reporter, options, answers, outcome);
         return 0;
+    }
+
+    // A change of settings writes the files of this version: only for an install of the same version (an update changes the image line).
+    private static string? VersionMismatch(string installed, string installer)
+    {
+        static string Plain(string version) => version.Split('+')[0].TrimStart('v');
+        if (installed == "latest" || Plain(installed) == Plain(installer))
+            return null;
+
+        bool installerIsOlder = System.Version.TryParse(Plain(installer).Split('-')[0], out System.Version? mine) && System.Version.TryParse(Plain(installed).Split('-')[0], out System.Version? theirs) && mine < theirs;
+        return installerIsOlder
+            ? $"This installer is Marshal {Plain(installer)}, older than the install ({installed}). Run the installer of the matching version (the image ghcr.io/lgruenzweilhtl/marshal:{installed}), or update the installer."
+            : $"This install runs Marshal {installed}, this installer is {Plain(installer)}. Run ./update.sh first, then run the installer again: its files and settings are those of this version.";
     }
 
     // Ports the install itself publishes are not "in use", and its pinned network stays.

@@ -30,7 +30,11 @@ internal sealed class SetupChange(IYamlPatcher patcher, ISetupWriter writer, str
     private const string ConfigMain = "config/marshal.yaml";
     private const string HaMcp = "config/mcp/ha.yaml";
 
-    public Result<SetupChangeResult> Apply(ExistingInstall existing, SetupDraft updated)
+    /// <param name="existing">The install as it is.</param>
+    /// <param name="updated">The answers to apply.</param>
+    /// <param name="upgrade">True to render <c>compose.yaml</c> with the template of this version; otherwise the file keeps the layout of the
+    /// version that wrote it (a change of settings never upgrades).</param>
+    public Result<SetupChangeResult> Apply(ExistingInstall existing, SetupDraft updated, bool upgrade = false)
     {
         SetupDraft old = existing.Draft;
         string tag = existing.ImageTag;
@@ -60,7 +64,7 @@ internal sealed class SetupChange(IYamlPatcher patcher, ISetupWriter writer, str
         if (mcp.IsFailure)
             return Result.Failure<SetupChangeResult>(mcp.Error);
 
-        PlanCompose(existing, updated, tag, writes, notApplied);
+        PlanCompose(existing, updated, tag, upgrade, writes, notApplied);
         PlanCaddyfile(old, updated, writes, notApplied);
 
         foreach ((string name, string value) in updated.Secrets.OrderBy(secret => secret.Key, StringComparer.Ordinal))
@@ -180,10 +184,17 @@ internal sealed class SetupChange(IYamlPatcher patcher, ISetupWriter writer, str
         return true;
     }
 
-    private void PlanCompose(ExistingInstall existing, SetupDraft updated, string tag, List<(SetupFile File, string What)> writes, List<string> notApplied)
+    private void PlanCompose(ExistingInstall existing, SetupDraft updated, string tag, bool upgrade, List<(SetupFile File, string What)> writes, List<string> notApplied)
     {
-        string before = ComposeRenderer.ComposeOf(tag, existing.Draft);
-        string after = ComposeRenderer.Compose(updated, tag);
+        string before = ComposeRenderer.ComposeOf(existing.WrittenBy, existing.Draft);
+        string after = upgrade ? ComposeRenderer.Compose(updated, tag) : WithHeader(ComposeRenderer.ComposeOf(existing.WrittenBy, updated, tag), existing.WrittenBy);
+        if (!upgrade && Same(before, after) && !Same(ComposeRenderer.Compose(existing.Draft, tag), ComposeRenderer.Compose(updated, tag)))
+        {
+            // The layout of the old version has no place for what the answers changed.
+            notApplied.Add($"compose.yaml was written by Marshal {existing.WrittenBy}, whose layout cannot hold this change. Run ./update.sh first: it brings compose.yaml to the layout of this version.");
+            return;
+        }
+
         if (Same(before, after))
             return;
 
@@ -198,6 +209,10 @@ internal sealed class SetupChange(IYamlPatcher patcher, ISetupWriter writer, str
         notApplied.Add($"compose.yaml was edited, so it is unchanged and these settings do not apply until you merge them from compose.yaml.new:{Environment.NewLine}{Diff(before, after)}{Environment.NewLine}"
             + "Merge them (diff compose.yaml compose.yaml.new), or replace the file with compose.yaml.new, then run: docker compose up -d");
     }
+
+    // The header names the version whose layout the file has; a change of settings does not change the layout.
+    private static string WithHeader(string compose, string writtenBy) =>
+        System.Text.RegularExpressions.Regex.Replace(compose, @"^(# Written by `marshal init` for Marshal )\S+(\. )", $"${{1}}{writtenBy}$2", System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     private void PlanCaddyfile(SetupDraft old, SetupDraft updated, List<(SetupFile File, string What)> writes, List<string> notApplied)
     {
@@ -264,11 +279,15 @@ internal sealed class SetupChange(IYamlPatcher patcher, ISetupWriter writer, str
         return problems;
     }
 
-    // The image tag is not compared: an update changes it, a change of settings does not.
+    // The image tag and the version in the header are not compared: an update changes it, a change of settings does not.
     private static bool Same(string left, string right) => Normalize(left) == Normalize(right);
 
-    private static string Normalize(string text) =>
-        System.Text.RegularExpressions.Regex.Replace(text.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd('\n'), @"marshal:\S+", "marshal:TAG", System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+    private static string Normalize(string text)
+    {
+        string unified = text.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd('\n');
+        string image = System.Text.RegularExpressions.Regex.Replace(unified, @"marshal:\S+", "marshal:TAG", System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+        return System.Text.RegularExpressions.Regex.Replace(image, @"^(# Written by `marshal init` for Marshal )\S+(\. )", "$1TAG$2", System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Multiline, TimeSpan.FromSeconds(1));
+    }
 
     private static string Diff(string before, string after) =>
         string.Join(Environment.NewLine, LineDiff.Compute(before, after).Where(line => line.Kind != LineDiffKind.Equal).Select(line => (line.Kind == LineDiffKind.Added ? "  + " : "  - ") + line.Text));

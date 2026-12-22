@@ -100,6 +100,8 @@ When the files are written, the wizard validates them with the same rules Marsha
 
 In a folder with an install (a `compose.yaml` of Marshal and `config/marshal.yaml`) the wizard changes settings. It reads the install, so every question starts with the current value; a secret is kept without being shown, and typing a new one replaces it. The ports of the install itself are not "in use", and its pinned network subnet stays.
 
+The installer and the install must have the same version. When they differ, the wizard changes nothing and exits with `1`: after a newer release, run `./update.sh` first; with an installer older than the install, use the installer of the matching version.
+
 Before it writes anything, it copies `compose.yaml`, the Caddyfile and `config/` to `backups/<date>-<time>/`, the folder layout `update.sh` uses. It then changes only the keys of `config/marshal.yaml` whose value differs, so your comments and edits stay.
 
 `compose.yaml` is replaced only when it is still what Marshal wrote for the old answers. If you edited it, the file stays as it is, the new version goes to `compose.yaml.new`, and the wizard prints the lines that differ (`-` old, `+` new) so you can merge them. A change that does not touch `compose.yaml` leaves an edited file alone and writes no `compose.yaml.new`.

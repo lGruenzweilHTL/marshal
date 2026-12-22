@@ -333,45 +333,4 @@ public sealed class SetupChangeTests : IDisposable
         Assert.Equal("services:\n  other:\n    image: nginx\n", File_("compose.yaml"));
         Assert.DoesNotContain("Found a Marshal", _terminal.Output, StringComparison.Ordinal);
     }
-
-    [Fact]
-    public void An020Install_IsRecognized_AndItsUneditedComposeIsReplaced()
-    {
-        string golden = Path.Combine(AppContext.BaseDirectory, "Cli", "Setup", "Golden");
-        Directory.CreateDirectory(Path.Combine(_out, "config"));
-        File.Copy(Path.Combine(golden, "compose-0.2.0.yaml"), Path.Combine(_out, "compose.yaml"));
-        File.Copy(Path.Combine(golden, "marshal-0.2.0.yaml"), Path.Combine(_out, "config", "marshal.yaml"));
-        foreach (string path in Directory.EnumerateFiles(_example, "*", SearchOption.AllDirectories).Where(path => !path.EndsWith("marshal.yaml", StringComparison.Ordinal)))
-        {
-            string target = Path.Combine(_out, "config", Path.GetRelativePath(_example, path));
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Copy(path, target, overwrite: true);
-        }
-
-        int exit = Rerun("--used-ports", "8080,22");
-
-        Assert.True(exit == 0, _terminal.Output);
-        string compose = File_("compose.yaml");
-        Assert.Contains("image: ghcr.io/lgruenzweilhtl/marshal:0.2.0", compose, StringComparison.Ordinal);
-        Assert.Contains("\"8443:8443\"", compose, StringComparison.Ordinal);
-        Assert.False(File.Exists(Path.Combine(_out, "compose.yaml.new")));
-        Assert.Contains("localCertificate", File_("config/marshal.yaml"), StringComparison.Ordinal);
-        Assert.Contains("ollama:11434", File_("config/marshal.yaml"), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void An020Install_WithAnEditedCompose_KeepsTheFile()
-    {
-        string golden = Path.Combine(AppContext.BaseDirectory, "Cli", "Setup", "Golden");
-        Directory.CreateDirectory(Path.Combine(_out, "config"));
-        File.WriteAllText(Path.Combine(_out, "compose.yaml"), File.ReadAllText(Path.Combine(golden, "compose-0.2.0.yaml")) + "\n  extra:\n    image: busybox\n");
-        File.Copy(Path.Combine(golden, "marshal-0.2.0.yaml"), Path.Combine(_out, "config", "marshal.yaml"));
-        string edited = File_("compose.yaml");
-
-        int exit = Rerun("--used-ports", "8080,22");
-
-        Assert.Equal(3, exit);
-        Assert.Equal(edited, File_("compose.yaml"));
-        Assert.Contains("\"8443:8443\"", File_("compose.yaml.new"), StringComparison.Ordinal);
-    }
 }
