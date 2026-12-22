@@ -141,16 +141,22 @@ internal sealed class RecordingCallbacks : ICallbackSender
         return null;
     }
 
-    public async Task<ExecutorCallback> WaitForAsync(string type)
+    /// <summary>
+    /// Waits for <paramref name="count"/> callbacks of <paramref name="type"/> and returns the first. The host sends
+    /// a final callback (completed, failed, cancelled) only after it removed the session's worktree, so waiting for
+    /// it means the session no longer touches the repository.
+    /// </summary>
+    public async Task<ExecutorCallback> WaitForAsync(string type, int count = 1)
     {
         var waited = Stopwatch.StartNew();
         while (waited.Elapsed < TimeSpan.FromSeconds(10))
         {
-            if (Sent.FirstOrDefault(sent => sent.Callback.Type == type) is { Callback: not null } found)
-                return found.Callback;
+            ExecutorCallback[] found = [.. Sent.Where(sent => sent.Callback.Type == type).Select(sent => sent.Callback)];
+            if (found.Length >= count)
+                return found[0];
             await Task.Delay(20);
         }
 
-        throw new TimeoutException($"No '{type}' callback.");
+        throw new TimeoutException($"Fewer than {count} '{type}' callbacks.");
     }
 }

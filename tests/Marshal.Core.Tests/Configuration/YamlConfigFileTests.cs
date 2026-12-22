@@ -134,6 +134,36 @@ public sealed class YamlConfigFileTests : IDisposable
         Assert.Equal(7, file.CurrentValue.MaxItems);
     }
 
+    [Fact]
+    public async Task FileTruncatedByWriterInProgress_KeepsPreviousValueAndTakesTheFinishedContent()
+    {
+        // File.WriteAllText truncates first and writes after: a reload in between must not turn the empty
+        // file into "the user removed every value", or a broken write that follows could never restore them.
+        Write("maxItems: 3\n");
+        var watcher = new ManualWatcher();
+        Result<YamlConfigFile<SampleConfig>> loaded = YamlConfigFile.TryLoad<SampleConfig>(_directory, "sample.yaml", watcher, new ConfigSecretScanner(), Validate, NullLogger.Instance);
+        using YamlConfigFile<SampleConfig> file = loaded.Value;
+
+        Write("");
+        watcher.Fire();
+
+        Assert.Equal(3, file.CurrentValue.MaxItems);
+        Assert.Null(file.LastError);
+
+        Write("maxItems: [broken\n");
+        watcher.Fire();
+        Assert.Equal(3, file.CurrentValue.MaxItems);
+        Assert.NotNull(file.LastError);
+
+        // A file that stays empty is the owner's choice and applies after a short settle time.
+        Write("");
+        watcher.Fire();
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (file.CurrentValue.MaxItems != 1 && waited.Elapsed < TimeSpan.FromSeconds(10))
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        Assert.Equal(1, file.CurrentValue.MaxItems);
+    }
+
     public void Dispose() => Directory.Delete(_directory, recursive: true);
 
     private YamlConfigFile<SampleConfig> Load(bool watch = false) =>
@@ -143,6 +173,20 @@ public sealed class YamlConfigFileTests : IDisposable
         config.MaxItems > 0 ? Result.Success() : new Error("config.invalid", "maxItems must be positive.", ErrorType.Validation);
 
     private void Write(string yaml) => File.WriteAllText(FilePath, yaml);
+
+    private sealed class ManualWatcher : IConfigWatcher
+    {
+        private CancellationTokenSource _source = new();
+
+        public Microsoft.Extensions.Primitives.IChangeToken Watch(string filter) => new Microsoft.Extensions.Primitives.CancellationChangeToken(_source.Token);
+
+        public void Fire()
+        {
+            CancellationTokenSource fired = _source;
+            _source = new CancellationTokenSource();
+            fired.Cancel();
+        }
+    }
 
     public sealed class SampleConfig
     {
