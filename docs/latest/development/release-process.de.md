@@ -59,6 +59,8 @@ Eine inkompatible Änderung an einer veröffentlichten API-Version braucht statt
 
 Pull Requests brechen ihre eigenen älteren Läufe ab. Die Jobs haben nur Lesezugriff auf das Repository und veröffentlichen nichts.
 
+Auf den gehosteten Runnern dauern die Jobs etwa 3 Minuten (`web`), 9 Minuten (`gates`) und 12 Minuten (`dotnet`, das meiste davon `Marshal.Api.Tests`). Sie laufen parallel, ein Lauf dauert also etwa 12 Minuten.
+
 ## Release durchführen
 
 Ein Push auf den Branch `release` veröffentlicht die Version aus `<Version>` in `Directory.Build.props`. Versionen und Changelog ändern Menschen; der Workflow pusht nie einen Commit.

@@ -16,7 +16,7 @@
 ## 3. CI workflow
 
 - [x] 3.1 Look up the current major versions of `actions/checkout`, `setup-dotnet`, `setup-node`, `cache` and the `docker/*` actions, and pin them in a new `.github/workflows/ci.yaml` with the jobs `dotnet`, `web` and `gates` (design D1), triggered by push to master, pull requests and `workflow_call`
-- [ ] 3.2 Add `shellcheck` for `*.sh` and `node --test 'scripts/*.test.mjs'` to `gates`; verify by pushing a branch with a deliberately failing test and seeing the run fail on that job, then reverting the test
+- [x] 3.2 Add `shellcheck` for `*.sh` and `node --test 'scripts/*.test.mjs'` to `gates`; verify by pushing a branch with a deliberately failing test and seeing the run fail on that job, then reverting the test
 - [ ] 3.3 Verify a green run on master, and note the run time per job in `release-process.md`
 
 ## 4. Docs site: released, frozen and next

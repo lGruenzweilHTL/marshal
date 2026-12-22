@@ -59,6 +59,8 @@ A breaking change to a published API version needs a new API version instead ([A
 
 Pull requests cancel their own older runs. The jobs have read-only repository access and publish nothing.
 
+On the hosted runners the jobs take about 3 minutes (`web`), 9 minutes (`gates`) and 12 minutes (`dotnet`, most of it `Marshal.Api.Tests`). They run in parallel, so a run takes about 12 minutes.
+
 ## Releasing
 
 A push to the `release` branch releases the version in `<Version>` of `Directory.Build.props`. People change versions and the changelog; the workflow never pushes a commit.
