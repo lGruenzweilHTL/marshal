@@ -41,7 +41,7 @@ internal static partial class SetupStateReader
         ReadCompose(compose, draft);
         ReadSecrets(root, compose, draft);
         ReadModels(config, draft);
-        ReadReach(root, config, draft);
+        ReadReach(root, compose, config, draft);
         ReadMain(config, draft);
 
         foreach (ISetupService service in SetupServices.All.Where(service => !service.Later))
@@ -124,14 +124,21 @@ internal static partial class SetupStateReader
     }
 
     // How Marshal is reached, as the answers of the reach step that lead to these files.
-    private static void ReadReach(string root, ConfigDocument config, SetupDraft draft)
+    private static void ReadReach(string root, ConfigDocument compose, ConfigDocument config, SetupDraft draft)
     {
         draft.TrustedProxies = [.. config.List("http.trustedProxies")];
-        string caddyDomain = ReadCaddyDomain(root);
-        if (caddyDomain.Length > 0)
+
+        // The caddy service decides: a Caddyfile left behind after the domain was given up is not used.
+        if (compose.Has("services.caddy"))
         {
-            (draft.Reach, draft.CaddyDomain, draft.PublicDomain) = ("domain", caddyDomain, caddyDomain);
-            return;
+            string caddyDomain = ReadCaddyDomain(root);
+            if (caddyDomain.Length == 0 && Uri.TryCreate(config.Text("notifications.publicUrl"), UriKind.Absolute, out Uri? publicUrl))
+                caddyDomain = publicUrl.Host;
+            if (caddyDomain.Length > 0)
+            {
+                (draft.Reach, draft.CaddyDomain, draft.PublicDomain) = ("domain", caddyDomain, caddyDomain);
+                return;
+            }
         }
 
         if (draft.LocalCertificate || config.Flag("http.localCertificate.enabled"))

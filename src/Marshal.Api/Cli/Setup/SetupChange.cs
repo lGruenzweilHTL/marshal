@@ -65,7 +65,7 @@ internal sealed class SetupChange(IYamlPatcher patcher, ISetupWriter writer, str
             return Result.Failure<SetupChangeResult>(mcp.Error);
 
         PlanCompose(existing, updated, tag, upgrade, writes, notApplied);
-        PlanCaddyfile(old, updated, writes, notApplied);
+        PlanCaddyfile(old, updated, writes, notApplied, notes);
 
         foreach ((string name, string value) in updated.Secrets.OrderBy(secret => secret.Key, StringComparer.Ordinal))
         {
@@ -214,12 +214,20 @@ internal sealed class SetupChange(IYamlPatcher patcher, ISetupWriter writer, str
     private static string WithHeader(string compose, string writtenBy) =>
         System.Text.RegularExpressions.Regex.Replace(compose, @"^(# Written by `marshal init` for Marshal )\S+(\. )", $"${{1}}{writtenBy}$2", System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
-    private void PlanCaddyfile(SetupDraft old, SetupDraft updated, List<(SetupFile File, string What)> writes, List<string> notApplied)
+    private void PlanCaddyfile(SetupDraft old, SetupDraft updated, List<(SetupFile File, string What)> writes, List<string> notApplied, List<string> notes)
     {
         string before = old.CaddyDomain.Length > 0 ? ComposeRenderer.Caddyfile(old) : "";
         string after = updated.CaddyDomain.Length > 0 ? ComposeRenderer.Caddyfile(updated) : "";
         string path = Path.Combine(root, ComposeRenderer.CaddyfilePath);
-        if (Same(before, after) || after.Length == 0)
+        if (after.Length == 0)
+        {
+            // No domain any more: the file stays where it is and nothing uses it.
+            if (old.CaddyDomain.Length > 0 && File.Exists(path))
+                notes.Add($"{ComposeRenderer.CaddyfilePath} is no longer used (there is no Caddy any more); delete it when you like.");
+            return;
+        }
+
+        if (Same(before, after) || (File.Exists(path) && Same(File.ReadAllText(path), after)))
             return;
 
         if (!File.Exists(path) || Same(File.ReadAllText(path), before))

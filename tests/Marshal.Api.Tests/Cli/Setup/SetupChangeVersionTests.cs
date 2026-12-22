@@ -214,4 +214,43 @@ public sealed class SetupChangeVersionTests : IDisposable
 
         Assert.True(exit == 0, output);
     }
+
+    [Fact]
+    public void LeavingTheDomain_LeavesTheCaddyfile_AndSaysItIsNotUsed()
+    {
+        InstallDomain();
+
+        var terminal = new FakeTerminal { IsInteractive = false };
+        var command = new InitCommand(terminal, new StringReader(""), new InitEnvironment(_example, null, "1.2.3", (_, _, _) => true, ImageUser.Fallback, _templates), SetupProbes.None);
+        int exit = command.Run(["--out", _out, "--non-interactive", "--host-address", "10.0.0.35", "--host-name", "box", "--host-timezone", "Europe/Vienna", "--host-gid", "1000", "--used-ports", "22", "--reach", "lan"]);
+
+        Assert.True(exit == 0, terminal.Output);
+        Assert.True(File.Exists(Path.Combine(_out, "caddy", "Caddyfile")));
+        Assert.Contains("Caddyfile is no longer used", terminal.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("caddy:", File.ReadAllText(Path.Combine(_out, "compose.yaml")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReturningToTheSameDomain_WithTheOldCaddyfileStillThere_IsNotAnEditedFile()
+    {
+        InstallDomain();
+        RunInit("--reach", "lan");
+
+        int exit = RunInit("--reach", "domain", "--public-domain", "marshal.example.com");
+
+        Assert.Equal(0, exit);
+        Assert.False(File.Exists(Path.Combine(_out, "caddy", "Caddyfile.new")));
+        Assert.Contains("caddy:", File.ReadAllText(Path.Combine(_out, "compose.yaml")), StringComparison.Ordinal);
+    }
+
+    private void InstallDomain() => Assert.Equal(0, RunInit("--reach", "domain", "--public-domain", "marshal.example.com"));
+
+    private int RunInit(params string[] args)
+    {
+        var terminal = new FakeTerminal { IsInteractive = false };
+        var command = new InitCommand(terminal, new StringReader(""), new InitEnvironment(_example, null, "1.2.3", (_, _, _) => true, ImageUser.Fallback, _templates), SetupProbes.None);
+        int exit = command.Run(["--out", _out, "--non-interactive", "--host-address", "10.0.0.35", "--host-name", "box", "--host-timezone", "Europe/Vienna", "--host-gid", "1000", "--used-ports", "22", .. args]);
+        Assert.True(exit == 0, terminal.Output);
+        return exit;
+    }
 }
