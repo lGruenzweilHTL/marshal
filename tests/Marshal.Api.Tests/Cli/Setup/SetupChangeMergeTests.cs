@@ -212,4 +212,40 @@ public sealed class SetupChangeMergeTests : IDisposable
         File.WriteAllText(path, value + "\n");
         return "@" + path;
     }
+
+    private string HaMcp => Path.Combine(_out, "config", "mcp", "ha.yaml");
+
+    [Fact]
+    public void TheHomeAssistantMcpFile_IsLeftAloneWhenTheAddressDidNotChange()
+    {
+        Install("--ha-url", "http://ha.lan:8123", "--secret", $"ha_token={Secret("t")}");
+        File.WriteAllText(HaMcp, File.ReadAllText(HaMcp).Replace("http://ha.lan:8123", "http://ha-proxy.lan/api/mcp/assist", StringComparison.Ordinal));
+        string edited = File.ReadAllText(HaMcp);
+
+        SetupChangeResult result = Change(draft => draft.Language = "de");
+
+        Assert.Equal(edited, File.ReadAllText(HaMcp));
+        Assert.DoesNotContain(result.Changed, change => change.Contains("ha.yaml", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ADeletedHomeAssistantMcpFile_IsNotRecreatedByAnUnrelatedChange()
+    {
+        Install("--ha-url", "http://ha.lan:8123", "--secret", $"ha_token={Secret("t")}");
+        File.Delete(HaMcp);
+
+        Change(draft => draft.Language = "de");
+
+        Assert.False(File.Exists(HaMcp));
+    }
+
+    [Fact]
+    public void ANewHomeAssistantAddress_IsWrittenToTheMcpFile()
+    {
+        Install("--ha-url", "http://ha.lan:8123", "--secret", $"ha_token={Secret("t")}");
+
+        Change(draft => draft.HaUrl = "http://ha2.lan:8123");
+
+        Assert.Contains("http://ha2.lan:8123/api/mcp/assist", File.ReadAllText(HaMcp), StringComparison.Ordinal);
+    }
 }

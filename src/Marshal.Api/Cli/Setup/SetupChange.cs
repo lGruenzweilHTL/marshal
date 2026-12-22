@@ -60,7 +60,7 @@ internal sealed class SetupChange(IYamlPatcher patcher, ISetupWriter writer, str
             writes.Add((new SetupFile(ConfigMain, patchedMain, owner, mode), $"{ConfigMain} ({string.Join(", ", changedKeys)})"));
 
         // Files of the services and of Home Assistant's MCP server.
-        Result<bool> mcp = PlanServiceFiles(updated, owner, mode, writes);
+        Result<bool> mcp = PlanServiceFiles(old, updated, owner, mode, writes);
         if (mcp.IsFailure)
             return Result.Failure<SetupChangeResult>(mcp.Error);
 
@@ -136,7 +136,7 @@ internal sealed class SetupChange(IYamlPatcher patcher, ISetupWriter writer, str
         return (patch, keys);
     }
 
-    private Result<bool> PlanServiceFiles(SetupDraft updated, SetupFileOwner owner, UnixFileMode mode, List<(SetupFile File, string What)> writes)
+    private Result<bool> PlanServiceFiles(SetupDraft old, SetupDraft updated, SetupFileOwner owner, UnixFileMode mode, List<(SetupFile File, string What)> writes)
     {
         foreach (ServiceFile file in SetupServices.Selected(updated).Where(service => !service.Later).SelectMany(service => service.Files(updated, templatesDirectory)))
         {
@@ -172,8 +172,9 @@ internal sealed class SetupChange(IYamlPatcher patcher, ISetupWriter writer, str
             writes.Add((new SetupFile(relative, patched.Value, owner, mode), $"{relative} ({string.Join(", ", operations.Select(operation => operation.Path.Length > 0 ? operation.Path : ((YamlAddOperation)operation).Key))})"));
         }
 
-        // Home Assistant's MCP server follows the address of Home Assistant.
-        if (updated.HaUrl.Length > 0)
+        // Home Assistant's MCP server follows the address of Home Assistant, when that was changed in this run; an address the
+        // operator set there stays otherwise, and a file the operator deleted stays deleted.
+        if (updated.HaUrl.Length > 0 && updated.HaUrl != old.HaUrl)
         {
             string wanted = $"{updated.HaUrl.TrimEnd('/')}/api/mcp/assist";
             string path = Path.Combine(root, HaMcp);
