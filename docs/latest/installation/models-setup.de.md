@@ -8,6 +8,17 @@ description: "Konfiguriere Chat-Modelle für die Stufen fast und standard, einen
 
 Konfiguriere Chat-Modelle für die Stufen fast und standard, einen optionalen Advisor und das Embedding-Modell.
 
+## Was der Installer tut
+
+`install.sh` fragt nach dem Anbieter und den beiden Stufenmodellen und schreibt diese Konfiguration für dich ([die Fragen](installer-questions.md#4-modelle)). Ist Ollama Teil der Installation, lädt er auch jedes Modell mit `ollama pull` und zeigt den Fortschritt, bevor er Marshal startet. Danach führt er [`marshal check`](../reference/cli.md#marshal-check) aus, das jedem Modell eine kurze Anfrage und einen Embedding-Aufruf schickt.
+
+- **Mit NVIDIA-GPU** (Docker hat die `nvidia`-Runtime) nutzt der Ollama-Container sie.
+- **Ohne** laufen die Modelle auf der CPU: Antworten sind langsam, Sprachantworten können eine Minute dauern. Der Installer warnt und lässt dich zurückgehen, um ein kleineres Modell oder einen Cloud-Anbieter zu wählen.
+- **Anthropic** hat keine Embeddings. Der Installer fragt dann, wo das Gedächtnismodell läuft: im mitgelieferten Ollama (`bge-m3`) oder auf einem anderen Server. Das Gedächtnis braucht eines.
+- **Ein Modellserver auf dem Host** (`localhost` in der Antwort) wird zu `host.docker.internal`. Der Server muss auf einer Adresse lauschen, die der Container erreicht, nicht nur auf `127.0.0.1`.
+
+Ändere Modelle später, indem du den Installer erneut startest oder `marshal.yaml` wie unten bearbeitest.
+
 ## Bevor du anfängst
 
 - Ein Modellserver: Ollama, ein OpenAI-kompatibler Server oder ein Anthropic-API-Schlüssel.
@@ -60,7 +71,7 @@ models:
     contextLength: 32768
 ```
 
-Lade jedes Modell: `docker compose exec ollama ollama pull qwen3:30b`. Setz `contextLength` auf den Wert, den der Modellserver tatsächlich nutzt.
+Der Installer lädt jedes Modell. Von Hand: `docker compose exec ollama ollama pull qwen3:30b`. Setz `contextLength` auf den Wert, den der Modellserver tatsächlich nutzt.
 
 == OpenAI-kompatible Server
 
@@ -86,7 +97,8 @@ models:
     model: claude-sonnet-5-5
     apiKeySecret: anthropic_key
     contextLength: 200000
-    price: { inputPerMTok: 3, outputPerMTok: 15, cachedPerMTok: 0.3 }
+    vision: true
+    price: { inputPerMTok: 2, outputPerMTok: 10, cachedPerMTok: 0.1 }
 ```
 
 Stell den Schlüssel als Docker-Secret-Datei `/run/secrets/anthropic_key` oder als Variable `MARSHAL_SECRET_ANTHROPIC_KEY` bereit. Der Start schlägt fehl, wenn sich das Secret nicht auflösen lässt. Begrenze die Nutzung des Advisors mit `agent.advisor.maxCallsPerRun` und `agent.advisor.dailyCostCap`.
@@ -120,7 +132,7 @@ Nimm ein mehrsprachiges Modell (`bge-m3`, `multilingual-e5`, `nomic-embed-text-v
 
 ## Prüfen, ob es funktioniert
 
-Starte Marshal nach einer Änderung der Modelle neu. Validierungsfehler nennen den Schlüssel, zum Beispiel `models.fast.provider must be one of ollama, openai-compatible, anthropic.` Schick eine Chat-Nachricht; die Ansicht des Durchlaufs zeigt Modell und Kosten.
+Führe `docker compose exec marshal marshal check` aus, um jedes Modell und das Embedding zu testen. Starte Marshal nach einer Änderung der Modelle neu. Validierungsfehler nennen den Schlüssel, zum Beispiel `models.fast.provider must be one of ollama, openai-compatible, anthropic.` Schick eine Chat-Nachricht; die Ansicht des Durchlaufs zeigt Modell und Kosten.
 
 ## Verwandte Seiten
 
