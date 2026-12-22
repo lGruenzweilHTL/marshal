@@ -9,4 +9,4 @@
 - [ ] No secret value in `/config`, examples or tests
 - [ ] Docs and diagrams are updated (`docs/latest/`, `docs/latest/diagrams/`)
 - [ ] Commits follow Conventional Commits with no AI attribution trailer
-- [ ] Published API versions are unchanged (a contract change adds a new version)
+- [ ] No breaking change to a published API version (additions are fine; a breaking change adds a new version)
