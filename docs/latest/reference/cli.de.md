@@ -34,7 +34,7 @@ Alle anderen Argumente gehen als Konfigurationsargumente an den ASP.NET-Core-Hos
 ## `marshal init`
 
 ```sh
-marshal init [--out <dir>] [--force] [--host-uid <uid>] [--host-gid <gid>]
+marshal init [--out <dir>] [--force] [--host-uid <uid>] [--host-gid <gid>] [--from-installer] [--result <file>]
 marshal init --non-interactive [--out <dir>] [--answers <file.yaml>] [--<answer> <value>]... [--secret <name>=@<file>|-]...
 ```
 
@@ -118,6 +118,8 @@ marshal init --non-interactive --out /out --provider anthropic --ha-url http://h
 ```
 
 Ältere Skripte laufen weiter: `--public-domain` ohne `--reach` bedeutet `--reach domain`, und mit `--trusted-proxies` einen Proxy auf einem anderen Rechner unter diesen Adressen. Das Installationsskript übergibt außerdem Fakten über den Host (`--host-address`, `--host-name`, `--host-timezone`, `--gpu`, `--free-disk`, `--memory`, `--used-ports`, `--networks`, `--network-subnet`); jede ist optional.
+
+`--from-installer` sagt, dass `install.sh` den Assistenten gestartet hat und den Rest übernimmt (Start, Modelle, Prüfungen und den Abschluss): Der Assistent druckt dann keine nächsten Schritte. `--result <Datei>` schreibt nach jedem erfolgreichen Lauf (auch wenn ein erneuter Lauf nichts geändert hat), was das Skript braucht, als `key=value`-Zeilen und nie ein Secret: `changed` (`yes` oder `no`), `reach`, `http_port`, `https_port`, `public_url`, `token_url`, je eine `link`-Zeile pro Adresse zum Öffnen, je eine `ollama_model`-Zeile pro Modell, das das Ollama der Installation haben muss, und `todo`-Zeilen für Dienste, die später einen Schritt brauchen. Keine der beiden Optionen ändert die Dateien, die der Assistent schreibt.
 
 Secret-Werte kommen nie aus Optionen oder der Antwortdatei: `--secret <name>=@<file>` liest eine Datei, `--secret <name>=-` liest die Standardeingabe (für ein Secret), und `--secret <name>=<value>` wird abgelehnt.
 
