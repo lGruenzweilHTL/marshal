@@ -22,11 +22,11 @@ using Microsoft.Extensions.Options;
 namespace Marshal.Api.Cli;
 
 /// <summary>
-/// Command mode of the container entry point (<c>marshal tokens ...</c>, <c>marshal setup-code</c>, <c>marshal demo ...</c>, <c>marshal plugins ...</c>, <c>marshal init ...</c>, <c>marshal backup</c>, <c>marshal migrate-config ...</c>); runs before and instead of the web host.
+/// Command mode of the container entry point (<c>marshal tokens ...</c>, <c>marshal setup-code</c>, <c>marshal demo ...</c>, <c>marshal plugins ...</c>, <c>marshal init ...</c>, <c>marshal backup</c>, <c>marshal tls export</c>, <c>marshal migrate-config ...</c>); runs before and instead of the web host.
 /// </summary>
 internal static class MarshalCli
 {
-    public static bool IsCommand(string[] args) => args is ["tokens", ..] or ["demo", ..] or ["plugins", ..] or ["init", ..] or ["backup", ..] or ["migrate-config", ..] or ["setup-code", ..];
+    public static bool IsCommand(string[] args) => args is ["tokens", ..] or ["demo", ..] or ["plugins", ..] or ["init", ..] or ["backup", ..] or ["migrate-config", ..] or ["setup-code", ..] or ["tls", ..];
 
     public static async Task<int> RunAsync(string[] args, IDictionary environment)
     {
@@ -43,6 +43,8 @@ internal static class MarshalCli
             return new InitCommand(new SystemTerminal(environment), Console.In, InitEnvironment.Current()).Run(args[1..]);
         }
 
+        if (args is ["tls", ..])
+            return RunTls(args[1..], environment);
         if (args is ["migrate-config", ..])
             return await RunMigrateConfigAsync(args[1..]);
         if (args is ["backup", ..])
@@ -83,6 +85,13 @@ internal static class MarshalCli
             Console.Out,
             Console.Error);
         return await command.RunAsync(args[1..], CancellationToken.None);
+    }
+
+    /// <summary><c>marshal tls export</c> reads a file in the data folder; no host, no database.</summary>
+    private static int RunTls(string[] args, IDictionary environment)
+    {
+        IConfigurationRoot configuration = new ConfigurationBuilder().AddMarshalConfiguration(environment[MarshalApp.ConfigDirectoryVariable] as string ?? "/config", environment).Build();
+        return new TlsCommand(configuration["paths:data"] ?? new PathsOptions().Data, Console.Out, Console.Error).Run(args);
     }
 
     /// <summary>

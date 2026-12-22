@@ -20,6 +20,7 @@ With no arguments the executable starts the web server. The first argument selec
 | `marshal backup` | Writes a backup now, next to the nightly ones. |
 | `marshal migrate-config` | Applies the config changes a release needs. |
 | `marshal tokens <command>` | Manages API tokens without a web login. |
+| `marshal tls export` | Prints the root certificate of Marshal's own HTTPS certificate. |
 | `marshal setup-code` | Creates the one-time code that claims the admin account. |
 | `marshal demo <command>` | Removes or seeds the demo data. |
 | `marshal plugins validate <dir>` | Checks a plugin folder. |
@@ -109,7 +110,7 @@ On a terminal the wizard draws a gutter with a marker per question, collapses an
 marshal backup [--label <name>]
 ```
 
-Writes the nightly backup (the `system-backup` task) now: an online copy of the database, the Data Protection keys and the memory export of every owner, in `/data/backups/<yyyyMMdd-HHmmss>-<name>`. Without `--label` the name is `manual`. The command prints the folder as its last line. It works while Marshal runs and does not migrate or change the database.
+Writes the nightly backup (the `system-backup` task) now: an online copy of the database, the Data Protection keys, the local HTTPS certificate folder (if any) and the memory export of every owner, in `/data/backups/<yyyyMMdd-HHmmss>-<name>`. Without `--label` the name is `manual`. The command prints the folder as its last line. It works while Marshal runs and does not migrate or change the database.
 
 ```sh
 docker compose exec marshal marshal backup --label before-experiment
@@ -143,6 +144,24 @@ The `secrets/` folder next to `--dir` is read for secret names only. If a migrat
 |---|---|
 | `0` | Done, or no change was needed. |
 | `1` | The migration or the check failed; nothing was written. |
+| `2` | The arguments were wrong. |
+
+## `marshal tls export`
+
+```sh
+marshal tls export > marshal-root.pem
+```
+
+Prints the root certificate (PEM) that signs the certificate of [`http.localCertificate`](../configuration/marshal-yaml/http.md), never a private key. Install it as a trusted certificate on a device to open Marshal there without a warning. The command reads the file in the data folder and works while Marshal runs. See [TLS and domains](../installation/tls-and-domains.md#marshals-own-certificate).
+
+```sh
+docker compose exec marshal marshal tls export > marshal-root.pem
+```
+
+| Code | Meaning |
+|---|---|
+| `0` | The certificate is on standard output. |
+| `1` | There is no certificate yet (the feature is off or Marshal never started with it), or the file cannot be read. |
 | `2` | The arguments were wrong. |
 
 ## `marshal setup-code`

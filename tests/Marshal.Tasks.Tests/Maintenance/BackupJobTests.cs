@@ -88,6 +88,38 @@ public sealed class BackupJobTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Run_LocalCertificateFolder_IsCopiedWithItsKeysOwnerOnly()
+    {
+        string tls = Directory.CreateDirectory(Path.Combine(_data, "tls")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(tls, "root.pem"), "root bundle", Ct);
+        await File.WriteAllTextAsync(Path.Combine(tls, "server.pem"), "server bundle", Ct);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(tls, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            File.SetUnixFileMode(Path.Combine(tls, "root.pem"), UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+
+        await Job().RunAsync(Ct);
+
+        string copy = Path.Combine(Backups, "20260930-030000", "tls");
+        Assert.Equal("root bundle", await File.ReadAllTextAsync(Path.Combine(copy, "root.pem"), Ct));
+        Assert.Equal("server bundle", await File.ReadAllTextAsync(Path.Combine(copy, "server.pem"), Ct));
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(copy));
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(Path.Combine(copy, "root.pem")));
+        }
+    }
+
+    [Fact]
+    public async Task Run_NoLocalCertificateFolder_MakesNoTlsFolder()
+    {
+        await Job().RunAsync(Ct);
+
+        Assert.False(Directory.Exists(Path.Combine(Backups, "20260930-030000", "tls")));
+    }
+
+    [Fact]
     public async Task Backup_NoLabel_UsesTheManualSuffixAndReturnsTheFolder()
     {
         Result<BackupOutcome> result = await Job().BackupAsync(null, Ct);

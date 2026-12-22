@@ -20,6 +20,7 @@ Eine Systemaufgabe `system-backup` läuft nach `maintenance.backupSchedule` (Sta
 |---|---|
 | `marshal.db` | Online-Kopie der SQLite-Datenbank (`VACUUM INTO`), geschrieben, während Marshal läuft. |
 | `keys/` | Kopie von `/data/keys`, den Data-Protection-Schlüsseln. Ohne sie lassen sich die verschlüsselt in der Datenbank gespeicherten Secrets nach einer Wiederherstellung nicht entschlüsseln. |
+| `tls/` | Kopie von `/data/tls`, dem [lokalen HTTPS-Zertifikat](../installation/tls-and-domains.md#marshals-eigenes-zertifikat) mit seinen privaten Schlüsseln (nur vorhanden, wenn `http.localCertificate` an ist). Stellst du sie wieder her, funktionieren Geräte weiter, die den Root installiert haben. Behandle das Backup wie die Schlüssel: Wer es lesen kann, kann diese Schlüssel lesen. |
 | `memory-<owner>.ndjson` | Gedächtnisexport pro Eigentümer: Einträge, Versionen und Kanten, ein JSON-Objekt pro Zeile, ohne Embeddings. |
 
 Marshal behält die neuesten `maintenance.backupCopies` datierten Ordner (Standard 7) und löscht ältere. Andere Ordner in `/data/backups` fasst es nie an. Zwei weitere Systemaufgaben laufen nachts: `system-consolidation` (Gedächtniszusammenfassungen, `30 2 * * *`) und `system-retention` (`30 3 * * *`), die Nutzdaten von Schritten löscht, die älter als `payloadRetention` (30 Tage) sind, und Metadaten von Durchläufen, die älter als `metadataRetention` (365 Tage) sind. Gedächtniseinträge werden nie bereinigt. Alle Schlüssel stehen in [`maintenance`](../configuration/marshal-yaml/maintenance.md).
@@ -73,6 +74,9 @@ Das Backup enthält nicht `/config` (halte es in git), den Artefaktspeicher, Dru
       cp <backup>/<stamp>/marshal.db <data>/marshal.db
       rm -rf <data>/keys
       cp -r <backup>/<stamp>/keys <data>/keys
+      # nur wenn das Backup einen tls-Ordner hat (lokales HTTPS-Zertifikat)
+      rm -rf <data>/tls
+      cp -r <backup>/<stamp>/tls <data>/tls
       ```
 
    4. Stell deine Dateien in `/config` und alle Secrets in `/run/secrets` oder in Umgebungsvariablen wieder her.

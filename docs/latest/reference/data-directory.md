@@ -17,10 +17,12 @@ The path comes from `paths.data` (environment `MARSHAL__Paths__Data`, default `/
   marshal.db-wal, marshal.db-shm  # SQLite write-ahead log files (while running)
   marshal.db.<yyyyMMddHHmmss>.bak  # Copy taken before a pending migration
   keys/  # ASP.NET Data Protection keys
+  tls/  # Local HTTPS certificate: root.pem, server.pem (with private keys)
   backups/
     <yyyyMMdd-HHmmss>/  # One nightly backup
       marshal.db  # Online copy of the database
       keys/  # Copy of the Data Protection keys
+      tls/  # Copy of the local HTTPS certificate folder (if any)
       memory-<owner id>.ndjson  # Memory export, one file per owner
   artifacts/
     <owner id>/
@@ -40,7 +42,8 @@ The path comes from `paths.data` (environment `MARSHAL__Paths__Data`, default `/
 | `marshal.db-wal`, `marshal.db-shm` | SQLite write-ahead log and shared memory. SQLite manages them. | Part of the database | No, not while Marshal runs |
 | `marshal.db.<yyyyMMddHHmmss>.bak` | A full copy of the database taken before Marshal applies pending migrations, named with the UTC time. Marshal keeps them. See [upgrading](../installation/upgrading.md). | Optional | Yes, once the upgrade works |
 | `keys/` | Data Protection keys. They decrypt secrets stored in the database. Without them those secrets are lost. | Yes | No |
-| `backups/<yyyyMMdd-HHmmss>/` | A nightly backup written by the `backup` system job: `marshal.db` (a `VACUUM INTO` copy), `keys/` and `memory-<owner id>.ndjson` (the memory chunks of each owner as NDJSON). The time is UTC. Marshal keeps the newest `maintenance.backupCopies` folders (default 7) and deletes older ones. | Copy off the host | Yes, individual old backups |
+| `tls/` | The [local HTTPS certificate](../installation/tls-and-domains.md#marshals-own-certificate) (`http.localCertificate`): `root.pem` (the root, 10 years) and `server.pem` (the server certificate, 397 days), each with its private key. Folder mode 700, files 600. Marshal renews the server certificate 30 days before it ends. Deleting it creates new ones, and devices that trusted the old root must install the new one. | Yes | Only if you accept a new root |
+| `backups/<yyyyMMdd-HHmmss>/` | A nightly backup written by the `backup` system job: `marshal.db` (a `VACUUM INTO` copy), `keys/`, `tls/` and `memory-<owner id>.ndjson` (the memory chunks of each owner as NDJSON). The time is UTC. Marshal keeps the newest `maintenance.backupCopies` folders (default 7) and deletes older ones. | Copy off the host | Yes, individual old backups |
 | `artifacts/<owner id>/<artifact id>` | The bytes of each artifact, named by artifact id. Names, kinds and sources are in the database. A per-user quota applies (`artifacts.quotaMb`, default 5120). | Yes | No |
 | `cache/renditions/` | Rendered pages of 3D models. Capped at 512 MB. Marshal renders them again on demand. | No | Yes |
 | `snapshots/<printer>/` | JPEG webcam snapshots, one folder per printer. Marshal keeps the newest `printerSnapshots.retention` per printer (default 20). | Optional | Yes |

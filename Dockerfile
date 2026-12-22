@@ -50,6 +50,6 @@ ENV MARSHAL__Paths__Config=/config \
     MARSHAL__Paths__Data=/data \
     MARSHAL__Paths__Secrets=/run/secrets
 VOLUME ["/data"]
-EXPOSE 8080
+EXPOSE 8080 8443
 USER app
 ENTRYPOINT ["/app/marshal"]

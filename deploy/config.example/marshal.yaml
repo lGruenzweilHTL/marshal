@@ -79,6 +79,10 @@ owner:                      # the instance owner created on first start
 
 http:
   pathBase: ""              # e.g. /marshal behind a reverse proxy
+  # localCertificate:       # HTTPS on the LAN without a domain: Marshal creates and renews the certificate (also publish port 8443)
+  #   enabled: true
+  #   names: ["marshal.lan", "10.0.0.35"]   # DNS names and IP addresses browsers use
+  #   port: 8443
   # trustedProxies: ["172.18.0.0/16"]   # reverse proxies (address or CIDR) whose X-Forwarded-* headers count; loopback always does
 
 auth:

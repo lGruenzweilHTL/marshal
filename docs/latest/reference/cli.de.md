@@ -20,6 +20,7 @@ Ohne Argumente startet das Programm den Webserver. Das erste Argument wählt ein
 | `marshal backup` | Schreibt jetzt ein Backup neben den nächtlichen. |
 | `marshal migrate-config` | Wendet die Konfigurationsänderungen an, die ein Release braucht. |
 | `marshal tokens <command>` | Verwaltet API-Tokens ohne Web-Anmeldung. |
+| `marshal tls export` | Gibt das Root-Zertifikat von Marshals eigenem HTTPS-Zertifikat aus. |
 | `marshal setup-code` | Erzeugt den einmaligen Code, der das Admin-Konto übernimmt. |
 | `marshal demo <command>` | Entfernt die Demo-Daten oder legt sie an. |
 | `marshal plugins validate <dir>` | Prüft einen Plugin-Ordner. |
@@ -109,7 +110,7 @@ In einem Terminal zeichnet der Assistent eine Leiste mit einer Markierung pro Fr
 marshal backup [--label <Name>]
 ```
 
-Schreibt jetzt das nächtliche Backup (die Aufgabe `system-backup`): eine Online-Kopie der Datenbank, die Data-Protection-Schlüssel und den Gedächtnis-Export jedes Eigentümers, nach `/data/backups/<yyyyMMdd-HHmmss>-<Name>`. Ohne `--label` heißt der Name `manual`. Der Befehl gibt den Ordner als letzte Zeile aus. Er funktioniert, während Marshal läuft, und migriert oder ändert die Datenbank nicht.
+Schreibt jetzt das nächtliche Backup (die Aufgabe `system-backup`): eine Online-Kopie der Datenbank, die Data-Protection-Schlüssel, den Ordner des lokalen HTTPS-Zertifikats (falls vorhanden) und den Gedächtnis-Export jedes Eigentümers, nach `/data/backups/<yyyyMMdd-HHmmss>-<Name>`. Ohne `--label` heißt der Name `manual`. Der Befehl gibt den Ordner als letzte Zeile aus. Er funktioniert, während Marshal läuft, und migriert oder ändert die Datenbank nicht.
 
 ```sh
 docker compose exec marshal marshal backup --label before-experiment
@@ -143,6 +144,24 @@ Der Ordner `secrets/` neben `--dir` wird nur für Secret-Namen gelesen. Wäre ei
 |---|---|
 | `0` | Fertig, oder es war keine Änderung nötig. |
 | `1` | Die Migration oder die Prüfung ist fehlgeschlagen; es wurde nichts geschrieben. |
+| `2` | Die Argumente waren falsch. |
+
+## `marshal tls export`
+
+```sh
+marshal tls export > marshal-root.pem
+```
+
+Gibt das Root-Zertifikat (PEM) aus, das das Zertifikat von [`http.localCertificate`](../configuration/marshal-yaml/http.md) signiert, nie einen privaten Schlüssel. Installiere es auf einem Gerät als vertrauenswürdiges Zertifikat, um Marshal dort ohne Warnung zu öffnen. Der Befehl liest die Datei im Datenordner und funktioniert, während Marshal läuft. Siehe [TLS und Domains](../installation/tls-and-domains.md#marshals-eigenes-zertifikat).
+
+```sh
+docker compose exec marshal marshal tls export > marshal-root.pem
+```
+
+| Code | Bedeutung |
+|---|---|
+| `0` | Das Zertifikat steht auf der Standardausgabe. |
+| `1` | Es gibt noch kein Zertifikat (die Funktion ist aus oder Marshal lief nie damit) oder die Datei ist nicht lesbar. |
 | `2` | Die Argumente waren falsch. |
 
 ## `marshal setup-code`

@@ -12,6 +12,7 @@ services:
     restart: unless-stopped
     ports:
       - "8080:8080"
+      # - "8443:8443"   # HTTPS with Marshal's own certificate (http.localCertificate in marshal.yaml)
     volumes:
       # ro: the config editor in the web UI is read-only. rw enables it; mount the directory (not single files),
       # because saves replace files atomically. Edit the files from outside the container with `ro` if you prefer.

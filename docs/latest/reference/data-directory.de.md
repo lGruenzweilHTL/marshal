@@ -17,10 +17,12 @@ Der Pfad kommt aus `paths.data` (Umgebung `MARSHAL__Paths__Data`, standardmäßi
   marshal.db-wal, marshal.db-shm  # Write-Ahead-Log-Dateien von SQLite (während des Betriebs)
   marshal.db.<yyyyMMddHHmmss>.bak  # Kopie vor einer ausstehenden Migration
   keys/  # Data-Protection-Schlüssel von ASP.NET
+  tls/  # Lokales HTTPS-Zertifikat: root.pem, server.pem (mit privaten Schlüsseln)
   backups/
     <yyyyMMdd-HHmmss>/  # Eine nächtliche Sicherung
       marshal.db  # Online-Kopie der Datenbank
       keys/  # Kopie der Data-Protection-Schlüssel
+      tls/  # Kopie des Ordners mit dem lokalen HTTPS-Zertifikat (falls vorhanden)
       memory-<owner id>.ndjson  # Export des Gedächtnisses, eine Datei pro Eigentümer
   artifacts/
     <owner id>/
@@ -40,7 +42,8 @@ Der Pfad kommt aus `paths.data` (Umgebung `MARSHAL__Paths__Data`, standardmäßi
 | `marshal.db-wal`, `marshal.db-shm` | Write-Ahead-Log und Shared Memory von SQLite. SQLite verwaltet sie. | Teil der Datenbank | Nein, nicht während Marshal läuft |
 | `marshal.db.<yyyyMMddHHmmss>.bak` | Eine vollständige Kopie der Datenbank, angelegt, bevor Marshal ausstehende Migrationen anwendet, benannt nach der UTC-Zeit. Marshal behält sie. Siehe [Aktualisieren](../installation/upgrading.md). | Optional | Ja, sobald das Upgrade funktioniert |
 | `keys/` | Data-Protection-Schlüssel. Sie entschlüsseln die in der Datenbank gespeicherten Secrets. Ohne sie sind diese Secrets verloren. | Ja | Nein |
-| `backups/<yyyyMMdd-HHmmss>/` | Eine nächtliche Sicherung des Systemjobs `backup`: `marshal.db` (eine Kopie per `VACUUM INTO`), `keys/` und `memory-<owner id>.ndjson` (die Gedächtniseinträge jedes Eigentümers als NDJSON). Die Zeit ist UTC. Marshal behält die neuesten `maintenance.backupCopies` Ordner (standardmäßig 7) und löscht ältere. | Vom Host wegkopieren | Ja, einzelne alte Sicherungen |
+| `tls/` | Das [lokale HTTPS-Zertifikat](../installation/tls-and-domains.md#marshals-eigenes-zertifikat) (`http.localCertificate`): `root.pem` (der Root, 10 Jahre) und `server.pem` (das Serverzertifikat, 397 Tage), jeweils mit privatem Schlüssel. Ordner Modus 700, Dateien 600. Marshal erneuert das Serverzertifikat 30 Tage vor dem Ende. Löschst du den Ordner, entstehen neue, und Geräte, die dem alten Root vertrauten, müssen den neuen installieren. | Ja | Nur wenn du einen neuen Root hinnimmst |
+| `backups/<yyyyMMdd-HHmmss>/` | Eine nächtliche Sicherung des Systemjobs `backup`: `marshal.db` (eine Kopie per `VACUUM INTO`), `keys/`, `tls/` und `memory-<owner id>.ndjson` (die Gedächtniseinträge jedes Eigentümers als NDJSON). Die Zeit ist UTC. Marshal behält die neuesten `maintenance.backupCopies` Ordner (standardmäßig 7) und löscht ältere. | Vom Host wegkopieren | Ja, einzelne alte Sicherungen |
 | `artifacts/<owner id>/<artifact id>` | Die Bytes jedes Artefakts, benannt nach der Artefakt-ID. Namen, Arten und Quellen stehen in der Datenbank. Es gilt ein Kontingent pro Benutzer (`artifacts.quotaMb`, standardmäßig 5120). | Ja | Nein |
 | `cache/renditions/` | Gerenderte Seiten von 3D-Modellen. Auf 512 MB begrenzt. Marshal rendert sie bei Bedarf neu. | Nein | Ja |
 | `snapshots/<printer>/` | JPEG-Snapshots der Webcam, ein Ordner pro Drucker. Marshal behält die neuesten `printerSnapshots.retention` pro Drucker (standardmäßig 20). | Optional | Ja |
