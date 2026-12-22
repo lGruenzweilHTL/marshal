@@ -230,11 +230,21 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
         }
 
         // What the links of the result may promise: HTTPS only when it is set up and published.
-        SetupDraft shown = https == "on" ? plan.Updated : plan.Updated with { LocalCertificate = false, PublicUrl = plan.Updated.Reach == "proxy" ? plan.Updated.PublicDomain : "" };
+        SetupDraft shown = ShownLinks(plan, https, root);
         InstallResult.Write(options.ResultFile, shown, options.Host.Address, changed: outcome.Changed.Count > 0, new InstallResult.UpgradeOutcome(layout, https));
         bool missing = outcome.NotApplied.Count > 0 || plan.Warnings.Count > 0 && https != "on" || https == "edited";
         reporter.End(layout == "current" ? "Nothing to upgrade." : missing ? "The layout is upgraded, but part of it is missing (see above)." : "The layout is upgraded.");
         return missing ? 3 : 0;
+    }
+
+    // The address browsers open, as far as the install has it: the one just planned, else the one in config/marshal.yaml (an address
+    // of Marshal's own HTTPS only when it is set up; behind a proxy whatever the install says).
+    private static SetupDraft ShownLinks(InstallUpgrade.Plan plan, string https, string root)
+    {
+        string configured = (ConfigDocument.Parse(File.ReadAllText(Path.Combine(root, "config", "marshal.yaml"))) ?? ConfigDocument.Empty).Text("notifications.publicUrl");
+        bool usable = Uri.TryCreate(configured, UriKind.Absolute, out Uri? url) && (plan.Updated.Reach == "proxy" || (https == "on" && url.Scheme == Uri.UriSchemeHttps));
+        string publicUrl = https == "on" && plan.Updated.PublicUrl.Length > 0 ? plan.Updated.PublicUrl : usable ? configured : "";
+        return plan.Updated with { LocalCertificate = https == "on", PublicUrl = publicUrl };
     }
 
     private static bool NewerThan(string installed, string installer) =>
