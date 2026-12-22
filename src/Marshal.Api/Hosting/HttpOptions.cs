@@ -20,6 +20,9 @@ public sealed class HttpOptions
     /// </summary>
     public List<string> TrustedProxies { get; set; } = [];
 
+    /// <summary>Marshal's own HTTPS listener with a certificate it creates and renews (LAN installs without a domain).</summary>
+    public Tls.LocalCertificateOptions LocalCertificate { get; set; } = new();
+
     /// <summary>Kestrel listen URLs.</summary>
     public string Urls { get; set; } = "http://0.0.0.0:8080";
 }
