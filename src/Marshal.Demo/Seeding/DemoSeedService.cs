@@ -40,20 +40,30 @@ public sealed partial class DemoSeedService(
             }
         }
 
-        if (await seeder.WasSeededBeforeAsync(owner, stoppingToken))
-            return;
-
         try
         {
-            Result<int> seeded = await seeder.SeedAsync(owner, stoppingToken);
-            if (seeded.IsSuccess)
-                LogSeeded(seeded.Value);
-            else
-                LogSeedFailed(seeded.Error.Message);
+            if (!await seeder.WasSeededBeforeAsync(owner, stoppingToken))
+            {
+                Result<int> seeded = await seeder.SeedAsync(owner, stoppingToken);
+                if (seeded.IsSuccess)
+                    LogSeeded(seeded.Value);
+                else
+                    LogSeedFailed(seeded.Error.Message);
+            }
+            else if (await seeder.NeedsMemoryAsync(owner, stoppingToken))
+            {
+                // The embedding model did not answer at the first start; it may now.
+                Result<int> seeded = await seeder.SeedMemoryAsync(owner, stoppingToken);
+                if (seeded.IsSuccess)
+                    LogSeeded(seeded.Value);
+                else
+                    LogSeedFailed(seeded.Error.Message);
+            }
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
         {
-            // The demo works without its history; a failed seed must not stop the host.
+            // The demo works without its history, and a timeout of the embedding server is a cancellation that is not
+            // the host stopping. Only a stopping host ends this service with a cancellation.
             LogSeedFailed(exception.Message);
         }
     }

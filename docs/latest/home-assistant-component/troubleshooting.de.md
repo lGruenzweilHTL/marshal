@@ -13,6 +13,7 @@ Lösungen für die häufigen Probleme beim Einrichten oder Nutzen der Marshal-In
 | Symptom | Ursache und Lösung |
 |---|---|
 | „Marshal ist unter dieser Adresse nicht erreichbar“ | Öffne die URL in einem Browser vom Home-Assistant-Host aus. Prüfe Port, Reverse Proxy und Schema. Home Assistant in einem Container muss den Hostnamen auflösen können. |
+| „Marshal ist unter dieser Adresse nicht erreichbar“ bei einer `https://`-Adresse | Home Assistant vertraut dem Zertifikat nicht (Marshals eigenes Zertifikat oder eine private CA). Nimm die unverschlüsselte HTTP-Adresse, zum Beispiel `http://10.0.0.35:8080`. |
 | „Marshal unterstützt die API-Version dieser Integration nicht“ | Marshal ist älter oder neuer als die Komponente. `curl <url>/api/versions` muss `1.0` listen. Aktualisiere Marshal oder die Komponente. |
 | „Marshal hat das API-Token abgelehnt“ | Das Token ist falsch, widerrufen oder abgelaufen. Prüfe mit `curl -H "Authorization: Bearer <token>" <url>/api/v1/me`. Erstelle ein neues Token mit `conversation:write`. |
 | „Gib eine vollständige http://- oder https://-Adresse ein“ | Ergänze das Schema, zum Beispiel `http://marshal.local:8080`. |

@@ -74,6 +74,20 @@ public sealed class OidcLoginTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Login_FirstSubject_ClaimsTheInstanceOwnerWithoutASetupCodeAndDeletesTheHash()
+    {
+        string code = await SetupCodes.IssueAsync(_factory);
+        Assert.NotEqual("ABCDEFGHJK", code);
+
+        await LoginAsync(Client(), "sub-1", ["marshal-admins"]);
+
+        Assert.NotNull(await FindByLoginAsync("sub-1"));
+        using IServiceScope scope = _factory.Services.CreateScope();
+        UserManager<User> users = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+        Assert.Null((await users.FindByLoginAsync("authentik", "sub-1"))!.SetupCodeHash);
+    }
+
+    [Fact]
     public async Task Login_EmailChangedAtIdp_MapsToSameUserBySubject()
     {
         await LoginAsync(Client(), "sub-1", ["marshal-users"], email: "old@example.com");

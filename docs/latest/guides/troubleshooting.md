@@ -36,6 +36,21 @@ marshal: startup failed (2 errors)
 | `owner.language is invalid.` | Language is not `de` or `en`. | Set `owner.language`. |
 | One-line summary plus a stack trace | An unexpected failure, for example the HTTP port is in use. | Read the summary; free the port or fix the mount. |
 
+## Install and first login
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `install.sh` ends with "open problems" and exit code `2` | Marshal runs, but a link, a model or a service does not work yet. | Read the "Open problems" part: each entry has its fix. Run the installer again in the folder after you fixed it. |
+| "Marshal is not running" at the end of the installer | The container stops or restarts in a loop. | The installer prints the container state and the last log lines. Fix the cause (usually a config error) and run the installer again. |
+| The setup page asks for a code, or `auth.setup_code_required` / `auth.setup_code_invalid` | The first admin account needs a one-time code. | `docker compose exec marshal marshal setup-code`. The installer's link fills it in. |
+| `marshal setup-code` says the admin account exists | The account was created already. | Sign in with it ([local accounts](authentication/local-accounts.md)). |
+| `auth.https_required` or "must be opened over HTTPS" | You opened `http://...:8080` in a browser, or a proxy is not trusted. | Use the HTTPS link of the installer (port 8443), or fix `http.trustedProxies` ([reverse proxy](../installation/reverse-proxy.md#trust-the-proxy)). |
+| Certificate warning on `https://<address>:8443` | Marshal made the certificate itself. | Accept it once per device, or install the root: `docker compose exec marshal marshal tls export`. |
+| The installer asks for another port | A port (8080, 8443, 80 or 443) is in use on the host. | Pick the suggested port, or free the port and run the installer again. |
+| Replies fail right after the install | A model is not downloaded yet, or the model server is unreachable. | `docker compose exec marshal marshal check` names it. `docker compose exec ollama ollama pull <model>`, or run the installer again. |
+| Replies are very slow | Local models without an NVIDIA GPU run on the CPU. | Pick a smaller model or a cloud provider ([models setup](../installation/models-setup.md)). |
+| The config editor does not save | `/config` is mounted read-only. | Run the installer again and answer yes to the config editor question. |
+
 ## Configuration problems after startup
 
 | Symptom | Cause | Fix |

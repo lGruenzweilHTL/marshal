@@ -62,7 +62,7 @@ docker run --rm -v $PWD/..:/work -w /work/web --user $(id -u):$(id -g) -e HOME=/
 
 ## PWA and assets
 
-`vite-plugin-pwa` caches the app shell only; navigations are network-only, the offline page is static. `scripts/appAssets.ts` renders the icon PNGs from the logo SVGs at build time. `npm run gen:tokens` generates the design tokens.
+`vite-plugin-pwa` caches the app shell only; navigations are network-only, the offline page is static. The plugin does not inject a registration script (`injectRegister: false`): `src/pwa/registerServiceWorker.ts` registers the worker in production builds and catches a refusal, for example on a certificate the browser does not trust yet, so it never shows as an unhandled error. `scripts/appAssets.ts` renders the icon PNGs from the logo SVGs at build time. `npm run gen:tokens` generates the design tokens.
 
 ## Commands
 

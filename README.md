@@ -108,7 +108,7 @@ Install Marshal with one command (it needs Docker with Compose; run it as your o
 curl -fsSL https://github.com/lGruenzweilHTL/marshal/releases/latest/download/install.sh | sh
 ```
 
-The script asks a few questions, writes `compose.yaml`, `config/` and `secrets/` from the published image and offers to start it. Update later with the `update.sh` it leaves next to `compose.yaml`. The [quick start](docs/latest/getting-started/quick-start.md) walks you through configuring, starting and connecting Marshal to Home Assistant.
+The script asks a few questions, writes `compose.yaml`, `config/` and `secrets/` from the published image, downloads the models, starts Marshal and checks that it works. It ends with a link to create the admin account and a token for Home Assistant. Update later with the `update.sh` it leaves next to `compose.yaml`. The [quick start](docs/latest/getting-started/quick-start.md) walks you through it, and [the installer's questions](docs/latest/installation/installer-questions.md) explain each one.
 
 - Everything Marshal stores lives in `/data`; `/config` holds no secrets and can live in git.
 - The full list of settings is in the [configuration reference](docs/latest/configuration/index.md).

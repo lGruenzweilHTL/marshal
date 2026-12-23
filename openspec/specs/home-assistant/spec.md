@@ -24,7 +24,7 @@ The system SHALL cache HA's entity, device, area and floor registries and the se
 - **THEN** registries and states are reloaded before the resolver answers again
 
 ### Requirement: HA target resolver
-The system SHALL register an `IRiskTargetResolver` for the `ha` namespace that expands a call's `name`, `area`, `floor`, `domain` and `device_class` arguments to the concrete exposed entities, each with domain and device class. Unknown names or empty results SHALL be reported as unresolved.
+The system SHALL register an `IRiskTargetResolver` for the `ha` namespace that expands a call's `name`, `area`, `floor`, `domain` and `device_class` arguments to the concrete exposed entities, each with domain and device class. Unknown names or empty results SHALL be reported as unresolved. A call that addresses something in any other form (for example `entity_id`, `device_id`, `area_id`, `target` or an action name) SHALL be reported as unresolved.
 
 #### Scenario: Area expansion
 - **WHEN** `ha.intent__HassTurnOff` is called with `area = hall` and the hall has two lights and a lock
@@ -33,6 +33,10 @@ The system SHALL register an `IRiskTargetResolver` for the `ha` namespace that e
 #### Scenario: Non-exposed entity
 - **WHEN** a call names an entity that is not exposed to Assist
 - **THEN** the resolver reports it as unresolved
+
+#### Scenario: Target in an unknown form
+- **WHEN** a Home Assistant tool is called with `entity_id = lock.front_door`
+- **THEN** the call is `confirm` with reason `unresolved_target`
 
 ### Requirement: Area context without dumps
 The context builder SHALL include states of exposed entities in the turn's area and of entities mentioned in the user's text, taken from the cache. It SHALL NOT include all entity states; the model SHALL call `ha.homeassistant__GetLiveContext` for more.
@@ -144,3 +148,14 @@ The tool SHALL fail with an error saying Home Assistant is unavailable while the
 #### Scenario: Invalid range
 - **WHEN** the model calls `energy_usage` with `range`, `from: 2026-10-08` and `to: 2026-10-01`
 - **THEN** the call fails with a validation error and no statistics are requested
+
+### Requirement: Exposed entities only
+Marshal SHALL use Home Assistant's MCP address that offers only entities exposed to Assist. When the Home Assistant version has no such address, Marshal SHALL use the main address, treat calls without a recognizable target as unresolved unless the tool only reads, and show a health warning. A config migration SHALL change the main address of existing installs.
+
+#### Scenario: Administrative tools
+- **WHEN** Home Assistant offers tools that can perform any action, and the token belongs to an administrator
+- **THEN** the model does not see these tools
+
+#### Scenario: Older Home Assistant
+- **WHEN** Home Assistant does not know the exposed-only address
+- **THEN** home control still works, and a health warning recommends updating Home Assistant

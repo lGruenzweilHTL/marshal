@@ -12,18 +12,36 @@ namespace Marshal.Integrations.HomeAssistant;
 /// A name, area or floor that matches nothing, an empty result, an argument of an unexpected shape or a cache that
 /// is not loaded is unresolved, which the risk engine treats as <c>confirm</c>. A call without targeting arguments
 /// (e.g. <c>GetLiveContext</c>) yields one target without attributes, so only rules without target conditions match.
+/// A call that addresses something in a form not understood (<c>entity_id</c>, <c>target</c>, an action name, ...) is
+/// unresolved. Unless the connection is known to use the exposed-only address, only <c>intent__*</c> tools get their
+/// arguments expanded; any other tool with such arguments is unresolved. So is a call without any target unless the connection is known to use the exposed-only address or the
+/// tool only reads (<see cref="IHaMcpAccess"/>).
 /// </summary>
-public sealed class HaTargetResolver(IHomeAssistantCache cache) : IRiskTargetResolver
+public sealed class HaTargetResolver(IHomeAssistantCache cache, IHaMcpAccess? access = null) : IRiskTargetResolver
 {
     private static readonly string[] _targetArguments = ["name", "area", "floor", "domain", "device_class"];
+
+    // Arguments that address something in a form this resolver cannot expand. A call that has one acts on something
+    // unknown, so it needs confirmation, also next to arguments that are understood.
+    private static readonly string[] _unknownTargetArguments = ["entity_id", "device_id", "area_id", "floor_id", "label_id", "target", "service", "action"];
+
+    // Read-only tools of Assist's Home Assistant: without a target they only report. Everything else without a
+    // target may do anything when it is reached through the main address.
+    private static readonly HashSet<string> _readOnlyTools = new(StringComparer.Ordinal)
+    {
+        "homeassistant__GetLiveContext",
+        "llm__GetDateTime",
+        "todo__get_items",
+    };
+    private const string IntentPrefix = "intent__";
     private static readonly RiskTarget _untargeted = new("ha:untargeted", new Dictionary<string, string>());
 
     public string Namespace => "ha";
 
     public Task<Result<IReadOnlyList<RiskTarget>>> ResolveAsync(ToolId tool, JsonElement arguments, CancellationToken cancellationToken) =>
-        Task.FromResult(Resolve(arguments));
+        Task.FromResult(Resolve(tool, arguments));
 
-    private Result<IReadOnlyList<RiskTarget>> Resolve(JsonElement arguments)
+    private Result<IReadOnlyList<RiskTarget>> Resolve(ToolId tool, JsonElement arguments)
     {
         if (cache.Current is not { } snapshot)
             return Unresolved("Home Assistant data is not loaded.");
@@ -31,8 +49,25 @@ public sealed class HaTargetResolver(IHomeAssistantCache cache) : IRiskTargetRes
         if (arguments.ValueKind != JsonValueKind.Object)
             return Unresolved("Arguments are not an object.");
 
-        if (!_targetArguments.Any(name => arguments.TryGetProperty(name, out _)))
-            return new[] { _untargeted };
+        if (_unknownTargetArguments.FirstOrDefault(name => arguments.TryGetProperty(name, out _)) is { } unknown)
+            return Unresolved($"The call addresses something with '{unknown}', which is not understood.");
+
+        bool exposedOnly = access is { ExposedOnly: true };
+        bool hasTargetArguments = _targetArguments.Any(name => arguments.TryGetProperty(name, out _));
+
+        // Only Assist's intent tools match name, area, floor and domain against exposed entities. Through the main
+        // address any other tool (config, automation, script, ...) may use the same words for something else.
+        if (hasTargetArguments && !exposedOnly && !tool.Name.StartsWith(IntentPrefix, StringComparison.Ordinal))
+            return Unresolved($"'{tool.Name}' is not an intent tool, so its arguments do not tell what it acts on.");
+
+        if (!hasTargetArguments)
+        {
+            // Through the exposed-only address a call can only act on exposed entities. Through the main address,
+            // or when nothing is known, a call without a target may act on anything unless it only reads.
+            return exposedOnly || _readOnlyTools.Contains(tool.Name)
+                ? new[] { _untargeted }
+                : Unresolved("The call has no target and may act on anything.");
+        }
 
         IEnumerable<HaEntity> entities = snapshot.Entities.Values.Where(entity => entity.Exposed);
 

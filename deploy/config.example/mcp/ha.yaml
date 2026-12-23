@@ -1,8 +1,11 @@
-# Home Assistant's MCP server (integration "Model Context Protocol Server" with the Assist API).
+# Home Assistant's MCP server (integration "Model Context Protocol Server"). Keep the address ending in
+# /api/mcp/assist: it offers only the entities you exposed to Assist. The address /api/mcp can offer more (newer
+# Home Assistant versions add tools that change settings and call any action); Marshal then asks for confirmation
+# when it cannot tell what a call acts on.
 # One server per file; the file name is free, the id must be unique. Hot-reloaded.
 id: ha                        # tools become ha.<name>, e.g. ha.intent__HassTurnOn (model-facing: ha_intent__HassTurnOn)
 transport: http               # streamable HTTP; use "stdio" with command / args for local servers
-url: http://homeassistant.local:8123/api/mcp
+url: http://homeassistant.local:8123/api/mcp/assist
 # What the tools are about, for tool retrieval (which namespaces a turn loads). Without it, Marshal builds one
 # from the id and the tool names.
 description: "Home control: lights, switches, covers, climate, locks, media players and the state of devices and areas"

@@ -12,4 +12,10 @@ public sealed class User : IdentityUser<OwnerId>
     public required string DisplayName { get; set; }
 
     public required DateTimeOffset CreatedAt { get; init; }
+
+    /// <summary>
+    /// Hash of the one-time setup code while the instance owner is unclaimed (<see cref="SetupCode"/>); deleted when the
+    /// owner is claimed.
+    /// </summary>
+    public string? SetupCodeHash { get; set; }
 }

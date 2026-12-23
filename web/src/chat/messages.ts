@@ -55,6 +55,7 @@ export const en = {
   spoken: 'Spoken',
   background: 'Background result',
   noReply: 'No reply was recorded for this turn.',
+  cutOff: 'The reply was cut off because it reached the model’s output limit. Ask it to continue, or raise maxOutputTokens for this model.',
   readOnly: {
     voice: 'This conversation was spoken. Continue it by voice, or start a new chat.',
     api: 'This conversation came through the API. Start a new chat to continue here.',
@@ -252,6 +253,7 @@ export const de: Catalog<typeof en> = {
   spoken: 'Gesprochen',
   background: 'Ergebnis aus dem Hintergrund',
   noReply: 'Für diesen Turn wurde keine Antwort aufgezeichnet.',
+  cutOff: 'Die Antwort wurde abgeschnitten, weil sie die Ausgabegrenze des Modells erreicht hat. Bitte das Modell, weiterzumachen, oder erhöhe maxOutputTokens für dieses Modell.',
   readOnly: {
     voice: 'Diese Unterhaltung wurde gesprochen. Setz sie per Sprache fort oder starte einen neuen Chat.',
     api: 'Diese Unterhaltung kam über die API. Starte einen neuen Chat, um hier weiterzuschreiben.',

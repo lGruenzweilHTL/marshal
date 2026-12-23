@@ -59,7 +59,10 @@ public sealed class ExampleConfigTests
         using var satellites = YamlConfigFile.Load<SatellitesFile>(Path.Combine(_directory, "satellites.yaml"), new ConfigSecretScanner(), SatellitesFile.Validate, NullLogger.Instance, watch: false);
 
         Assert.Equal(3, risk.CurrentValue.Risk.Count);
-        Assert.Equal(["mail.*"], satellites.CurrentValue.Satellites["assist_satellite.kids_room"].DenyTools);
+        Assert.Empty(satellites.CurrentValue.Satellites);
+        ConfigTextValidation<SatellitesFile> example = satellites.ValidateText(Uncomment(File.ReadAllText(Path.Combine(_directory, "satellites.yaml"))).Replace("satellites: {}", "satellites:", StringComparison.Ordinal));
+        Assert.True(example.IsValid, string.Join('\n', example.Errors.Select(error => error.Message)));
+        Assert.Equal(["mail.*"], example.Value!.Satellites["assist_satellite.kids_room"].DenyTools);
     }
 
     [Fact]
@@ -86,7 +89,7 @@ public sealed class ExampleConfigTests
         Assert.Contains(models.Models.Values, model => model.Tier == Abstractions.Models.ModelTier.Fast);
         Assert.Contains(models.Models.Values, model => model.Tier == Abstractions.Models.ModelTier.Standard);
         Assert.Equal("ollama", models.Embedding?.Provider);
-        Assert.Equal("Europe/Vienna", configuration["instance:timeZone"]);
+        Assert.Null(configuration["instance:timeZone"]);
     }
 
     [Fact]

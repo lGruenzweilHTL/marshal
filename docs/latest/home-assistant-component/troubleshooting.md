@@ -13,6 +13,7 @@ Fixes for the common problems when setting up or using the Marshal integration. 
 | Symptom | Cause and fix |
 |---|---|
 | "Marshal is not reachable at this address" | Open the URL in a browser from the Home Assistant host. Check the port, the reverse proxy and the scheme. Home Assistant in a container must resolve the host name. |
+| "Marshal is not reachable at this address" with an `https://` address | The certificate is not trusted by Home Assistant (Marshal's own certificate or a private CA). Use the plain HTTP address, for example `http://10.0.0.35:8080`. |
 | "Marshal does not support this integration's API version" | Marshal is older or newer than the component. `curl <url>/api/versions` must list `1.0`. Update Marshal or the component. |
 | "Marshal rejected the API token" | The token is wrong, revoked or expired. Check with `curl -H "Authorization: Bearer <token>" <url>/api/v1/me`. Create a new token with `conversation:write`. |
 | "Enter a full http:// or https:// address" | Add the scheme, for example `http://marshal.local:8080`. |

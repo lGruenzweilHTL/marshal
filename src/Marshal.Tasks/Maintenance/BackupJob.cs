@@ -12,7 +12,7 @@ namespace Marshal.Tasks.Maintenance;
 
 /// <summary>
 /// Nightly backup (system job <c>backup</c>): a folder <c>/data/backups/&lt;yyyyMMdd-HHmmss&gt;</c> (UTC) with an
-/// online copy of the database (<c>VACUUM INTO</c>), a copy of the Data Protection keys (without them the stored
+/// online copy of the database (<c>VACUUM INTO</c>), a copy of the Data Protection keys and of the local HTTPS certificate folder (without the keys the stored
 /// secrets cannot be decrypted after a restore) and the memory export of every owner. Only the newest
 /// <see cref="MaintenanceOptions.BackupCopies"/> dated folders are kept; other folders are never touched.
 /// <see cref="BackupAsync"/> (<c>marshal backup</c>) writes the same contents into <c>&lt;stamp&gt;-manual</c> or
@@ -76,6 +76,16 @@ public sealed partial class BackupJob(
             CopyDirectory(keys, Path.Combine(folder, "keys"));
         else
             LogNoKeys(keys);
+
+        // The local HTTPS root and certificate: like the keys, restoring them keeps devices that trust the root working.
+        string tls = Path.Combine(paths.Value.Data, "tls");
+        if (Directory.Exists(tls))
+        {
+            string tlsCopy = Path.Combine(folder, "tls");
+            CopyDirectory(tls, tlsCopy);
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(tlsCopy, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
 
         int exported = await exports.ExportAllAsync(folder, cancellationToken);
         return new BackupOutcome(folder, string.Create(CultureInfo.InvariantCulture,

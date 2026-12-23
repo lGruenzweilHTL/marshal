@@ -20,7 +20,7 @@ models:
   advisor:
     tier: advisor
     provider: anthropic
-    model: claude-sonnet-4-5
+    model: claude-sonnet-5-5
     apiKeySecret: anthropic_key
     contextLength: 200000
     price: { inputPerMTok: 3, outputPerMTok: 15, cachedPerMTok: 0.3 }
@@ -39,7 +39,8 @@ models:
 | `models.<key>.apiKeySecret` | Secret-Name | nicht gesetzt | Name des Secrets mit dem API-Schlüssel. Pflicht bei `anthropic`. |
 | `models.<key>.vision` | Boolean | `false` | Das Modell nimmt Bilder an. |
 | `models.<key>.tools` | Boolean | `true` | Das Modell unterstützt Werkzeugaufrufe. |
-| `models.<key>.contextLength` | Ganzzahl | `8192` | Kontextfenster in Tokens. |
+| `models.<key>.contextLength` | Ganzzahl | `8192` | Kontextfenster in Tokens. Marshal schickt es bei Ollama auch als `num_ctx`; ohne diesen Wert lädt Ollama das Modell mit seinem eigenen, kleineren Standard und verwirft stillschweigend den Anfang langer Prompts. |
+| `models.<key>.maxOutputTokens` | Ganzzahl | nicht gesetzt (Anthropic: `16000`) | Höchstzahl an Tokens einer Antwort. Anthropic verlangt eine Grenze, deshalb bekommen Modelle ohne den Schlüssel 16.000; andere Anbieter nutzen ihren eigenen Standard. Ein Aufruf, der selbst eine kleinere Grenze setzt, behält sie. Eine Antwort, die an der Grenze endet, ist im Web-Chat und in der API als abgeschnitten markiert. |
 | `models.<key>.reasoning` | `off`, `low`, `medium`, `high` | `off` | Aufwand für Reasoning in Text-Turns und Aufgabenläufen im Hintergrund. Sprach-Turns fragen wegen der Latenzgrenze für Sprache nie nach Reasoning. Der Web-Chat zeigt das Reasoning, während es streamt, und die Details eines Laufs behalten es. Reasoning-Tokens zählen als Ausgabe-Tokens. |
 | `models.<key>.price.inputPerMTok` | Dezimalzahl | `0` | Kosten pro Million Eingabe-Tokens. |
 | `models.<key>.price.outputPerMTok` | Dezimalzahl | `0` | Kosten pro Million Ausgabe-Tokens. |
@@ -69,6 +70,7 @@ Die Meldungen nennen den Modellschlüssel:
 - `models.<key>.endpoint is required for openai-compatible models.`
 - `models.<key>.reasoning must be one of off, low, medium, high.`
 - `models.<key>.contextLength must be positive.`
+- `models.<key>.maxOutputTokens must be positive.`
 - Ein Modell mit `apiKeySecret`, dessen Secret sich nicht auflösen lässt, lässt den Start scheitern.
 
 ## Verwandte Seiten

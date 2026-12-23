@@ -74,3 +74,10 @@ With demo mode on and `demo.showBadge` true, the navigation SHALL show a "Demo" 
 #### Scenario: Badge hidden for screenshots
 - **WHEN** demo mode is on and `demo.showBadge` is false
 - **THEN** no badge is shown in the navigation, and the system view still marks the simulated integrations
+
+### Requirement: Failed seeding
+A failure or timeout while demo data is seeded SHALL NOT stop Marshal. Demo data that needs the embedding model SHALL be seeded on a later start when the model was not available.
+
+#### Scenario: Embedding server does not answer
+- **WHEN** the embedding server times out during the first start
+- **THEN** Marshal keeps running, and the next start with a working server adds the missing memories

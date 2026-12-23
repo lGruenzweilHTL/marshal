@@ -124,7 +124,7 @@
           "Auth"
         ],
         "summary": "/auth/local/setup",
-        "description": "Claims the instance owner: sets user name, display name and password, grants admin and signs in.",
+        "description": "Claims the instance owner: needs the setup code, sets user name, display name and password, grants admin and signs in.",
         "operationId": "CompleteLocalSetup",
         "requestBody": {
           "content": {
@@ -7382,6 +7382,9 @@
               "$ref": "#/components/schemas/AppRef"
             }
           },
+          "cutOff": {
+            "type": "boolean"
+          },
           "rating": {
             "oneOf": [
               {
@@ -8750,16 +8753,26 @@
         "type": "object",
         "properties": {
           "userName": {
-            "type": "string"
+            "type": "string",
+            "description": "Name to sign in with."
           },
           "displayName": {
             "type": [
               "null",
               "string"
-            ]
+            ],
+            "description": "Name shown in the app; the user name when empty."
           },
           "password": {
-            "type": "string"
+            "type": "string",
+            "description": "The password."
+          },
+          "setupCode": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The one-time code that \u0060marshal setup-code\u0060 (or the installer) printed. Optional in the schema, but the request is refused without it (\u0060auth.setup_code_required\u0060) or with a wrong one (\u0060auth.setup_code_invalid\u0060)."
           }
         },
         "description": "First-run setup: the instance owner\u0027s login."

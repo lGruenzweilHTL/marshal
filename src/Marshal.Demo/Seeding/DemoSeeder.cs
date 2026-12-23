@@ -33,6 +33,15 @@ public interface IDemoSeeder
 
     /// <summary>Seeds and returns the number of recorded rows; <c>demo.already_seeded</c> when seeded rows exist.</summary>
     Task<Result<int>> SeedAsync(OwnerId owner, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// True when demo rows exist but their memories were never written (the embedding model did not answer during the
+    /// seed). False after a reset: a reset is not undone.
+    /// </summary>
+    Task<bool> NeedsMemoryAsync(OwnerId owner, CancellationToken cancellationToken);
+
+    /// <summary>Writes the memories of an earlier seed that could not embed them; returns the number of recorded rows.</summary>
+    Task<Result<int>> SeedMemoryAsync(OwnerId owner, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -75,6 +84,11 @@ public sealed class DemoSeeder(
     /// <summary>Audit action of a seed.</summary>
     public const string SeedAction = "demo.seed";
 
+    /// <summary>Audit action of the memories seeded later, when the first seed could not embed them.</summary>
+    public const string SeedMemoryAction = "demo.seed.memory";
+
+    private const string ChunkEntity = "chunks";
+
     private static readonly JsonSerializerOptions _taskJson = new(JsonSerializerDefaults.Web)
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
@@ -105,26 +119,64 @@ public sealed class DemoSeeder(
         Result<UserProfile> profile = await profiles.GetAsync(owner, cancellationToken);
         TimeZoneInfo zone = profile.IsSuccess && TimeZoneInfo.TryFindSystemTimeZoneById(profile.Value.TimeZone, out TimeZoneInfo? found) ? found : TimeZoneInfo.Utc;
         var seed = new Seed(owner, now, zone, new SeedClock(now));
+        bool memorySeeded = false;
         try
         {
             await ConversationsAsync(seed, cancellationToken);
             await MorningTaskAsync(seed, cancellationToken);
             await ApprovalAsync(seed, cancellationToken);
             await NotificationsAsync(seed, cancellationToken);
-            await MemoryAsync(seed, cancellationToken);
+            memorySeeded = await MemoryAsync(seed, cancellationToken);
             if (parts.MaintenanceItem)
                 await MaintenanceAsync(seed, cancellationToken);
         }
         finally
         {
-            // Recorded even when a part failed, so a reset removes what was written.
-            await using MarshalDbContext db = await contexts.CreateDbContextAsync(CancellationToken.None);
-            db.DemoSeeds.AddRange(seed.Rows.Select(row => new DemoSeed { Id = Guid.CreateVersion7(), OwnerId = owner, Entity = row.Entity, RowId = row.Id, SeededAt = now }));
-            await db.SaveChangesAsync(CancellationToken.None);
+            await RecordRowsAsync(seed);
         }
 
-        await audit.RecordAsync(new AuditEntry(AuditActorKind.System, "demo", SeedAction, Details: new { rows = seed.Rows.Count }), cancellationToken);
+        await audit.RecordAsync(new AuditEntry(AuditActorKind.System, "demo", SeedAction, Details: new { rows = seed.Rows.Count, memory = memorySeeded }), cancellationToken);
         return seed.Rows.Count;
+    }
+
+    public async Task<bool> NeedsMemoryAsync(OwnerId owner, CancellationToken cancellationToken)
+    {
+        using IDisposable scope = Use(owner);
+        await using MarshalDbContext db = await contexts.CreateDbContextAsync(cancellationToken);
+        return await db.DemoSeeds.AnyAsync(cancellationToken) && !await db.DemoSeeds.AnyAsync(row => row.Entity == ChunkEntity, cancellationToken);
+    }
+
+    public async Task<Result<int>> SeedMemoryAsync(OwnerId owner, CancellationToken cancellationToken)
+    {
+        if (!await NeedsMemoryAsync(owner, cancellationToken))
+            return new Error("demo.memory_not_needed", "The demo memories are seeded already, or the demo data was reset.", ErrorType.Conflict);
+
+        using IDisposable scope = Use(owner);
+        DateTimeOffset now = time.GetUtcNow();
+        var seed = new Seed(owner, now, TimeZoneInfo.Utc, new SeedClock(now));
+        bool memorySeeded;
+        try
+        {
+            memorySeeded = await MemoryAsync(seed, cancellationToken);
+        }
+        finally
+        {
+            await RecordRowsAsync(seed);
+        }
+
+        if (!memorySeeded)
+            return new Error("demo.memory_unavailable", "The embedding model did not answer; the demo memories are seeded on a later start.", ErrorType.Unavailable);
+
+        await audit.RecordAsync(new AuditEntry(AuditActorKind.System, "demo", SeedMemoryAction, Details: new { rows = seed.Rows.Count }), cancellationToken);
+        return seed.Rows.Count;
+    }
+
+    // Recorded even when a part failed, so a reset removes what was written.
+    private async Task RecordRowsAsync(Seed seed)
+    {
+        await using MarshalDbContext db = await contexts.CreateDbContextAsync(CancellationToken.None);
+        db.DemoSeeds.AddRange(seed.Rows.Select(row => new DemoSeed { Id = Guid.CreateVersion7(), OwnerId = seed.Owner, Entity = row.Entity, RowId = row.Id, SeededAt = seed.Now }));
+        await db.SaveChangesAsync(CancellationToken.None);
     }
 
     private async Task ConversationsAsync(Seed seed, CancellationToken ct)
@@ -339,7 +391,8 @@ public sealed class DemoSeeder(
         seed.Add("maintenance_state", DemoMaintenance.ItemId);
     }
 
-    private async Task MemoryAsync(Seed seed, CancellationToken ct)
+    // False when the embedding model did not answer; the memories follow on a later start (see SeedMemoryAsync).
+    private async Task<bool> MemoryAsync(Seed seed, CancellationToken ct)
     {
         // The nozzle is written twice, so its 0.4 mm version carries a valid time; the old workplace is closed.
         (string Key, ChunkType Type, string Title, string Content, int Importance, DateTimeOffset? ValidFrom, DateTimeOffset? ValidTo)[] chunks =
@@ -363,10 +416,10 @@ public sealed class DemoSeeder(
                 var draft = new ChunkDraft(ChunkScope.General, null, type, title, content, importance, "demo") { ValidFrom = validFrom, ValidTo = validTo };
                 written = await memory.WriteAsync(draft, ChunkAuthor.User, ct);
             }
-            catch (Exception exception) when (exception is not OperationCanceledException)
+            catch (Exception) when (!ct.IsCancellationRequested)
             {
-                // The embedding model is unreachable: the rest of the demo works without seeded memory.
-                return;
+                // The embedding model is unreachable or timed out (an HTTP timeout is a cancellation too, but not ours).
+                return false;
             }
 
             if (written.IsFailure)
@@ -374,7 +427,7 @@ public sealed class DemoSeeder(
 
             ids[key] = written.Value.Id;
             if (written.Value.Outcome == ChunkWriteOutcome.Created)
-                seed.Add("chunks", written.Value.Id.ToString());
+                seed.Add(ChunkEntity, written.Value.Id.ToString());
         }
 
         foreach ((string from, string to, ChunkEdgeKind kind) in new[] { ("climbing", "jana", ChunkEdgeKind.RelatesTo), ("petg", "voron", ChunkEdgeKind.RelatesTo) })
@@ -385,6 +438,8 @@ public sealed class DemoSeeder(
 
         if (ids.TryGetValue("coffee", out ChunkId coffee) && ids.TryGetValue("morning-coffee", out ChunkId morning))
             await DuplicateProposalAsync(seed, coffee, morning, ct);
+
+        return true;
     }
 
     // What the nightly duplicate job would propose for the two coffee chunks, open in the audit.

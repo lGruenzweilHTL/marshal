@@ -18,8 +18,11 @@ Ohne Argumente startet das Programm den Webserver. Das erste Argument wählt ein
 | `marshal` | Startet den Webserver. |
 | `marshal init` | Richtet einen Installationsordner mit einem Assistenten ein. |
 | `marshal backup` | Schreibt jetzt ein Backup neben den nächtlichen. |
+| `marshal check` | Ruft jeden eingerichteten Dienst einmal auf und meldet, was nicht funktioniert. |
 | `marshal migrate-config` | Wendet die Konfigurationsänderungen an, die ein Release braucht. |
 | `marshal tokens <command>` | Verwaltet API-Tokens ohne Web-Anmeldung. |
+| `marshal tls export` | Gibt das Root-Zertifikat von Marshals eigenem HTTPS-Zertifikat aus. |
+| `marshal setup-code` | Erzeugt den einmaligen Code, der das Admin-Konto übernimmt. |
 | `marshal demo <command>` | Entfernt die Demo-Daten oder legt sie an. |
 | `marshal plugins validate <dir>` | Prüft einen Plugin-Ordner. |
 | `marshal --export-openapi <file>` | Schreibt das OpenAPI-Dokument und beendet sich. |
@@ -31,7 +34,8 @@ Alle anderen Argumente gehen als Konfigurationsargumente an den ASP.NET-Core-Hos
 ## `marshal init`
 
 ```sh
-marshal init [--out <dir>] [--force] [--host-uid <uid>]
+marshal init [--out <dir>] [--force] [--host-uid <uid>] [--host-gid <gid>] [--from-installer] [--result <file>]
+marshal init --upgrade [--out <dir>] [--host-uid <uid>] [--host-gid <gid>] [--result <file>]
 marshal init --non-interactive [--out <dir>] [--answers <file.yaml>] [--<answer> <value>]... [--secret <name>=@<file>|-]...
 ```
 
@@ -52,31 +56,58 @@ Der Assistent fragt in dieser Reihenfolge, und jede Frage hat einen Vorschlag. E
 | `language` | immer | `en` | `en` oder `de`; die Sprache des Eigentümers. |
 | `provider` | immer | `ollama` | `ollama`, `anthropic` oder `openai-compatible` (llama.cpp, vLLM, LM Studio). |
 | `modelEndpoint` | nicht bei `anthropic` | `http://ollama:11434` bei Ollama | Die URL des Modellservers. Beim Ollama-Vorschlag startet die geschriebene `compose.yaml` auch einen Ollama-Container. Pflicht bei `openai-compatible`. |
-| `fastModel`, `standardModel` | immer | `qwen3:8b`, `qwen3:30b` (Anthropic: `claude-haiku-5-5`, `claude-sonnet-5-5`) | Modellnamen für die schnelle und die Standard-Stufe. |
-| `embeddingEndpoint` | nur `anthropic` | `http://ollama:11434` | Anthropic hat keine Embeddings, das Gedächtnis nutzt daher ein mehrsprachiges Modell auf Ollama. Andere Anbieter nutzen `modelEndpoint`. |
+| `fastModel`, `standardModel` | immer | `qwen3:8b`, `qwen3:30b` (Anthropic: `claude-haiku-5-5`, `claude-sonnet-5-5`) | Modellnamen für die schnelle und die Standard-Stufe. Modelle, die der Server auflistet, werden zur Auswahl angeboten; jeder andere Name bleibt möglich. Ohne GPU warnt der Assistent, dass lokale Modelle langsam sind, und zeigt die Downloadgröße; du kannst fortfahren oder zurückgehen. Bekannte Claude-Modelle bekommen `vision: true` und ihren Preis. |
+| `embeddingSource` | nicht bei `ollama` | `same` (OpenAI-kompatibel), `bundled` (Anthropic) | Wo das Gedächtnismodell läuft: `same` (der Chat-Server), `bundled` (das Ollama dieser Installation) oder `other`. Anthropic hat keine Embeddings und bietet nur `bundled` und `other`. |
+| `embeddingProvider`, `embeddingEndpoint` | `other` | `ollama`, keiner | Art und URL des anderen Embedding-Servers. Ein OpenAI-kompatibler kann einen eigenen Schlüssel haben (`embedding_key`). `--embedding-endpoint` allein bedeutet weiterhin `other`. |
 | `embeddingModel` | immer | `bge-m3` | Ein mehrsprachiges Embedding-Modell. |
 | `haUrl` | immer | keiner (übersprungen) | Die URL von Home Assistant. |
-| `publicDomain` | immer | keiner (übersprungen) | Der Hostname, unter dem Marshal erreichbar ist, ohne Schema. Setzt `notifications.publicUrl` und bei lokaler Anmeldung die Passkey-Domain. |
-| `trustedProxies` | mit Domain | keiner | Adressen oder CIDR-Netze von Reverse-Proxys, durch Kommas getrennt. |
-| `loginProvider` | immer | `local` | `local` (Passkeys und Passwort) oder `oidc`. |
-| `oidcAuthority`, `oidcClientId`, `oidcAdminGroup` | bei `oidc` | Client-ID `marshal`, Gruppe `marshal-admins` | Die Aussteller-URL, die Client-ID und die Gruppe, deren Mitglieder Administratoren sind. |
+| `reach` | immer | `lan` | Wie du Marshal öffnest: `lan` (Marshal liefert HTTPS mit eigenem Zertifikat), `domain` (ergänzt Caddy mit öffentlichem Zertifikat) oder `proxy` (dein vorhandener Reverse-Proxy). Setzt immer `notifications.publicUrl`. |
+| `hostAddress`, `httpsPort` | `lan` | erkannte Adresse, erster freier Port ab `8443` | Die Adresse im Zertifikat und der HTTPS-Port am Host. Port `8080` bleibt in jedem Fall veröffentlicht. |
+| `httpPort` | Port `8080` ist am Host belegt | erster freier Port ab `8080` | Der Host-Port der HTTP-Adresse für Home Assistant und andere Clients mit Token. Der Port im Container bleibt `8080`. |
+| `publicDomain` | `domain`, `proxy` | keiner | Die Domain (bei `proxy` auch eine vollständige `https://`-URL mit Pfad). Setzt bei einem echten Namen die Passkey-Domain der lokalen Anmeldung. |
+| `proxyLocation` | `proxy` | `host` | Wo der Proxy läuft: `host`, `container` oder `machine`. Marshal vertraut nur der Adresse, die sich daraus ergibt. |
+| `proxyNetwork`, `proxySubnet` | `container` | keiner | Das Docker-Netz des Proxys und, falls der Installer es nicht kennt, sein Subnetz. |
+| `proxyAddress` | `machine` | keiner | Adressen oder CIDR-Netze des Proxys, durch Kommas getrennt. |
+| `configEditor` | immer | `yes` | Ob Admins die Konfiguration in der Web-Oberfläche ändern dürfen. Ja hängt `./config` beschreibbar ein und gibt es deiner primären Gruppe (`--host-gid`) mit Gruppenschreibrecht und setgid und fügt diese Gruppe dem Marshal-Container hinzu; du bleibst Eigentümer. Nein hängt es schreibgeschützt ein. |
+| `services` | immer | keiner | Eine Kommaliste der Dienste, die verbunden werden: `printers`, `searxng`, `freshrss`, `caldav`, `notes`, `seerr`, `sonarr`, `radarr`, `jellyfin`, `github`, `proxmox`, `sso`, `mcp` (ein weiterer MCP-Server) und `plugin` (das Beispiel-Plugin). `sso` braucht `reach` `domain` oder `proxy`. `sonarr`, `radarr` und `jellyfin` fügen `seerr` hinzu. Mail, Musik, Displays, Webhooks und der Coding-Executor richtest du nach dem Installer ein. |
+| `printerName`, `printerUrl` | bei `printers` | keiner | Ein Drucker (interaktiv beliebig viele). |
+| `searxngUrl` | bei `searxng` | keiner | Die URL deines SearXNG. |
+| `freshrssUrl`, `freshrssUser` | bei `freshrss` | keiner | Die URL und der Benutzer von FreshRSS. |
+| `caldavAccount`, `caldavUrl`, `caldavUser` | bei `caldav` | keiner | Ein CalDAV-Konto (interaktiv beliebig viele). |
+| `notesRemote`, `notesBranch` | bei `notes` | Branch `main` | Das Git-Repository der Notizen. |
+| `seerrUrl`, `sonarrUrl`, `radarrUrl`, `jellyfinUrl` | beim Dienst | keiner | Die Adressen der Medien-Dienste. |
+| `githubRepo`, `githubId` | bei `github` | keiner | Ein Repository als `owner/name` und der Name, den das Modell dafür nutzt (interaktiv beliebig viele). |
+| `proxmoxUrl`, `proxmoxTokenId`, `proxmoxFingerprint` | bei `proxmox` | keiner | Die https-Adresse, die Token-ID (`user@realm!name`) und für ein selbst signiertes Zertifikat dessen SHA-256-Fingerabdruck. |
+| `mcpId`, `mcpUrl`, `mcpDescription` | bei `mcp` | keiner | Ein MCP-Server über HTTP (interaktiv beliebig viele). Die ID besteht aus Kleinbuchstaben und Ziffern, ist eindeutig und nicht `ha`. Der Server wird als `config/mcp/<id>.yaml` mit `untrusted: true` geschrieben. |
+| `oidcAuthority`, `oidcClientId`, `oidcAdminGroup` | bei `sso` | Client-ID `marshal`, Gruppe `marshal-admins` | Die Aussteller-URL, die Client-ID und die Gruppe, deren Mitglieder Administratoren sind. Single Sign-on kommt neben die lokale Anmeldung. |
 | `demo` | immer | `no` | Schaltet den [Demo-Modus](../guides/demo-mode.md) ein. Home Assistant und die Integrationen können leer bleiben. |
-| `searxngUrl` | immer | keiner (übersprungen) | Die URL deines SearXNG für die Websuche. Weitere Integrationen richtest du in `config/marshal.yaml` ein. |
 
-Secrets werden getrennt gefragt und verdeckt eingegeben: `anthropic_key` (Anthropic-API-Schlüssel, Pflicht bei `anthropic`), `openai_key` (optional bei `openai-compatible`), `ha_token` (Pflicht, wenn `haUrl` gesetzt ist) und `oidc_client` (Pflicht bei `oidc`).
+Secrets werden getrennt gefragt und verdeckt eingegeben: `anthropic_key` (Anthropic-API-Schlüssel, Pflicht bei `anthropic`), `openai_key` (optional bei `openai-compatible`), `embedding_key` (optional, für einen anderen OpenAI-kompatiblen Embedding-Server), `ha_token` (Pflicht, wenn `haUrl` gesetzt ist) und die Secrets der gewählten Dienste: `oidc_client`, `searxng_auth` (optional), `freshrss_api`, `moonraker_<drucker>` (optional), `caldav_<konto>`, `notes_token` (optional), `seerr_api_key`, `sonarr_api_key`, `radarr_api_key`, `github_pat` und `proxmox_token` und `mcp_<id>` (optional).
 
 ### Dateien
 
 | Datei | Inhalt |
 |---|---|
-| `compose.yaml` | Marshal auf die Version des Images festgelegt, das den Assistenten ausgeführt hat, `./config` schreibgeschützt eingehängt, das Datenvolume und die Secrets als Docker-Secrets. Ein Ollama-Dienst, wenn die Endpunkte auf `ollama` zeigen. |
+| `compose.yaml` | Marshal auf die Version des Images festgelegt, das den Assistenten ausgeführt hat, `./config` beschreibbar eingehängt (schreibgeschützt, wenn du den Konfigurationseditor ausschaltest), das Datenvolume und die Secrets als Docker-Secrets. Ein Ollama-Dienst, wenn die Endpunkte auf `ollama` zeigen. |
 | `config/` | Die Beispielkonfiguration des Images mit deinen Antworten und ihren Kommentaren. Sie enthält nur Secret-Namen (zum Beispiel `tokenSecret: ha_token`), nie Werte. `config/mcp/ha.yaml` wird nur geschrieben, wenn Home Assistant gesetzt ist. |
 | `secrets/<name>` | Eine Datei pro Secret, Modus `600`, im Besitz des Benutzers, unter dem Marshal im Image läuft. |
 | `update.sh` | Das Update-Skript derselben Version, ausführbar. |
 
-Dateien in deinem Besitz: `config/`, `compose.yaml` und `update.sh` bekommen die Benutzer-ID aus `--host-uid`, damit du sie bearbeiten kannst. Der Assistent überschreibt eine vorhandene `compose.yaml`, `update.sh`, `config/marshal.yaml` oder Secret-Datei nie, außer du bestätigst diese Datei (oder gibst `--force` an); andere vorhandene Beispieldateien bleiben erhalten und werden aufgelistet.
+Dateien in deinem Besitz: `config/`, `compose.yaml` und `update.sh` bekommen die Benutzer-ID aus `--host-uid`, damit du sie bearbeiten kannst. `--host-gid` ist deine primäre Gruppe. Bei eingeschaltetem Konfigurationseditor gehört `config/` dieser Gruppe, und `compose.yaml` fügt sie dem Marshal-Container hinzu (`group_add`). Eine Datei, die Marshal speichert, gehört danach Marshals Benutzer, aber deiner Gruppe, sodass du sie weiter direkt bearbeiten kannst. Eine Installation als root hat keine eigene Gruppe und nutzt die Gruppe `1654`. Der Assistent überschreibt eine vorhandene `compose.yaml`, `update.sh`, `config/marshal.yaml` oder Secret-Datei nie, außer du bestätigst diese Datei (oder gibst `--force` an); andere vorhandene Beispieldateien bleiben erhalten und werden aufgelistet. Was er ersetzt, kopiert er vorher nach `backups/<Datum>-<Uhrzeit>/`; scheitert diese Kopie, schreibt er nichts.
 
 Wenn die Dateien geschrieben sind, prüft der Assistent sie mit denselben Regeln, die Marshal beim Start anwendet. Ein Fehler erscheint mit dem Konfigurationsschlüssel, zum Beispiel `marshal.yaml: agent.maxSteps must be between 1 and 50.`, und der Befehl endet mit `1`.
+
+### Erneut ausführen
+
+In einem Ordner mit einer Installation (ein `compose.yaml` von Marshal und `config/marshal.yaml`) ändert der Assistent Einstellungen. Er liest die Installation, sodass jede Frage mit dem aktuellen Wert beginnt; ein Secret bleibt erhalten, ohne angezeigt zu werden, und ein neu eingegebenes ersetzt es. Die Ports der Installation selbst gelten nicht als „belegt“, und ihr festgelegtes Docker-Subnetz bleibt.
+
+Installer und Installation müssen dieselbe Version haben. Weichen sie ab, ändert der Assistent nichts und beendet sich mit `1`: Nach einer neueren Version zuerst `./update.sh` ausführen; bei einem Installer, der älter ist als die Installation, den Installer der passenden Version verwenden.
+
+Bevor er etwas schreibt, kopiert er `compose.yaml`, die Caddyfile und `config/` nach `backups/<Datum>-<Uhrzeit>/`, im selben Aufbau wie `update.sh`. Danach ändert er in `config/marshal.yaml` nur die Schlüssel, deren Wert abweicht; deine Kommentare und Änderungen bleiben.
+
+`compose.yaml` wird nur ersetzt, wenn es noch dem entspricht, was Marshal für die alten Antworten geschrieben hat. Hast du die Datei bearbeitet, bleibt sie unverändert, die neue Fassung liegt in `compose.yaml.new`, und der Assistent gibt die abweichenden Zeilen aus (`-` alt, `+` neu), damit du sie übernehmen kannst. Eine Änderung, die `compose.yaml` nicht betrifft, lässt eine bearbeitete Datei in Ruhe und schreibt keine `compose.yaml.new`.
+
+Ändert sich nichts, sagt der Assistent „Nothing changed“ und schreibt weder Datei noch Sicherung. Er meldet nicht, dass die Einstellungen geändert sind, wenn er eine Antwort nicht umsetzen konnte (eine bearbeitete `compose.yaml`, ein Dienst, den er nicht entfernen kann): Er listet sie als „Not applied“ auf und beendet sich mit `3`. Exit-Codes: `0` fertig, `1` fehlgeschlagen, `2` Aufruffehler, `3` geändert, aber ein Teil der Antworten wurde nicht umgesetzt.
 
 ### Nicht interaktiver Modus
 
@@ -87,7 +118,23 @@ marshal init --non-interactive --out /out --provider anthropic --ha-url http://h
   --secret anthropic_key=@/run/keys/anthropic --secret ha_token=-  < ha-token.txt
 ```
 
+Ältere Skripte laufen weiter: `--public-domain` ohne `--reach` bedeutet `--reach domain`, und mit `--trusted-proxies` einen Proxy auf einem anderen Rechner unter diesen Adressen. Das Installationsskript übergibt außerdem Fakten über den Host (`--host-address`, `--host-name`, `--host-timezone`, `--gpu`, `--free-disk`, `--memory`, `--used-ports`, `--networks`, `--network-subnet`); jede ist optional.
+
+`--from-installer` sagt, dass `install.sh` den Assistenten gestartet hat und den Rest übernimmt (Start, Modelle, Prüfungen und den Abschluss): Der Assistent druckt dann keine nächsten Schritte. `--result <Datei>` schreibt nach jedem erfolgreichen Lauf (auch wenn ein erneuter Lauf nichts geändert hat), was das Skript braucht, als `key=value`-Zeilen und nie ein Secret: `changed` (`yes` oder `no`), `reach`, `http_port`, `https_port`, `public_url`, `token_url`, je eine `link`-Zeile pro Adresse zum Öffnen, je eine `ollama_model`-Zeile pro Modell, das das Ollama der Installation haben muss, und `todo`-Zeilen für Dienste, die später einen Schritt brauchen. Keine der beiden Optionen ändert die Dateien, die der Assistent schreibt.
+
 Secret-Werte kommen nie aus Optionen oder der Antwortdatei: `--secret <name>=@<file>` liest eine Datei, `--secret <name>=-` liest die Standardeingabe (für ein Secret), und `--secret <name>=<value>` wird abgelehnt.
+
+### Eine Installation hochziehen
+
+`marshal init --upgrade` führt [`update.sh`](../installation/upgrading.md) in einem Einmal-Container des neuen Images aus, nachdem es die Image-Zeile geändert hat und bevor es Marshal neu startet. Der Befehl fragt nichts und nimmt keine Antworten. Er bringt `compose.yaml` (und die Einstellungen, die dazugehören) vom Layout eines älteren Releases auf das Layout dieses Releases und legt keine Sicherung an: `update.sh` hat `compose.yaml`, `config/` und die Proxy-Dateien vorher nach `backups/` kopiert.
+
+- **Eine LAN-Installation von 0.2.0** bekommt Marshals eigenes HTTPS: Port `8443` wird veröffentlicht, `http.localCertificate` deckt die Adresse des Hosts, seinen Namen und `localhost` ab, und `notifications.publicUrl` wird `https://<Adresse>:8443/`. Port `8080` bleibt. Der Konfigurationsordner bleibt schreibgeschützt.
+- **Eine Installation hinter einem Proxy** (eine öffentliche URL auf einer Domain oder vertrauenswürdige Proxys) behält `http.trustedProxies`, die öffentliche URL und den Passkey-Namen unverändert und bekommt keinen HTTPS-Port.
+- **Ein bearbeitetes `compose.yaml`** wird nie überschrieben. Es behält seinen Inhalt (`update.sh` hat nur die Image-Zeile geändert), das neue Layout kommt mit den abweichenden Zeilen nach `compose.yaml.new`, und `config/marshal.yaml` bleibt unberührt, damit kein HTTPS-Link versprochen wird, der nicht veröffentlicht ist. Die Meldung nennt die zwei Schlüssel, die du nach dem Zusammenführen der Datei setzt.
+- **Ein belegter Port 8443** stoppt das Update nicht: Das neue Layout wird ohne HTTPS geschrieben, und die Meldung sagt, wie du es fertigstellst (den Port freimachen und den Installer der neuen Version im Ordner ausführen, der auf Wunsch nach einem anderen Port fragt).
+- **Ein zweiter Lauf** ändert nichts. Eine Installation mit dem aktuellen Layout, auch eine, die wegen eines belegten Ports ohne HTTPS blieb, bleibt, wie sie ist.
+
+Der Kopf des neuen `compose.yaml` nennt das Release, das die Datei geschrieben hat; ein späteres `marshal init` liest das Layout deshalb richtig und nennt die Datei nicht bearbeitet. Exit-Codes: `0` hochgezogen oder nichts zu tun, `1` fehlgeschlagen (nichts wird geschrieben), `2` falsche Aufrufargumente, `3` hochgezogen, aber etwas fehlt (der Port ist belegt, `compose.yaml` wurde bearbeitet). `update.sh` macht bei `0` und `3` weiter. `--result <Datei>` ergänzt die oben beschriebenen Zeilen um `layout` (`upgraded`, `current` oder `edited`) und `https` (`on`, `port`, `edited` oder `no`); die Links nennen HTTPS nur, wenn es eingerichtet ist.
 
 ### Darstellung
 
@@ -108,7 +155,7 @@ In einem Terminal zeichnet der Assistent eine Leiste mit einer Markierung pro Fr
 marshal backup [--label <Name>]
 ```
 
-Schreibt jetzt das nächtliche Backup (die Aufgabe `system-backup`): eine Online-Kopie der Datenbank, die Data-Protection-Schlüssel und den Gedächtnis-Export jedes Eigentümers, nach `/data/backups/<yyyyMMdd-HHmmss>-<Name>`. Ohne `--label` heißt der Name `manual`. Der Befehl gibt den Ordner als letzte Zeile aus. Er funktioniert, während Marshal läuft, und migriert oder ändert die Datenbank nicht.
+Schreibt jetzt das nächtliche Backup (die Aufgabe `system-backup`): eine Online-Kopie der Datenbank, die Data-Protection-Schlüssel, den Ordner des lokalen HTTPS-Zertifikats (falls vorhanden) und den Gedächtnis-Export jedes Eigentümers, nach `/data/backups/<yyyyMMdd-HHmmss>-<Name>`. Ohne `--label` heißt der Name `manual`. Der Befehl gibt den Ordner als letzte Zeile aus. Er funktioniert, während Marshal läuft, und migriert oder ändert die Datenbank nicht.
 
 ```sh
 docker compose exec marshal marshal backup --label before-experiment
@@ -121,6 +168,37 @@ Der Ordnername passt nicht zum Datumsmuster der nächtlichen Backups, daher lös
 | `0` | Das Backup ist geschrieben; der Ordner steht auf der Standardausgabe. |
 | `1` | Das Backup ist fehlgeschlagen (ungültiges Label, Ordner existiert schon, Pfad nicht beschreibbar). Der Grund steht auf der Standardfehlerausgabe. |
 | `2` | Die Argumente waren falsch. |
+
+## `marshal check`
+
+```bash
+marshal check
+```
+
+Ruft jeden eingerichteten Dienst einmal auf und gibt je Prüfung eine Zeile aus, bei einem Fehler mit der Abhilfe:
+
+```text
+[ok]   model:fast: qwen3:4b answered.
+[FAIL] ha: Home Assistant refused the credentials (ha.unauthorized). Fix: Check the API key, token or password secret and that its value is still valid.
+[skip] mcp:files: The server is started as a program on demand; the check does not start it.
+```
+
+Die Ausgabe ist immer englisch, damit sie sich in Berichte und Foren kopieren lässt.
+
+Der Befehl baut Marshals Dienste im laufenden Container auf. Er startet den Webserver nicht, öffnet keinen Port und berührt die Datenbank nicht, deshalb ist er neben der laufenden Instanz sicher. Secrets werden wie beim Start aufgelöst; ein fehlendes Pflicht-Secret ist eine eigene fehlgeschlagene Prüfung. Eine Zeile enthält nie ein Secret oder Text des externen Servers, nur, was Marshal selbst weiß (eine Abhilfe, einen Fehlercode, den Typ einer Ausnahme).
+
+Das wird geprüft:
+
+- Jedes Modell: die Listenabfrage des Anbieters (erreichbar, Schlüssel akzeptiert, Modell vorhanden, wie bei den [`model.*`-Warnungen](health-endpoints.md)), dann eine kurze echte Antwort. Das Embedding-Modell bekommt ein Embedding.
+- Wenn eingerichtet: Home Assistant, jeder MCP-Server mit HTTP-Adresse (die Werkzeuge werden gelistet; ein Server, den Marshal als Programm startet, wird übersprungen), jeder Drucker, SearXNG, FreshRSS, jedes CalDAV-Konto, Seerr, Sonarr und Radarr sowie GitHub (ein Repository der Liste).
+- Nicht geprüft, weil Marshal dafür keinen billigen lesenden Aufruf hat: Jellyfin (Marshal baut nur Links), Mail-Konten (pro Benutzer in der Web-Oberfläche eingerichtet), Proxmox (ein Plugin, das die API nur in seiner Sandbox erreicht) und das Notizen-Remote.
+
+Eine Prüfung gibt nach zwei Minuten auf; ein Modell, das noch lädt, braucht vielleicht einen zweiten Lauf.
+
+| Code | Bedeutung |
+|---|---|
+| `0` | Nichts ist fehlgeschlagen. |
+| `2` | Mindestens eine Prüfung ist fehlgeschlagen. |
 
 ## `marshal migrate-config`
 
@@ -143,6 +221,40 @@ Der Ordner `secrets/` neben `--dir` wird nur für Secret-Namen gelesen. Wäre ei
 | `0` | Fertig, oder es war keine Änderung nötig. |
 | `1` | Die Migration oder die Prüfung ist fehlgeschlagen; es wurde nichts geschrieben. |
 | `2` | Die Argumente waren falsch. |
+
+## `marshal tls export`
+
+```sh
+marshal tls export > marshal-root.pem
+```
+
+Gibt das Root-Zertifikat (PEM) aus, das das Zertifikat von [`http.localCertificate`](../configuration/marshal-yaml/http.md) signiert, nie einen privaten Schlüssel. Installiere es auf einem Gerät als vertrauenswürdiges Zertifikat, um Marshal dort ohne Warnung zu öffnen. Der Befehl liest die Datei im Datenordner und funktioniert, während Marshal läuft. Siehe [TLS und Domains](../installation/tls-and-domains.md#marshals-eigenes-zertifikat).
+
+```sh
+docker compose exec marshal marshal tls export > marshal-root.pem
+```
+
+| Code | Bedeutung |
+|---|---|
+| `0` | Das Zertifikat steht auf der Standardausgabe. |
+| `1` | Es gibt noch kein Zertifikat (die Funktion ist aus oder Marshal lief nie damit) oder die Datei ist nicht lesbar. |
+| `2` | Die Argumente waren falsch. |
+
+## `marshal setup-code`
+
+```sh
+marshal setup-code
+```
+
+Erzeugt den einmaligen Einrichtungscode, der das Admin-Konto (den Eigentümer der Instanz) mit lokalen Zugangsdaten übernimmt, und gibt ihn einmal aus. Der Code hat 10 Zeichen aus einem Alphabet ohne verwechselbare Zeichen. Die Einrichtungsseite nimmt ihn in jeder Schreibweise an; Leerzeichen und Bindestriche werden ignoriert. Ein neuer Aufruf ersetzt den alten Code. Marshal speichert nur einen Hash und schreibt den Code nie ins Log; das Startlog nennt diesen Befehl, solange das Admin-Konto nicht existiert.
+
+```text
+Setup code for the admin account (it works once; a new call replaces it):
+K7M2P9XQ4T
+Open /setup in the browser and enter it there.
+```
+
+Existiert das Admin-Konto, gibt der Befehl `The admin account already exists, so no setup code is needed.` aus und keinen Code. Beide Fälle enden mit `0`; Argumente geben die Verwendung aus und enden mit `1`. Der [Installer](../installation/index.md) gibt außerdem einen Link aus, der den Code im URL-Fragment trägt (`/setup#code=...`); Browser senden das nie an einen Server. Siehe [lokale Konten](../guides/authentication/local-accounts.md).
 
 ## `marshal tokens`
 

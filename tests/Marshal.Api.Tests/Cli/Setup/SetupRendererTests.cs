@@ -14,7 +14,7 @@ public sealed class SetupRendererTests
     private const UnixFileMode Private = UnixFileMode.UserRead | UnixFileMode.UserWrite;
     private static readonly string _example = Path.Combine(AppContext.BaseDirectory, "config.example");
 
-    private static Dictionary<string, SetupFile> Render(SetupAnswers answers, string version = "1.2.3", string? updateScript = "#!/bin/sh\necho update\n")
+    private static Dictionary<string, SetupFile> Render(SetupDraft answers, string version = "1.2.3", string? updateScript = "#!/bin/sh\necho update\n")
     {
         var renderer = new SetupRenderer(new YamlTextPatcher(), _example);
         Result<IReadOnlyList<SetupFile>> files = renderer.Render(answers, version, updateScript);
@@ -25,7 +25,7 @@ public sealed class SetupRendererTests
     private static IConfiguration Configuration(Dictionary<string, SetupFile> files) =>
         MarshalConfiguration.FromText(files["config/marshal.yaml"].Content, new Hashtable());
 
-    private static SetupAnswers Ollama() => new() { FastModel = "qwen3:8b", StandardModel = "qwen3:30b", ModelEndpoint = "http://ollama:11434", EmbeddingEndpoint = "http://ollama:11434", EmbeddingModel = "bge-m3" };
+    private static SetupDraft Ollama() => new() { FastModel = "qwen3:8b", StandardModel = "qwen3:30b", ModelEndpoint = "http://ollama:11434", EmbeddingEndpoint = "http://ollama:11434", EmbeddingModel = "bge-m3" };
 
     [Fact]
     public void Config_StartsFromTheExampleAndKeepsItsComments()
@@ -37,6 +37,25 @@ public sealed class SetupRendererTests
         Assert.Contains("# 3D printers via Moonraker (optional).", yaml, StringComparison.Ordinal);
         Assert.Contains("# ha:\n#   url: http://homeassistant.local:8123", yaml, StringComparison.Ordinal);
         Assert.Equal("de", Configuration(files)["owner:language"]);
+    }
+
+    [Fact]
+    public void Install_HasNoExampleSatellitesAndNoExampleTasks()
+    {
+        Dictionary<string, SetupFile> files = Render(Ollama());
+
+        Assert.DoesNotContain(files.Keys, path => path.StartsWith("config/tasks/", StringComparison.Ordinal));
+        Assert.Contains("config/satellites.yaml", files.Keys);
+        Assert.All(files["config/satellites.yaml"].Content.Split('\n').Where(line => line.Contains("assist_satellite.", StringComparison.Ordinal)), line => Assert.StartsWith("#", line, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Config_TimeZone_IsHomeAssistantsElseTheHostsElseNone()
+    {
+        Assert.Equal("Europe/Vienna", Configuration(Render(Ollama() with { HaTimeZone = "Europe/Vienna", HostTimeZone = "America/New_York" }))["instance:timeZone"]);
+        Assert.Equal("America/New_York", Configuration(Render(Ollama() with { HostTimeZone = "America/New_York" }))["instance:timeZone"]);
+        Assert.Null(Configuration(Render(Ollama()))["instance:timeZone"]);
+        Assert.Null(Configuration(Render(Ollama() with { HostTimeZone = "Not/AZone" }))["instance:timeZone"]);
     }
 
     [Fact]
@@ -54,7 +73,7 @@ public sealed class SetupRendererTests
     [Fact]
     public void Config_Anthropic_RefersToTheKeyByNameAndDropsTheEndpoint()
     {
-        SetupAnswers answers = Ollama() with
+        SetupDraft answers = Ollama() with
         {
             Provider = "anthropic",
             ModelEndpoint = "",
@@ -77,14 +96,22 @@ public sealed class SetupRendererTests
     [Fact]
     public void Config_HomeAssistant_NamesTheTokenSecretAndPointsTheMcpServerAtIt()
     {
-        SetupAnswers answers = Ollama() with { HaUrl = "http://ha.local:8123", Secrets = new Dictionary<string, string> { ["ha_token"] = "tok-123" } };
+        SetupDraft answers = Ollama() with { HaUrl = "http://ha.local:8123", Secrets = new Dictionary<string, string> { ["ha_token"] = "tok-123" } };
 
         Dictionary<string, SetupFile> files = Render(answers);
 
         IConfiguration config = Configuration(files);
         Assert.Equal("http://ha.local:8123", config["ha:url"]);
         Assert.Equal("ha_token", config["ha:tokenSecret"]);
-        Assert.Contains("url: http://ha.local:8123/api/mcp", files["config/mcp/ha.yaml"].Content, StringComparison.Ordinal);
+        Assert.Contains("url: http://ha.local:8123/api/mcp/assist", files["config/mcp/ha.yaml"].Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ExampleHaMcpFile_UsesTheExposedOnlyAddress()
+    {
+        string example = File.ReadAllText(Path.Combine(_example, "mcp", "ha.yaml"));
+
+        Assert.Contains("url: http://homeassistant.local:8123/api/mcp/assist", example, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -96,18 +123,25 @@ public sealed class SetupRendererTests
         Assert.Null(Configuration(files)["ha:url"]);
     }
 
+    private static void SetSso(SetupDraft draft, string authority, string group)
+    {
+        draft.Data("sso").Set("oidcAuthority", authority);
+        draft.Data("sso").Set("oidcClientId", "marshal");
+        draft.Data("sso").Set("oidcAdminGroup", group);
+    }
+
     [Fact]
     public void Config_NeverContainsASecretValue()
     {
-        SetupAnswers answers = Ollama() with
+        SetupDraft answers = Ollama() with
         {
             HaUrl = "http://ha.local:8123",
-            LoginProvider = "oidc",
-            OidcAuthority = "https://auth.example.com/",
-            OidcClientId = "marshal",
-            OidcAdminGroup = "admins",
+            Reach = "domain",
+            PublicUrl = "https://marshal.example.com/",
+            Services = ["sso"],
             Secrets = new Dictionary<string, string> { ["ha_token"] = "tok-123", ["oidc_client"] = "oidc-456" },
         };
+        SetSso(answers, "https://auth.example.com/", "admins");
 
         Dictionary<string, SetupFile> files = Render(answers);
 
@@ -121,7 +155,7 @@ public sealed class SetupRendererTests
     [Fact]
     public void Secrets_AreOneFilePerSecretWithModeSixHundredOwnedByTheApplication()
     {
-        SetupAnswers answers = Ollama() with { HaUrl = "http://ha.local:8123", Secrets = new Dictionary<string, string> { ["ha_token"] = "tok-123" } };
+        SetupDraft answers = Ollama() with { HaUrl = "http://ha.local:8123", Secrets = new Dictionary<string, string> { ["ha_token"] = "tok-123" } };
 
         Dictionary<string, SetupFile> files = Render(answers);
 
@@ -136,7 +170,7 @@ public sealed class SetupRendererTests
     [Fact]
     public void Config_AndComposeAreOwnedByTheOperator()
     {
-        Dictionary<string, SetupFile> files = Render(Ollama());
+        Dictionary<string, SetupFile> files = Render(Ollama() with { ConfigEditor = false });
 
         Assert.All(files.Values.Where(file => !file.Path.StartsWith("secrets/", StringComparison.Ordinal)), file => Assert.Equal(SetupFileOwner.Operator, file.Owner));
         Assert.Contains("config/risk.yaml", files.Keys);
@@ -147,13 +181,13 @@ public sealed class SetupRendererTests
     [Fact]
     public void Compose_PinsTheVersionAndWiresConfigDataAndSecrets()
     {
-        SetupAnswers answers = Ollama() with { HaUrl = "http://ha.local:8123", Secrets = new Dictionary<string, string> { ["ha_token"] = "tok-123" } };
+        SetupDraft answers = Ollama() with { HaUrl = "http://ha.local:8123", Secrets = new Dictionary<string, string> { ["ha_token"] = "tok-123" } };
 
         string compose = Render(answers)["compose.yaml"].Content;
 
         Assert.Contains("image: ghcr.io/lgruenzweilhtl/marshal:1.2.3\n", compose, StringComparison.Ordinal);
         Assert.DoesNotContain("marshal:latest", compose, StringComparison.Ordinal);
-        Assert.Contains("      - ./config:/config:ro\n", compose, StringComparison.Ordinal);
+        Assert.Contains("      - ./config:/config:rw\n", compose, StringComparison.Ordinal);
         Assert.Contains("      - marshal-data:/data\n", compose, StringComparison.Ordinal);
         Assert.Contains("      - ha_token\n", compose, StringComparison.Ordinal);
         Assert.Contains("  ha_token:\n    file: ./secrets/ha_token\n", compose, StringComparison.Ordinal);
@@ -183,33 +217,33 @@ public sealed class SetupRendererTests
     [Fact]
     public void Config_DomainProxiesAndOidc_AreWritten()
     {
-        SetupAnswers answers = Ollama() with
+        SetupDraft answers = Ollama() with
         {
-            PublicDomain = "marshal.example.com",
+            Reach = "proxy",
+            PublicUrl = "https://marshal.example.com/",
             TrustedProxies = ["172.18.0.0/16", "10.0.0.5"],
-            LoginProvider = "oidc",
-            OidcAuthority = "https://auth.example.com/application/o/marshal/",
-            OidcClientId = "marshal",
-            OidcAdminGroup = "marshal-admins",
+            Services = ["sso"],
             Secrets = new Dictionary<string, string> { ["oidc_client"] = "s" },
         };
+        SetSso(answers, "https://auth.example.com/application/o/marshal/", "marshal-admins");
 
         IConfiguration config = Configuration(Render(answers));
 
         Assert.Equal("172.18.0.0/16", config["http:trustedProxies:0"]);
         Assert.Equal("10.0.0.5", config["http:trustedProxies:1"]);
         Assert.Equal("https://marshal.example.com/", config["notifications:publicUrl"]);
-        Assert.Equal("oidc", config["auth:providers:0:type"]);
-        Assert.Equal("https://auth.example.com/application/o/marshal/", config["auth:providers:0:authority"]);
-        Assert.Equal("oidc_client", config["auth:providers:0:clientCredentialSecret"]);
-        Assert.Equal("admin", config["auth:providers:0:roleMappings:marshal-admins"]);
-        Assert.Null(config["auth:providers:1:type"]);
+        Assert.Equal("local", config["auth:providers:0:type"]);
+        Assert.Equal("oidc", config["auth:providers:1:type"]);
+        Assert.Equal("https://auth.example.com/application/o/marshal/", config["auth:providers:1:authority"]);
+        Assert.Equal("oidc_client", config["auth:providers:1:clientCredentialSecret"]);
+        Assert.Equal("admin", config["auth:providers:1:roleMappings:marshal-admins"]);
+        Assert.Null(config["auth:providers:2:type"]);
     }
 
     [Fact]
     public void Config_LocalLoginWithDomain_SetsTheRelyingPartyDomain()
     {
-        IConfiguration config = Configuration(Render(Ollama() with { PublicDomain = "marshal.example.com" }));
+        IConfiguration config = Configuration(Render(Ollama() with { PublicUrl = "https://marshal.example.com/", ServerDomain = "marshal.example.com" }));
 
         Assert.Equal("local", config["auth:providers:0:type"]);
         Assert.Equal("marshal.example.com", config["auth:providers:0:serverDomain"]);
@@ -218,7 +252,9 @@ public sealed class SetupRendererTests
     [Fact]
     public void Config_DemoAndSearxng_AreEnabled()
     {
-        IConfiguration config = Configuration(Render(Ollama() with { Demo = true, SearxngUrl = "http://searx.lan:8080" }));
+        SetupDraft draft = Ollama() with { Demo = true, Services = ["searxng"] };
+        draft.Data("searxng").Set("searxngUrl", "http://searx.lan:8080");
+        IConfiguration config = Configuration(Render(draft));
 
         Assert.Equal("True", config["demo:enabled"], ignoreCase: true);
         Assert.Equal("http://searx.lan:8080", config["web:searxng:url"]);

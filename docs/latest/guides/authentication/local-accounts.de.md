@@ -26,12 +26,21 @@ Es ist nur ein Provider `local` erlaubt. Provider-Namen bestehen aus Kleinbuchst
 ::: steps
 1. **Führe die Ersteinrichtung aus**
 
+   Solange der Eigentümer der Instanz nicht übernommen ist, könnte ihn jeder übernehmen, der Marshal erreicht. Die Einrichtung braucht deshalb einen einmaligen Einrichtungscode. Der Installer gibt ihn aus, dazu einen Link, der ihn enthält. Um später einen Code zu bekommen, oder einen neuen, führe aus:
+
+   ```sh
+   docker compose exec marshal marshal setup-code
+   ```
+
+   Ein neuer Aufruf ersetzt den alten Code. Marshal speichert nur einen Hash des Codes und schreibt ihn nie ins Log.
+
    Öffne Marshal im Browser. Solange der Eigentümer der Instanz nicht übernommen ist, erscheint die Einrichtungsseite.
 
-   1. Gib einen Benutzernamen, optional einen Anzeigenamen und ein Passwort mit mindestens 12 Zeichen ein.
-   2. Schick das Formular ab.
+   1. Gib den Einrichtungscode ein. Der Link vom Installer füllt ihn aus.
+   2. Gib einen Benutzernamen, optional einen Anzeigenamen und ein Passwort mit mindestens 12 Zeichen ein.
+   3. Schick das Formular ab.
 
-   Die Einrichtung setzt die Zugangsdaten des Eigentümers, gibt ihm die Rolle `admin`, behält seine ID und meldet dich an. Danach ist die Einrichtung nicht mehr erreichbar, und ihr Endpunkt antwortet mit 404.
+   Die Einrichtung löscht den Code, setzt die Zugangsdaten des Eigentümers, gibt ihm die Rolle `admin`, behält seine ID und meldet dich an. Danach ist die Einrichtung nicht mehr erreichbar, und ihr Endpunkt antwortet mit 404.
 
 2. **Füg einen Passkey hinzu**
 
@@ -50,6 +59,7 @@ Melde dich ab und wieder an, zuerst mit dem Passkey, dann mit dem Passwort.
 
 - Das Sitzungs-Cookie heißt `marshal_session`: HttpOnly, Secure, `SameSite=Lax`. Es gilt 14 Tage und verlängert sich bei Nutzung.
 - Fünf fehlgeschlagene Passwortversuche sperren das Konto eine Zeit lang. Solange es gesperrt ist, wird auch das richtige Passwort mit `429` und dem Code `auth.locked_out` abgelehnt; die Anmeldeseite sagt das, und der Header `Retry-After` nennt die Dauer.
+- Jede Anfrage unter `/api/v1/auth`, die den Zustand ändert, braucht HTTPS und ein Antiforgery-Token, auch wenn sie einen Header `Authorization` trägt.
 - Die Anmelde-Endpunkte nehmen von einer Client-Adresse `auth.loginAttemptsPerMinute` Anfragen pro Minute an (Standard 10). Weitere bekommen `429` mit `auth.rate_limited`.
 - Eine laufende Sitzung endet innerhalb von 30 Sekunden, wenn ihr Benutzer gesperrt oder gelöscht wird oder andere Rollen bekommt. Der Benutzer meldet sich neu an.
 - Passkeys sind an den Hostnamen gebunden. Prüft dein Reverse Proxy den Host-Header nicht, setz `serverDomain` (zum Beispiel `marshal.example.com`) am Provider `local`.
@@ -62,6 +72,8 @@ Der Provider `local` deckt den Eigentümer der Instanz ab. Marshal ist für mehr
 
 - „Marshal must be opened over HTTPS“: Nimm die HTTPS-Adresse ([Reverse Proxy](../../installation/reverse-proxy.md)).
 - Die Einrichtungsseite fehlt: Der Eigentümer ist schon übernommen (Passwort, Passkey oder externe Anmeldung).
+- `auth.setup_code_required` oder `auth.setup_code_invalid`: Führe `marshal setup-code` im Container aus und gib den neuen Code ein. Falsche Codes zählen für die Anmeldegrenze weiter unten.
+- Kein Passkey-Knopf bei einer Adresse wie `https://10.0.0.35:8443`: Ein Passkey lässt sich nicht an eine IP-Adresse binden. Nutze das Passwort oder öffne Marshal unter einem Hostnamen.
 - Der Passkey scheitert auf einer neuen Domain: Passkeys sind an den Hostnamen gebunden; füge einen neuen hinzu.
 
 ## Verwandte Seiten

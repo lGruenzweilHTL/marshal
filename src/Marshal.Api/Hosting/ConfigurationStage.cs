@@ -33,11 +33,12 @@ internal static partial class ConfigurationStage
     public static IReadOnlyList<StartupError> Check(IServiceProvider services, IDictionary environment)
     {
         List<StartupError> errors = [.. CheckConfiguration(services, environment)];
+        bool optionsInvalid = errors.Count > 0;
         errors.AddRange(MainFileSecrets(services));
         errors.AddRange(ConfigFile<RiskRulesFile>(services));
         errors.AddRange(ConfigFile<SatellitesFile>(services));
         errors.AddRange(ConfigFile<PluginsFile>(services));
-        errors.AddRange(CatalogSecrets(services));
+        errors.AddRange(optionsInvalid ? CatalogSecretsOfInvalidOptions(services) : CatalogSecrets(services));
         if (errors.Count > 0 && MissingMainFile(services) is { } hint)
             errors.Add(hint);
 
@@ -151,6 +152,20 @@ internal static partial class ConfigurationStage
             .Concat(services.GetRequiredService<ITemplateCatalog>().Errors)
             .Where(error => error.LiteralSecret)
             .Select(error => FromFileMessage(error.File, error.Message));
+
+    // The catalogs read options while they are built, and an invalid options value throws there. Those failures are the
+    // errors reported above, not a crash: report them once and check what can still be checked.
+    private static IEnumerable<StartupError> CatalogSecretsOfInvalidOptions(IServiceProvider services)
+    {
+        try
+        {
+            return [.. CatalogSecrets(services)];
+        }
+        catch (Exception error) when (error is OptionsValidationException or AggregateException or InvalidOperationException or FormatException)
+        {
+            return [];
+        }
+    }
 
     private static IEnumerable<StartupError> ConfiguredSecrets(IServiceProvider services, IDictionary environment) =>
         SecretBoundOptions.All(services)

@@ -11,6 +11,7 @@ erDiagram
         string normalized_email "null"
         bool email_confirmed
         string password_hash "null, local only"
+        string setup_code_hash "null, hash of the setup code until the owner is claimed"
         string security_stamp "null"
         string concurrency_stamp "null"
         string phone_number "null"

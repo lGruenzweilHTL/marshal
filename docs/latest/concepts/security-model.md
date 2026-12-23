@@ -100,6 +100,21 @@ Every user-owned row has an owner, and all queries are filtered by the run's own
 
 The web UI uses a backend-for-frontend cookie session: identity provider tokens stay on the server, and the browser gets only an HttpOnly, Secure, `SameSite=Lax` cookie. State-changing endpoints require an antiforgery token and are never reachable with GET. Browser sessions require HTTPS, and a session's user is checked against the user store every 30 seconds, so a demoted, locked-out or deleted user loses access. Sign-in endpoints are rate-limited per client address, and forwarded headers are trusted only from loopback and `http.trustedProxies`. OIDC logins are matched by subject, never by email, and logins without a mapped group are denied. See [authentication](../api/authentication.md) and [TLS and domains](../installation/tls-and-domains.md).
 
+### The installer and the first login
+
+Before the admin account exists, whoever reaches Marshal could create it. On a LAN that is everyone on the network. Two rules close this gap.
+
+- **A setup code.** Creating the admin account with a password needs a one-time code. The installer prints it, and `marshal setup-code` makes a new one (the old one stops working). The code has 10 characters, Marshal stores only a hash and never logs it, and wrong codes count against the sign-in rate limit. It works once. The link of the installer carries it after a `#`, which a browser never sends to a server. The first login through an identity provider (OIDC) claims the account without a code, because the provider has already checked the user and the group.
+- **Login always needs HTTPS and an antiforgery token.** Earlier, any request with an `Authorization: Bearer` header skipped both checks on the sign-in endpoints, so a made-up header could claim the account over plain HTTP. Now the endpoints under `/api/v1/auth` check every request.
+
+**Home Assistant sees only what you exposed.** The model reaches Home Assistant through its MCP address for exposed entities, and Marshal asks for confirmation when it cannot tell what a call acts on. See [Home Assistant MCP server](../guides/integrations/home-assistant-mcp.md#what-the-model-can-reach).
+
+**What Marshal's own certificate protects.** On a LAN without a domain, Marshal makes a certificate itself. It encrypts the traffic, so your password and session cookie cannot be read on the network. The browser warns because it does not know the issuer. The first time you accept the warning you trust the certificate without proof; someone who can intercept your network at that moment could present their own. To avoid that, copy the root certificate from the host (`docker compose exec marshal marshal tls export`) and install it on your devices: the warning is gone and nothing relies on a click. The root can vouch only for the names and addresses of your install, so a stolen key is of little use for other sites. Keep `/data/tls` and its backups private anyway.
+
+**What it does not do.** It is no proof of identity for anyone outside your devices. Passkeys cannot be bound to an IP address, so on `https://<address>:8443` you sign in with the password; open Marshal under a host name or a domain to use passkeys. The Home Assistant integration cannot trust a private certificate either.
+
+**Plain HTTP on port 8080.** Home Assistant and other clients with an API token use `http://<address>:8080`. Tokens travel unencrypted on your LAN, so use this only on a network you trust, give each token only the scopes it needs and revoke tokens you no longer use. To publish the port to one address only, write it as `"10.0.0.35:8080:8080"` in `compose.yaml`. The browser sessions never use it: they need HTTPS.
+
 ### Webhooks
 
 Webhooks need a token with the source's `hooks:<source>` scope. Bodies over 64 KB get 413, each token is rate-limited (60 requests per minute by default), and duplicate events are debounced. Normalizers keep only fixed fields, never free-text messages. See [webhooks](../api/webhooks.md).

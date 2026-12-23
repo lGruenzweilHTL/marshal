@@ -33,7 +33,7 @@ Starte die App vom Startbildschirm. Sie öffnet ohne Adressleiste und zeigt Star
 
 ## Was die App zwischenspeichert
 
-- Der Service Worker speichert nur die App-Hülle: Skripte, Styles, Schriften und Symbole.
+- Der Service Worker speichert nur die App-Hülle: Skripte, Styles, Schriften und Symbole. Auf einem Zertifikat, dem der Browser noch nicht vertraut, lehnt der Browser den Worker ab; Marshal arbeitet dann ohne seine Offline-Seite und schreibt eine Zeile in die Browser-Konsole.
 - Er speichert nie API-Antworten oder den Stream der Live-Ereignisse.
 - Ohne Verbindung zeigt die App eine statische Seite, „Marshal ist nicht erreichbar“, mit einer Schaltfläche zum erneuten Versuchen. Marshal behält keine Daten auf dem Gerät, offline ist also sonst nichts verfügbar.
 - Eine neue Version von Marshal übernimmt die App beim nächsten Start. Du musst keine Caches leeren.

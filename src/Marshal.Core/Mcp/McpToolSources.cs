@@ -20,6 +20,7 @@ public sealed partial class McpToolSources : IToolSourceProvider, IMcpTaskClient
 
     private readonly IMcpServerCatalog _catalog;
     private readonly IMcpTransportFactory _transports;
+    private readonly IReadOnlyList<IMcpEndpointResolver> _endpoints;
     private readonly ILoggerFactory _loggers;
     private readonly ILogger _logger;
     private readonly McpReconnectPolicy _reconnect;
@@ -35,8 +36,9 @@ public sealed partial class McpToolSources : IToolSourceProvider, IMcpTaskClient
     private volatile bool _started;
     private int _disposed;
 
-    public McpToolSources(IMcpServerCatalog catalog, IMcpTransportFactory transports, ILoggerFactory loggers, McpReconnectPolicy reconnect, TimeProvider time, McpToolPinner? pinner = null, Func<IInputRequestQueue?>? inputs = null, Func<IMcpTaskTracker?>? tasks = null)
+    public McpToolSources(IMcpServerCatalog catalog, IMcpTransportFactory transports, ILoggerFactory loggers, McpReconnectPolicy reconnect, TimeProvider time, McpToolPinner? pinner = null, Func<IInputRequestQueue?>? inputs = null, Func<IMcpTaskTracker?>? tasks = null, IEnumerable<IMcpEndpointResolver>? endpoints = null)
     {
+        _endpoints = [.. endpoints ?? []];
         _pinner = pinner;
         _inputs = inputs;
         _tasks = tasks;
@@ -174,7 +176,7 @@ public sealed partial class McpToolSources : IToolSourceProvider, IMcpTaskClient
                 if (existing is not null)
                     stopped.Add(existing);
 
-                var source = new McpToolSource(server, _catalog, _transports, _loggers, _reconnect, _time, _pinner, _inputs, _tasks);
+                var source = new McpToolSource(server, _catalog, _transports, _loggers, _reconnect, _time, _pinner, _inputs, _tasks, _endpoints);
                 started.Add(source);
                 next[server.Id] = source;
             }

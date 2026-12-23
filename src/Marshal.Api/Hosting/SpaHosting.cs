@@ -51,6 +51,12 @@ internal static partial class SpaHosting
             .WithOrder(int.MaxValue)
             .AllowAnonymous()
             .ExcludeFromDescription();
+        // The config editor puts the file name in the path (marshal.yaml), which `nonfile` takes for a file: a reload would be a 404.
+        app.MapMethods("system/config/edit/{**path}", [HttpMethods.Get, HttpMethods.Head], (string? path, HttpContext context, IWebHostEnvironment environment) =>
+                ServeEntryPage(context, environment))
+            .WithOrder(int.MaxValue)
+            .AllowAnonymous()
+            .ExcludeFromDescription();
         return app;
     }
 

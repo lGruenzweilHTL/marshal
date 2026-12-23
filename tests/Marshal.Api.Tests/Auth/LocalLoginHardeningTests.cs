@@ -59,7 +59,7 @@ public sealed class LocalLoginHardeningTests
     {
         await using MarshalApiFactory factory = await FactoryAsync();
         HttpClient client = Browser.Create(factory);
-        await SetupAsync(client);
+        await SetupAsync(factory, client);
 
         for (int attempt = 0; attempt < 4; attempt++)
             Assert.Equal(HttpStatusCode.Unauthorized, (await LoginAsync(client, "lukas", "wrong")).StatusCode);
@@ -73,7 +73,7 @@ public sealed class LocalLoginHardeningTests
     {
         await using MarshalApiFactory factory = await FactoryAsync();
         HttpClient client = Browser.Create(factory);
-        await SetupAsync(client);
+        await SetupAsync(factory, client);
         for (int attempt = 0; attempt < 5; attempt++)
             await LoginAsync(client, "lukas", "wrong");
 
@@ -114,8 +114,8 @@ public sealed class LocalLoginHardeningTests
         return await client.SendAsync(request, Ct);
     }
 
-    private static Task<HttpResponseMessage> SetupAsync(HttpClient client) =>
-        client.PostAsJsonAsync("/api/v1/auth/local/setup", new { userName = "lukas", displayName = "Lukas G", password = Password }, Ct);
+    private static async Task<HttpResponseMessage> SetupAsync(MarshalApiFactory factory, HttpClient client) =>
+        await client.PostAsJsonAsync("/api/v1/auth/local/setup", new { userName = "lukas", displayName = "Lukas G", password = Password, setupCode = await SetupCodes.IssueAsync(factory) }, Ct);
 
     private sealed class CountingHasher : PasswordHasher<User>
     {

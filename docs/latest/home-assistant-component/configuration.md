@@ -12,7 +12,7 @@ The integration is set up through a config flow with two fields. It has a reauth
 
 | Field | Description |
 |---|---|
-| URL | Address of Marshal, for example `http://marshal.local:8080`. Must be `http://` or `https://`. Include the path prefix if Marshal runs under one (`http.pathBase`). A trailing slash, query and fragment are dropped. |
+| URL | Address of Marshal, for example `http://marshal.local:8080`. Must be `http://` or `https://`. Use the plain HTTP address on your network: the integration cannot accept a certificate that Home Assistant does not trust, such as Marshal's own. Include the path prefix if Marshal runs under one (`http.pathBase`). A trailing slash, query and fragment are dropped. |
 | API token | A Marshal API token with the scope `conversation:write` (Assist), plus `aitasks:write` (AI Task entity) and the `stats:` scopes (sensors and calendar). The `home-assistant` preset selects all of them. Without `aitasks:write`, AI tasks fail; without a `stats:` scope, the matching sensors do not exist. |
 
 Before it creates the entry, the flow checks, in order:

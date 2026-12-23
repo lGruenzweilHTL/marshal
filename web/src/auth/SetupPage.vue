@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, reactive, shallowRef } from 'vue'
+import { computed, onMounted, reactive, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useApi } from '../api/inject'
 import { useSubmit } from '../api/useSubmit'
 import { useUserSession } from '../session'
@@ -12,23 +12,33 @@ import AuthLayout from './AuthLayout.vue'
 const api = useApi()
 const user = useUserSession()
 const router = useRouter()
+const route = useRoute()
 const { t } = useI18n()
 
 const MIN_PASSWORD = 12
-const draft = reactive({ displayName: '', userName: '', password: '', repeat: '' })
+const draft = reactive({ setupCode: '', displayName: '', userName: '', password: '', repeat: '' })
 const mismatch = shallowRef(false)
 const tooShort = shallowRef(false)
 const unavailable = computed(() => create.error.value?.kind === 'problem' && create.error.value.code === 'auth.setup_unavailable')
 
 const create = useSubmit(async () => {
   const result = await api.call((client) =>
-    client.POST('/api/v1/auth/local/setup', { body: { userName: draft.userName, displayName: draft.displayName || null, password: draft.password } }),
+    client.POST('/api/v1/auth/local/setup', { body: { userName: draft.userName, displayName: draft.displayName || null, password: draft.password, setupCode: draft.setupCode.trim() } }),
   )
   if (!result.error) {
     await user.refresh()
     await router.replace('/')
   }
   return result
+})
+
+// The installer's link carries the code in the fragment (`#code=...`): browsers never send it to a server. It is read
+// once and removed, so it does not stay in the address bar, the history or a shared screenshot.
+onMounted(async () => {
+  const code = /^#code=([A-Za-z0-9-]{1,40})$/.exec(route.hash)?.[1]
+  if (!code) return
+  draft.setupCode = code
+  await router.replace({ path: route.path, query: route.query, hash: '' })
 })
 
 function submit() {
@@ -45,6 +55,7 @@ function submit() {
       <p class="ink-2">{{ t('auth.setup.intro') }}</p>
     </div>
     <form class="form" @submit.prevent="submit">
+      <Field v-model="draft.setupCode" name="setupCode" :label="t('auth.setup.setupCode')" :hint="t('auth.setup.setupCodeHint')" autocomplete="off" mono required />
       <Field v-model="draft.displayName" name="displayName" :label="t('auth.setup.displayName')" autocomplete="name" />
       <Field v-model="draft.userName" name="userName" :label="t('auth.setup.userName')" autocomplete="username" required />
       <Field v-model="draft.password" kind="password" name="password" :label="t('auth.setup.password')" :hint="t('auth.setup.passwordHint')" :error="tooShort ? t('auth.setup.tooShort') : null" autocomplete="new-password" required />

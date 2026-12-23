@@ -21,7 +21,7 @@ Marshal reads human-edited files from `/config` and environment variables. This 
 | `mcp/*.yaml` | One file per MCP server. | [mcp-servers.md](mcp-servers.md) |
 | `skills/<name>/SKILL.md` | Skills with optional extra files. | [skills-format.md](skills-format.md) |
 | `templates/*.md` | Agent templates. | [templates-format.md](templates-format.md) |
-| `tasks/*.yaml` | Example task definitions. Marshal does not read this folder; the files are the arguments of `tasks.create`. | [tasks-format.md](tasks-format.md) |
+| `tasks/*.yaml` | Example task definitions in the repository (`deploy/config.example/tasks/`). Marshal does not read a folder like this, and `marshal init` does not copy them; the files are the arguments of `tasks.create`. | [tasks-format.md](tasks-format.md) |
 
 The example configuration in [`deploy/config.example/`](https://github.com/lGruenzweilHTL/marshal/tree/master/deploy/config.example) has this layout:
 
@@ -45,12 +45,9 @@ The example configuration in [`deploy/config.example/`](https://github.com/lGrue
     briefing.md
     house-inspector.md
     rss-scorer.md
-  tasks/
-    briefing.yaml  # the daily briefing
-    media-available.yaml
 ```
 
-Every file is optional. A missing `marshal.yaml` means built-in defaults, but Marshal then refuses to start because `embedding` is required. The config directory is `/config`; set `MARSHAL__Paths__Config` to change it. See [environment variables](environment-variables.md).
+`satellites.yaml` in the example lists no satellite: its examples are commented out, because the entity ids are those of your own Home Assistant. Every file is optional. A missing `marshal.yaml` means built-in defaults, but Marshal then refuses to start because `embedding` is required. The config directory is `/config`; set `MARSHAL__Paths__Config` to change it. See [environment variables](environment-variables.md).
 
 Key names are camelCase and match the .NET options property names. Unknown keys in `risk.yaml` and `satellites.yaml` are errors. `marshal.yaml` ignores unknown keys, so a misspelled key silently keeps its default. Check the [config view](#config-view-in-the-web-ui).
 

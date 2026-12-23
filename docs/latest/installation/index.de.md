@@ -11,6 +11,7 @@ Betreibe Marshal mit Docker Compose, stell es hinter einen Reverse Proxy, aktual
 
 ::: cards
 - [Mit Docker Compose installieren](docker-compose.md)
+- [Die Fragen des Installers](installer-questions.md)
 - [Volumes und Aufbau](volumes-and-layout.md)
 - [Modelle einrichten](models-setup.md)
 - [Reverse Proxy](reverse-proxy.md)

@@ -122,7 +122,7 @@ Every state-changing request (anything except `GET`, `HEAD`, `OPTIONS`, `TRACE`)
 | `auth.antiforgery_cookie_missing` | The header is there, but the browser did not send the antiforgery cookie. |
 | `auth.antiforgery_invalid` | Header and cookie are there, but the token does not match the session, for example after a sign-in or sign-out in another tab. |
 
-Bearer requests skip this check, because a browser cannot attach a bearer token to a cross-site request.
+Bearer requests skip this check, because a browser cannot attach a bearer token to a cross-site request. The exception is every state-changing request under `/api/v1/auth` (login, setup, passkeys, logout): it needs HTTPS and the token also when it carries an `Authorization` header, so a made-up header cannot switch the checks off.
 
 ### Roles and scopes
 

@@ -10,6 +10,7 @@ using Marshal.Api.Auth;
 using Marshal.Abstractions.Health;
 using Marshal.Api.Health;
 using Marshal.Api.Hooks;
+using Marshal.Api.Tls;
 using Marshal.Api.Mail;
 using Marshal.Api.McpServer;
 using Marshal.Api.Models;
@@ -41,10 +42,22 @@ public static class ApiServiceCollectionExtensions
     {
         services.AddOptions<HttpOptions>().Bind(configuration.GetSection("http")).ValidateOnStart();
         services.AddSingleton<IValidateOptions<HttpOptions>, HttpOptionsValidator>();
+        if (configuration.GetValue<bool>("http:localCertificate:enabled"))
+        {
+            services.AddSingleton<LocalCertificateStore>();
+            services.AddSingleton<ILocalCertificateSource>(provider => provider.GetRequiredService<LocalCertificateStore>());
+            services.AddHostedService<LocalCertificateRenewal>();
+        }
+
         services.AddSingleton<IForwardedHeadersObserver, ForwardedHeadersObserver>();
         services.AddSingleton<IValidateOptions<Marshal.Core.Recording.TelemetryOptions>, TelemetryOptionsValidator>();
         services.AddSingleton<IHealthWarningProvider, LoginProviderWarnings>();
         services.AddSingleton<IHealthWarningProvider, ModelWarnings>();
+        services.AddHttpClient(Marshal.Api.Models.HttpModelCatalogProbe.ClientName);
+        services.AddSingleton<Marshal.Core.Models.IModelCatalogProbe, Marshal.Api.Models.HttpModelCatalogProbe>();
+        services.AddSingleton<Marshal.Api.Cli.Checks.IInstanceCheckSource, Marshal.Api.Cli.Checks.ModelCheckSource>();
+        services.AddSingleton<Marshal.Api.Cli.Checks.IInstanceCheckSource, Marshal.Api.Cli.Checks.ServiceCheckSource>();
+        services.AddSingleton<IHealthWarningProvider, ModelAvailabilityWarnings>();
         services.AddSingleton<HookRateLimiter>();
         services.AddOptions<OwnerOptions>().Bind(configuration.GetSection("owner")).ValidateAttributes().ValidateOnStart();
 

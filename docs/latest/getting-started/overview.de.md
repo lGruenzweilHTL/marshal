@@ -32,7 +32,7 @@ Siehe [Volumes und Aufbau](../installation/volumes-and-layout.md).
 
 ## Was das Tutorial aufbaut
 
-Der [Schnellstart](quick-start.md) baut das Image, startet Marshal mit Ollama, stellt HTTPS davor und legt das erste Konto an. [Home Assistant verbinden](connect-home-assistant.md) fügt danach die Integration hinzu und wählt Marshal in einer Assist-Pipeline aus. [Nächste Schritte](next-steps.md) listet, was du danach einrichtest.
+Der [Schnellstart](quick-start.md) führt den Installer aus. Er startet Marshal mit einem Modellserver, richtet HTTPS ein, lädt die Modelle, prüft, ob alles funktioniert, und endet mit einem Link, um das erste Konto anzulegen. [Home Assistant verbinden](connect-home-assistant.md) fügt danach die Integration hinzu und wählt Marshal in einer Assist-Pipeline aus. [Nächste Schritte](next-steps.md) listet, was du danach einrichtest.
 
 ## Verwandte Seiten
 

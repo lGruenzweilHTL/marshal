@@ -16,6 +16,8 @@ export interface TurnFinal {
   continueConversation: boolean
   /** Marshal's session id; send it with the next turn to continue the conversation. */
   conversationId: string
+  /** Present and true only when the reply ended at the model's output limit and is incomplete. */
+  cutOff?: boolean
 }
 
 /** An artifact the turn shows (`artifacts_show`). */

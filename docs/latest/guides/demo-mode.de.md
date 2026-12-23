@@ -10,7 +10,7 @@ Betreibe Marshal nur mit einem konfigurierten Modell und sieh trotzdem jede Ansi
 ## Bevor du anfängst
 
 - Eine laufende Marshal-Instanz mit einem funktionierenden Abschnitt `models`. Der Demo-Modus ersetzt das Modell nicht; ohne Modell schlägt der Start fehl, genau wie ohne Demo-Modus.
-- Ein Embedding-Modell, wenn du das Beispielgedächtnis willst. Ohne erreichbares Embedding-Modell fällt der Gedächtnisteil der Beispieldaten weg.
+- Ein Embedding-Modell, wenn du das Beispielgedächtnis willst. Ohne erreichbares Embedding-Modell fällt der Gedächtnisteil der Beispieldaten beim ersten Start weg (der Rest wird angelegt, und ein Timeout stoppt Marshal nie). Der nächste Start mit funktionierendem Embedding-Modell ergänzt die fehlenden Erinnerungen, außer du hast die Demo-Daten vorher zurückgesetzt.
 
 ## Schritte
 
