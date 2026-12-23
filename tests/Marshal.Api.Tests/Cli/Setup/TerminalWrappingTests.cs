@@ -8,6 +8,24 @@ public sealed class TerminalWrappingTests
 {
     private const string Long = "No NVIDIA GPU was found, so qwen3:8b and qwen3:30b run on the CPU. Replies will be slow, voice answers may take a minute.";
 
+    private static string Plain(string text)
+    {
+        var result = new System.Text.StringBuilder();
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (text[i] != '\u001b')
+            {
+                result.Append(text[i]);
+                continue;
+            }
+
+            while (i < text.Length && !char.IsLetter(text[i]))
+                i++;
+        }
+
+        return result.ToString();
+    }
+
     [Fact]
     public void LongWarning_OnATerminal_WrapsAtWordsAndKeepsTheGutter()
     {
@@ -74,5 +92,30 @@ public sealed class TerminalWrappingTests
         Assert.All(rows, row => Assert.True(row.Length < 40, row));
         renderer.Rewind(1);
         Assert.EndsWith($"\u001b[{rows.Length}A\r\u001b[J", terminal.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ALineAfterAnUnfinishedPrompt_StartsOnItsOwnRow()
+    {
+        var terminal = new FakeTerminal { IsInteractive = true, Color = TerminalColor.Ansi256 };
+        var renderer = new TerminalRenderer(terminal);
+
+        renderer.Prompt("> ");
+        renderer.Summary("Cancelled; nothing was written.");
+
+        Assert.Equal("│  > \n└  Cancelled; nothing was written.\n", Plain(terminal.Output));
+    }
+
+    [Fact]
+    public void ALineAfterAFinishedLine_GetsNoExtraBreak()
+    {
+        var terminal = new FakeTerminal { IsInteractive = true, Color = TerminalColor.Ansi256 };
+        var renderer = new TerminalRenderer(terminal);
+
+        renderer.Prompt("> ");
+        renderer.Write("\n");
+        renderer.Summary("Done");
+
+        Assert.Equal("│  > \n└  Done\n", Plain(terminal.Output));
     }
 }

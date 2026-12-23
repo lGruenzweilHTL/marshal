@@ -55,6 +55,7 @@ internal sealed partial class TerminalRenderer(ITerminal terminal)
     public void Prompt(string text)
     {
         _rows.Add(1);
+        _midLine = CanRedraw; // a plain prompt is finished by the terminal's own echo of Enter
         terminal.Write($"{Paint("│", _gray)}  {text}");
     }
 
@@ -100,16 +101,27 @@ internal sealed partial class TerminalRenderer(ITerminal terminal)
             _rows.RemoveAt(_rows.Count - 1);
         }
 
+        _midLine = false;
         terminal.Write($"\u001b[{rows}A\r\u001b[J");
     }
 
-    public void Write(string text) => terminal.Write(text);
+    public void Write(string text)
+    {
+        _midLine = CanRedraw && !text.EndsWith('\n');
+        terminal.Write(text);
+    }
+
+    // True after a prompt that was not finished with Enter (Ctrl+C): the next line must not continue on the prompt's row.
+    private bool _midLine;
 
     private void Line(string text) => Emit(text, VisibleRows(text));
 
     private void Emit(string text, int rows)
     {
         _rows.Add(rows);
+        if (_midLine)
+            terminal.Write("\n");
+        _midLine = false;
         terminal.Write(text + "\n");
     }
 
