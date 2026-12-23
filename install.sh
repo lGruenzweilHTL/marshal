@@ -583,7 +583,8 @@ $(secrets_args "$secrets_dir")
 EOF
     set -- -v "$secrets_dir:/secrets-in:ro" "$@"
   fi
-  set -- --rm --user 0 --add-host host.docker.internal:host-gateway -v "$dir:/out" "$@"
+  # The wizard draws its own colours: it needs the terminal settings of the host (a variable that is not set stays unset).
+  set -- --rm --user 0 -e NO_COLOR -e COLORTERM -e TERM --add-host host.docker.internal:host-gateway -v "$dir:/out" "$@"
   wizard_status=0
   if [ "$interactive" = -it ]; then
     run docker run -it "$@" <"$tty_device" || wizard_status=$?

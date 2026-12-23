@@ -46,6 +46,14 @@ test("the wizard gets the host facts, the host user and the result file; the per
   assert.equal(all[all.length - 1], "--non-interactive");
 });
 
+test("the wizard container gets the colour settings of the terminal, so NO_COLOR is honoured there too", () => {
+  const s = scenario();
+  s.run(baseArgs(s));
+  const args = lines(s.read("run.args"));
+  for (const name of ["NO_COLOR", "COLORTERM", "TERM"]) assert.ok(args.includes(name), `-e ${name} in ${args.join(" ")}`);
+  assert.equal(args[args.indexOf("NO_COLOR") - 1], "-e");
+});
+
 test("the result file does not stay in the install folder", () => {
   const s = scenario();
   s.run(baseArgs(s));
