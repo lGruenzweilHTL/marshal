@@ -11,7 +11,7 @@ Kurze Antworten auf häufige Fragen dazu, was Marshal ist, was es kann und was e
 ## Allgemein
 
 ::: details Gibt es ein Release oder ein veröffentlichtes Image?
-Nein. Marshal hat noch kein Release. Du baust das Image aus dem Repository. Siehe [Schnellstart](getting-started/quick-start.md).
+Ja. Releases veröffentlichen das Image `ghcr.io/lgruenzweilhtl/marshal`, und `install.sh` installiert es mit einem Befehl. Du brauchst keinen Klon des Repositorys. Siehe [Schnellstart](getting-started/quick-start.md).
 :::
 
 ::: details Kann ich Marshal ausprobieren, ohne meine Dienste zu verbinden?

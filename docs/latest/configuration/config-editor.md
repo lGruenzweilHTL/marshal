@@ -39,10 +39,10 @@ Every save, create, delete and restore first copies the previous file to `<data>
 
 The editor is read-only, with the reason shown, when:
 
-- `/config` is mounted read-only (`:ro` in `docker-compose.yml`), or
+- `/config` is mounted read-only (`:ro` in `compose.yaml`), or
 - [demo mode](marshal-yaml/demo.md) is on. The editor in demo mode shows the files, validates drafts and shows diffs, but never saves.
 
-Mount `/config` as a read-write directory to enable saving. Mount the directory itself, not single files, because a save replaces the file atomically.
+Mount `/config` as a read-write directory to enable saving. Mount the directory itself, not single files, because a save replaces the file atomically. The installer asks whether to do this ([the question](../installation/installer-questions.md#6-config-editor)) and then also gives `config/` to your user group with group write, so you and Marshal can both edit the files. To switch later, run the installer again, or change `:ro` to `:rw` in `compose.yaml` and follow the comment above that line.
 
 ```yaml [deploy/docker-compose.yml]
 volumes:

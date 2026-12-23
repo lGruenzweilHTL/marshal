@@ -11,8 +11,8 @@ flowchart LR
     Api["Marshal.Api"]
     ExecutorHost["Marshal.ExecutorHost<br/>(coding sandbox, own image)"]
 
-    HaComponent -- "HTTP (conversation:write)" --> Api
-    Web -- "HTTP + live updates" --> Api
+    HaComponent -- "plain HTTP :8080 (token, home-assistant scope)" --> Api
+    Web -- "HTTPS (:8443 or proxy) + live updates" --> Api
     Companion -- "via HA events (nonce-verified)" --> Api
     McpClients -- "MCP /mcp (mcp:read, mcp:write)" --> Api
     Api -- "HTTP (scoped token)" --> ExecutorHost

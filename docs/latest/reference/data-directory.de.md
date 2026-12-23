@@ -59,7 +59,7 @@ Der Pfad kommt aus `paths.data` (Umgebung `MARSHAL__Paths__Data`, standardmäßi
 
 | Ort | Inhalt |
 |---|---|
-| `/config` | Von Menschen bearbeitete Konfiguration (`marshal.yaml`, `risk.yaml`, `satellites.yaml`, `plugins.yaml`, `plugins/`, `mcp/`, `skills/`, `templates/`, `tasks/`). Schreibgeschützt eingebunden. Keine Secrets. |
+| `/config` | Von Menschen bearbeitete Konfiguration (`marshal.yaml`, `risk.yaml`, `satellites.yaml`, `plugins.yaml`, `plugins/`, `mcp/`, `skills/`, `templates/`, `tasks/`). Beschreibbar eingebunden, wenn Admins den Konfigurationseditor nutzen dürfen (Standard des Installers), sonst schreibgeschützt. Keine Secrets. |
 | `/run/secrets` | Docker-Secret-Dateien, gelesen vom Secret-Speicher. |
 
 Die Sicht der Installation steht unter [Volumes und Aufbau](../installation/volumes-and-layout.md).

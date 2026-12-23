@@ -25,6 +25,8 @@ auth:
 - Push notification links use `notifications.publicUrl`. Displays fetch media from `displays.mediaBaseUrl`, which a TV must reach; plain HTTP on the LAN is often best for them.
 - Changing the domain invalidates existing passkeys.
 
+The installer asks which way you want ([the three ways](installer-questions.md#5-how-you-open-marshal)). What the certificate protects, and what it does not: [security notes](../concepts/security-model.md#the-installer-and-the-first-login).
+
 ## Options
 
 | Setup | Certificate |

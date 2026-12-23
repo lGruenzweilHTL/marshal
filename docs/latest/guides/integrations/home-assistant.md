@@ -9,6 +9,8 @@ Connect Marshal to Home Assistant (HA) so it reads your home's state, keeps a li
 
 Home control by the model goes through HA's MCP server: see [Home Assistant MCP server](home-assistant-mcp.md). This page covers the connection itself.
 
+The installer does these steps if you give it Home Assistant's address and token ([the question](../../installation/installer-questions.md#3-home-assistant)); this page is the manual way.
+
 ## Before you start
 
 - A running Home Assistant that Marshal's container can reach over the network.

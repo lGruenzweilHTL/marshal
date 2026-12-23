@@ -365,15 +365,14 @@ internal sealed class InitCommand(ITerminal terminal, TextReader standardInput, 
         reporter.Note(SetupNoteKind.Info, "Next steps:");
         int step = 1;
         reporter.Note(SetupNoteKind.Info, $"  {step++}. Start it from the install folder: docker compose up -d");
-        if (answers.ModelEndpoint.Contains("//ollama:", StringComparison.Ordinal) || answers.EmbeddingEndpoint.Contains("//ollama:", StringComparison.Ordinal))
-        {
-            string[] models = [.. new[] { answers.Provider == "ollama" ? answers.FastModel : "", answers.Provider == "ollama" ? answers.StandardModel : "", answers.EmbeddingModel }.Where(model => model.Length > 0).Distinct()];
+        string[] models = [.. PullModels(answers)];
+        if (models.Length > 0)
             reporter.Note(SetupNoteKind.Info, $"  {step++}. Pull the models: {string.Join(" && ", models.Select(model => $"docker compose exec ollama ollama pull {model}"))}");
-        }
 
-        reporter.Note(SetupNoteKind.Info, string.Create(CultureInfo.InvariantCulture, $"  {step++}. Open http://<this host>:{answers.HttpPort}/ and set up the admin account."));
-        if (answers.HaUrl.Length > 0)
-            reporter.Note(SetupNoteKind.Info, $"  {step}. Connect Home Assistant: https://lgruenzweilhtl.github.io/marshal/getting-started/connect-home-assistant/");
+        reporter.Note(SetupNoteKind.Info, $"  {step++}. Create the code for the admin account: docker compose exec marshal marshal setup-code");
+        reporter.Note(SetupNoteKind.Info, $"  {step++}. Open {string.Join(" or ", InstallResult.Links(answers))} and create the admin account with the code.");
+        if (InstallResult.TokenUrl(answers, options.Host.Address) is { } address)
+            reporter.Note(SetupNoteKind.Info, $"  {step}. Connect Home Assistant with the address {address}/: https://lgruenzweilhtl.github.io/marshal/getting-started/connect-home-assistant/");
         IReadOnlyList<string> todo = SetupServices.StillToDo(answers);
         if (todo.Count > 0)
         {

@@ -36,6 +36,21 @@ marshal: startup failed (2 errors)
 | `owner.language is invalid.` | Die Sprache ist nicht `de` oder `en`. | Setz `owner.language`. |
 | Einzeilige Zusammenfassung plus Stacktrace | Ein unerwarteter Fehler, zum Beispiel ist der HTTP-Port belegt. | Lies die Zusammenfassung; gib den Port frei oder korrigiere den Mount. |
 
+## Installation und erste Anmeldung
+
+| Symptom | Ursache | Lösung |
+|---|---|---|
+| `install.sh` endet mit „open problems“ und Exit-Code `2` | Marshal läuft, aber ein Link, ein Modell oder ein Dienst funktioniert noch nicht. | Lies den Teil „Open problems“: Jeder Eintrag hat seine Lösung. Starte den Installer danach im Ordner erneut. |
+| „Marshal is not running“ am Ende des Installers | Der Container beendet sich oder startet in einer Schleife neu. | Der Installer gibt den Container-Zustand und die letzten Logzeilen aus. Behebe die Ursache (meist ein Konfigurationsfehler) und starte den Installer erneut. |
+| Die Setup-Seite verlangt einen Code, oder `auth.setup_code_required` / `auth.setup_code_invalid` | Das erste Admin-Konto braucht einen einmaligen Code. | `docker compose exec marshal marshal setup-code`. Der Link des Installers füllt ihn aus. |
+| `marshal setup-code` sagt, das Admin-Konto existiere | Das Konto wurde schon angelegt. | Melde dich damit an ([lokale Konten](authentication/local-accounts.md)). |
+| `auth.https_required` oder „must be opened over HTTPS“ | Du hast `http://...:8080` im Browser geöffnet, oder ein Proxy wird nicht vertraut. | Nimm den HTTPS-Link des Installers (Port 8443) oder korrigiere `http.trustedProxies` ([Reverse Proxy](../installation/reverse-proxy.md#dem-proxy-vertrauen)). |
+| Zertifikatswarnung bei `https://<Adresse>:8443` | Marshal hat das Zertifikat selbst erstellt. | Akzeptiere sie einmal pro Gerät oder installiere das Root: `docker compose exec marshal marshal tls export`. |
+| Der Installer fragt nach einem anderen Port | Ein Port (8080, 8443, 80 oder 443) ist auf dem Host belegt. | Nimm den vorgeschlagenen Port, oder gib den Port frei und starte den Installer erneut. |
+| Antworten schlagen direkt nach der Installation fehl | Ein Modell ist noch nicht geladen, oder der Modellserver ist nicht erreichbar. | `docker compose exec marshal marshal check` nennt es. `docker compose exec ollama ollama pull <Modell>`, oder starte den Installer erneut. |
+| Antworten sind sehr langsam | Lokale Modelle ohne NVIDIA-GPU laufen auf der CPU. | Wähle ein kleineres Modell oder einen Cloud-Anbieter ([Modelle einrichten](../installation/models-setup.md)). |
+| Der Konfigurationseditor speichert nicht | `/config` ist schreibgeschützt eingehängt. | Starte den Installer erneut und antworte bei der Frage zum Konfigurationseditor mit ja. |
+
 ## Konfigurationsprobleme nach dem Start
 
 | Symptom | Ursache | Lösung |

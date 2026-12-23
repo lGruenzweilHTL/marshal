@@ -19,10 +19,10 @@ Installiere die Custom-Integration von Marshal, damit Home Assistant Assist-Unte
 ::: steps
 1. **Erstelle ein API-Token**
 
-   Erstelle ein Token nur mit dem Scope `conversation:write`:
+   Der Installer gibt am Ende einmal ein Token namens `home-assistant` aus. Für ein weiteres nimm das Preset `home-assistant` (Unterhaltung, KI-Aufgaben und die Statistik-Scopes):
 
    ```sh
-   docker compose exec marshal marshal tokens create --name home-assistant --scope conversation:write
+   docker compose exec marshal marshal tokens create --name home-assistant-2 --scope home-assistant
    ```
 
    Oder öffne **Sicherheit** in der Weboberfläche von Marshal und erstelle es dort. Kopiere das Token; es wird einmal angezeigt. Siehe [Authentifizierung](../api/authentication.md).
@@ -38,7 +38,7 @@ Installiere die Custom-Integration von Marshal, damit Home Assistant Assist-Unte
 3. **Füg die Integration hinzu**
 
    1. Öffne **Einstellungen > Geräte & Dienste > Integration hinzufügen** und wähle **Marshal**.
-   2. Gib die Adresse von Marshal und das Token ein. Siehe [Konfiguration](configuration.md).
+   2. Gib die unverschlüsselte HTTP-Adresse von Marshal (`http://<Host>:8080`) und das Token ein. Nicht die HTTPS-Adresse mit Marshals eigenem Zertifikat: Home Assistant kann ihr nicht vertrauen. Siehe [Konfiguration](configuration.md).
 
 4. **Nutze Marshal in einem Sprachassistenten**
 
