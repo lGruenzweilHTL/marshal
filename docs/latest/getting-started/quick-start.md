@@ -1,17 +1,18 @@
 ---
 icon: fa-solid fa-play
 order: 30
-description: "Set Marshal up with one command, start it with Ollama and HTTPS, and sign in."
+description: "Install Marshal with one command, create the admin account and send a first message."
 ---
 
 # Quick start
 
-Set Marshal up with one command, start it with Ollama and HTTPS, and sign in. You end with a working web interface.
+Install Marshal with one command, create the admin account and send a first message. You end with a working web interface on your network.
 
 ## Before you start
 
-- Docker with the Compose plugin and the [requirements](requirements.md). You do not need git or the source code.
-- A hostname for Marshal, called `<host>` below (for example `marshal.lan`), resolvable from your browser.
+- A Linux host with Docker and the Compose plugin ([requirements](requirements.md)). You do not need git or the source code.
+- About 26 GB of free disk space for the default local models, and patience: the download takes a while. Without an NVIDIA GPU these models answer slowly; the installer warns you and lets you pick a smaller model or a cloud provider.
+- Run the installer as your own user (in the `docker` group), not as root.
 
 ## Steps
 
@@ -20,104 +21,47 @@ Set Marshal up with one command, start it with Ollama and HTTPS, and sign in. Yo
 
    ```sh
    curl -fsSL https://github.com/lGruenzweilHTL/marshal/releases/latest/download/install.sh | sh
-   cd marshal
    ```
 
-   The script checks that Docker and Compose are there, asks for the install folder (accept `./marshal`), prints and runs the setup wizard of the Marshal image, and asks whether to start Marshal. Answer no: the next steps add HTTPS first. Run as your own user, not as root. See [`install.sh`](../installation/docker-compose.md#install-script).
+   It asks for an install folder (accept `./marshal`), then runs the setup wizard.
 
-   To run only the wizard, without the script:
+2. **Answer the questions**
 
-   ```sh
-   docker run --rm -it --user 0 -v "$PWD/marshal:/out" ghcr.io/lgruenzweilhtl/marshal:latest init --out /out --host-uid "$(id -u)"
-   cd marshal
-   ```
+   Every question has a default. For a first try press Enter, except for Home Assistant if you want to connect it now. The wizard tests your answers and warns about problems, but never blocks. Press `Esc` to go back. [All questions](../installation/installer-questions.md) explains what each one does.
 
-   The wizard asks for the language, the model provider, Home Assistant, the domain, the login and demo mode, and offers a default for every question. For a first try, accept the defaults, answer `<host>` as the public domain and `172.16.0.0/12` as the trusted proxy (the Docker networks Caddy sits in), and use `qwen3:8b` for both model questions to keep the download short. It writes `compose.yaml`, `config/`, `secrets/` and `update.sh` into the folder and checks the result with the rules Marshal applies at startup. See [`marshal init`](../reference/cli.md#marshal-init).
+   Say yes when it asks whether to start Marshal.
 
-2. **Check `config/marshal.yaml`**
+3. **Wait**
 
-   The wizard keeps the comments of the example configuration. Set your time zone and name:
+   The installer downloads the images and models, starts Marshal, waits until it is healthy, tests every link and runs a check of the models and services. It prints "Marshal is running." at the end, with links.
 
-   ```yaml
-   instance:
-     timeZone: Europe/Vienna
-   owner:
-     displayName: "Your name"
-   ```
+4. **Create the admin account**
 
-   Marshal refuses to start when a file in `/config` contains a literal secret. The wizard keeps secrets in `secrets/`, one file each.
+   Open the first link of the summary. It already contains the one-time setup code. Your browser warns about the certificate once: Marshal made it itself (the [security notes](../concepts/security-model.md#the-installer-and-the-first-login) explain why that is safe on your network). Accept it, then enter a user name, a display name and a password of at least 12 characters.
 
-3. **Add HTTPS**
-
-   Create `Caddyfile` in the folder:
-
-   ```text
-   <host> {
-   	tls internal
-   	reverse_proxy marshal:8080 {
-   		flush_interval -1
-   	}
-   }
-   ```
-
-   Create `compose.caddy.yml` next to it:
-
-   ```yaml [compose.caddy.yml]
-   services:
-     caddy:
-       image: caddy:2
-       restart: unless-stopped
-       ports:
-         - "443:443"
-       volumes:
-         - ./Caddyfile:/etc/caddy/Caddyfile:ro
-         - caddy-data:/data
-       depends_on:
-         - marshal
-   volumes:
-     caddy-data:
-   ```
-
-   `tls internal` uses Caddy's own certificate authority. Your browser warns about it until you trust that root, or you move to a real certificate ([TLS and domains](../installation/tls-and-domains.md)).
-
-4. **Start**
-
-   ```sh
-   docker compose -f compose.yaml -f compose.caddy.yml up -d
-   ```
-
-5. **Pull the models**
-
-   The wizard printed these commands; run them in the folder:
-
-   ```sh
-   docker compose exec ollama ollama pull qwen3:8b
-   docker compose exec ollama ollama pull bge-m3
-   ```
-
-6. **Create the first account**
-
-   Open `https://<host>/setup`. Enter a display name, user name and a password of at least 12 characters. This account becomes the admin and claims the instance owner. The setup page is unavailable once the owner is claimed.
+   Lost the code? Run `docker compose exec marshal marshal setup-code` in the install folder.
 :::
 
 ## Check that it works
 
-```sh
-docker compose logs marshal
-curl -k https://<host>/health
-```
+Open **Chat** and send a message. A reply means the model works. If something does not work yet, the installer's last lines name it and the fix; it exits with `2` then.
 
-`/health` returns `{"status":"healthy"}` or `{"status":"degraded"}` (both HTTP 200). Open the **Chat** view in the web interface and send a message.
+```sh
+cd marshal
+docker compose exec marshal marshal check
+```
 
 ## Troubleshooting
 
 - The container exits: `docker compose logs marshal` lists every configuration problem with file and key. See [troubleshooting](../guides/troubleshooting.md).
-- The wizard prints `Could not set the owner of secrets/...`: it ran without `--user 0`, so it could not give the secret files to the user Marshal runs as. Run the `sudo chown` command it prints, or run the wizard again with `--user 0`.
-- Setup shows that Marshal must be opened over HTTPS: you opened `http://...:8080`. Use the HTTPS address.
+- Replies fail or never come: the models may still be downloading. Run the installer again in the folder; it only downloads what is missing.
+- The browser says Marshal must be opened over HTTPS: you used `http://...:8080`. Use the HTTPS link of the summary (port 8443).
+- The wizard prints `Could not set the owner of secrets/...`: run the `sudo chown` command it prints.
 
-## Related
+## Next
 
 ::: cards
 - [Connect Home Assistant](connect-home-assistant.md)
-- [Docker Compose installation](../installation/docker-compose.md)
+- [The installer's questions](../installation/installer-questions.md)
+- [Next steps](next-steps.md)
 :::

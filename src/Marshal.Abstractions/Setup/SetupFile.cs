@@ -8,6 +8,12 @@ public enum SetupFileOwner
 
     /// <summary>The user Marshal runs as in the image: secret files.</summary>
     Application,
+
+    /// <summary>
+    /// The operator owns it and the operator's primary group (Marshal's group for an install as root) can write it (<c>config/</c> with the config editor on).
+    /// Its folders get group write and setgid, so a file Marshal writes there keeps that group.
+    /// </summary>
+    Shared,
 }
 
 /// <summary>One file the wizard writes, relative to the output folder.</summary>

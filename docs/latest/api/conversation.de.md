@@ -80,6 +80,7 @@ Die Felder des `final`-Ereignisses:
 | `speech` | Der vollständige Antworttext. Gleich den aneinandergehängten Deltas oder die ganze Antwort, wenn nichts gestreamt wurde. |
 | `continueConversation` | `true`, wenn Marshal etwas gefragt hat (eine Bestätigung oder Rückfrage) und der Client weiter zuhören soll. |
 | `conversationId` | Token-Clients: die ID, die du geschickt hast. Browser-Sitzungen: Marshals Sitzungs-ID. |
+| `cutOff` | Nur vorhanden, und dann `true`, wenn die Antwort an der Ausgabegrenze des Modells endete und unvollständig ist (siehe `models.<key>.maxOutputTokens`). Fehlt bei einer vollständigen Antwort. |
 
 ```text
 event: delta

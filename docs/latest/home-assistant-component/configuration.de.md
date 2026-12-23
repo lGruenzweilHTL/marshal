@@ -12,7 +12,7 @@ Die Integration wird über einen Config Flow mit zwei Feldern eingerichtet. Sie 
 
 | Feld | Beschreibung |
 |---|---|
-| URL | Adresse von Marshal, zum Beispiel `http://marshal.local:8080`. Muss `http://` oder `https://` sein. Nimm das Pfadpräfix mit auf, wenn Marshal unter einem läuft (`http.pathBase`). Ein Schrägstrich am Ende, Query und Fragment werden entfernt. |
+| URL | Adresse von Marshal, zum Beispiel `http://marshal.local:8080`. Muss `http://` oder `https://` sein. Nimm im Netzwerk die unverschlüsselte HTTP-Adresse: Die Integration kann kein Zertifikat akzeptieren, dem Home Assistant nicht vertraut, etwa Marshals eigenes. Nimm das Pfadpräfix mit auf, wenn Marshal unter einem läuft (`http.pathBase`). Ein Schrägstrich am Ende, Query und Fragment werden entfernt. |
 | API-Token | Ein API-Token von Marshal mit dem Scope `conversation:write` (Assist), dazu `aitasks:write` (AI-Task-Entität) und die `stats:`-Scopes (Sensoren und Kalender). Das Preset `home-assistant` wählt alle aus. Ohne `aitasks:write` scheitern AI-Tasks; ohne einen `stats:`-Scope fehlen die zugehörigen Sensoren. |
 
 Bevor der Flow den Eintrag anlegt, prüft er der Reihe nach:

@@ -21,13 +21,13 @@ Entferne Marshal und entscheide, was du behältst.
 
 2. **Stoppe Marshal**
 
-   Im Ordner mit deiner `docker-compose.yml`:
+   Im Installationsordner (dem mit `compose.yaml`):
 
    ```sh
    docker compose down
    ```
 
-   Die Volumes bleiben dabei erhalten.
+   Die Volumes (`marshal-data`, `ollama-models` und mit einer Domain `caddy-data`) bleiben dabei erhalten.
 
 3. **Lösche die Daten (optional)**
 
@@ -38,7 +38,7 @@ Entferne Marshal und entscheide, was du behältst.
    docker compose down --volumes
    ```
 
-   Entferne den Ordner `config` und alle `secrets`-Dateien, die du angelegt hast. Widerrufe vor dem Löschen bei den jeweiligen Diensten das langlebige Home-Assistant-Token, die API-Schlüssel und OAuth-Clients, die du Marshal gegeben hast, und die Webhook-Tokens (`marshal tokens revoke <id>`).
+   Entferne den Installationsordner: `config/`, `secrets/`, `backups/` und den Ordner `caddy/`. Hast du Marshals Root-Zertifikat auf Geräten installiert, entferne es dort ebenfalls (es trägt den Namen deines Hosts). Widerrufe vor dem Löschen bei den jeweiligen Diensten das langlebige Home-Assistant-Token, die API-Schlüssel und OAuth-Clients, die du Marshal gegeben hast, und die Webhook-Tokens (`marshal tokens revoke <id>`).
 
 4. **Entferne die Images**
 
@@ -46,7 +46,7 @@ Entferne Marshal und entscheide, was du behältst.
    docker image rm ghcr.io/lgruenzweilhtl/marshal
    ```
 
-   Hast du das Image selbst gebaut, entferne stattdessen `marshal:local` (oder `marshal:latest`).
+   Hast du das Image selbst gebaut, entferne stattdessen `marshal:local` (oder `marshal:latest`). Die Images von Ollama und Caddy haben eigene Namen (`ollama/ollama`, `caddy`).
 :::
 
 ## Verwandte Seiten

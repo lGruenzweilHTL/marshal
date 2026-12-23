@@ -3,7 +3,6 @@ using Marshal.Abstractions.Health;
 using Marshal.Abstractions.Mcp;
 using Marshal.Abstractions.Skills;
 using Marshal.Abstractions.Templates;
-using Marshal.Api.Auth;
 using Marshal.Api.Hosting;
 using Marshal.Core.Configuration;
 using Marshal.Core.Guard;
@@ -148,21 +147,101 @@ internal sealed class ModelWarnings(IOptions<Marshal.Core.Models.ModelRoutingOpt
 }
 
 /// <summary>
-/// <c>http.forwarded_headers_unconfigured</c>: forwarded headers are on, no proxy is trusted besides loopback and no passkey
-/// domain is pinned, and a request actually carried <c>X-Forwarded-*</c> headers from an untrusted peer (so they were ignored).
+/// <c>model.unreachable</c>, <c>model.unauthorized</c>, <c>model.missing</c>: every configured model and the embedding
+/// model is looked up at its provider with a listing request about every five minutes (never a completion, so it costs
+/// nothing). The warning goes when a later lookup succeeds. The messages name the model, never text of the provider.
 /// </summary>
-internal sealed class HttpWarnings(IOptions<HttpOptions> http, IOptions<AuthOptions> auth, IForwardedHeadersObserver observer) : IHealthWarningProvider
+internal sealed class ModelAvailabilityWarnings(IOptions<Marshal.Core.Models.ModelRoutingOptions> options, Marshal.Core.Models.IModelCatalogProbe probe, TimeProvider time) : IHealthWarningProvider, IDisposable
+{
+    internal static readonly TimeSpan Interval = TimeSpan.FromMinutes(5);
+
+    private readonly SemaphoreSlim _refreshing = new(1, 1);
+    private DateTimeOffset _checkedAt = DateTimeOffset.MinValue;
+    private IReadOnlyList<HealthCondition> _conditions = [];
+
+    public void Dispose() => _refreshing.Dispose();
+
+    public async ValueTask<IReadOnlyList<HealthCondition>> GetConditionsAsync(CancellationToken cancellationToken)
+    {
+        await _refreshing.WaitAsync(cancellationToken);
+        try
+        {
+            if (time.GetUtcNow() - _checkedAt >= Interval)
+            {
+                _conditions = await CheckAsync(cancellationToken);
+                _checkedAt = time.GetUtcNow();
+            }
+
+            return _conditions;
+        }
+        finally
+        {
+            _refreshing.Release();
+        }
+    }
+
+    private async Task<IReadOnlyList<HealthCondition>> CheckAsync(CancellationToken cancellationToken)
+    {
+        Marshal.Core.Models.ModelRoutingOptions routing = options.Value;
+        List<(string Component, Marshal.Core.Models.ModelEndpoint Target)> targets =
+        [
+            .. routing.Models.Where(model => model.Value is not null).Select(model => ($"model:{model.Key}", new Marshal.Core.Models.ModelEndpoint(model.Value.Provider, model.Value.Endpoint, model.Value.ApiKey, model.Value.Model))),
+        ];
+        if (routing.Embedding is { } embedding)
+            targets.Add(("model:embedding", new Marshal.Core.Models.ModelEndpoint(embedding.Provider, embedding.Endpoint, embedding.ApiKey, embedding.Model)));
+
+        Marshal.Core.Models.ModelAvailability[] results = await Task.WhenAll(targets.Select(item => ProbeAsync(item.Target, cancellationToken)));
+        return [.. targets.Zip(results, (item, result) => Condition(item.Component, item.Target, result)).OfType<HealthCondition>()];
+    }
+
+    private async Task<Marshal.Core.Models.ModelAvailability> ProbeAsync(Marshal.Core.Models.ModelEndpoint target, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await probe.ProbeAsync(target, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return Marshal.Core.Models.ModelAvailability.Unreachable;
+        }
+    }
+
+    private static HealthCondition? Condition(string component, Marshal.Core.Models.ModelEndpoint target, Marshal.Core.Models.ModelAvailability result)
+    {
+        const string link = "/system/config";
+        string name = target.Model;
+        return result switch
+        {
+            Marshal.Core.Models.ModelAvailability.Unreachable => new HealthCondition(component, "model.unreachable", HealthSeverity.Warning,
+                new HealthText($"Der Anbieter des Modells {name} ist nicht erreichbar.", $"The provider of the model {name} is unreachable."), link),
+            Marshal.Core.Models.ModelAvailability.Unauthorized => new HealthCondition(component, "model.unauthorized", HealthSeverity.Warning,
+                new HealthText($"Der Anbieter des Modells {name} lehnt den API-Schlüssel ab.", $"The provider of the model {name} refuses the API key."), link),
+            Marshal.Core.Models.ModelAvailability.Missing when target.Provider == Marshal.Core.Models.ModelProviders.Ollama => new HealthCondition(component, "model.missing", HealthSeverity.Warning,
+                new HealthText($"Das Modell {name} ist auf dem Server nicht vorhanden. Lade es mit: ollama pull {name}", $"The model {name} is not on the server. Download it with: ollama pull {name}"), link),
+            Marshal.Core.Models.ModelAvailability.Missing => new HealthCondition(component, "model.missing", HealthSeverity.Warning,
+                new HealthText($"Das Modell {name} ist beim Anbieter nicht vorhanden.", $"The model {name} is not available at the provider."), link),
+            _ => null,
+        };
+    }
+}
+
+/// <summary>
+/// <c>http.forwarded_headers_unconfigured</c>: forwarded headers are on and a request carried <c>X-Forwarded-*</c> headers from
+/// an untrusted peer (so they were ignored). Names the peers, never the header values; shown whatever else is configured.
+/// </summary>
+internal sealed class HttpWarnings(IOptions<HttpOptions> http, IForwardedHeadersObserver observer) : IHealthWarningProvider
 {
     public ValueTask<IReadOnlyList<HealthCondition>> GetConditionsAsync(CancellationToken cancellationToken)
     {
-        bool domainSet = auth.Value.Providers.Any(provider => provider.Type == LoginProviderOptions.LocalType && !string.IsNullOrWhiteSpace(provider.ServerDomain));
-        ForwardedHeadersSighting? sighting = observer.FirstSighting;
-        return ValueTask.FromResult<IReadOnlyList<HealthCondition>>(sighting is not null && http.Value.TrustForwardedHeaders && http.Value.TrustedProxies.Count == 0 && !domainSet
-            ?
+        IReadOnlyList<ForwardedHeadersSighting> sightings = observer.Sightings;
+        if (sightings.Count == 0 || !http.Value.TrustForwardedHeaders)
+            return ValueTask.FromResult<IReadOnlyList<HealthCondition>>([]);
+
+        string peers = string.Join(", ", sightings.Select(sighting => sighting.Peer.ToString()));
+        return ValueTask.FromResult<IReadOnlyList<HealthCondition>>(
             [new HealthCondition("http", "http.forwarded_headers_unconfigured", HealthSeverity.Warning,
                 new HealthText(
-                    $"Weitergeleitete Header von {sighting.Peer} wurden ignoriert, weil die Adresse nicht vertraut wird. Hinter einem Reverse Proxy auf dieser Adresse http.trustedProxies setzen.",
-                    $"Forwarded headers from {sighting.Peer} were ignored because the address is not trusted. If that is your reverse proxy, set http.trustedProxies."), "/system/config")]
-            : []);
+                    $"Weitergeleitete Header von {peers} wurden ignoriert, weil die Adresse nicht vertraut wird. Hinter einem Reverse Proxy auf dieser Adresse http.trustedProxies setzen.",
+                    $"Forwarded headers from {peers} were ignored because the address is not trusted. If that is your reverse proxy, set http.trustedProxies."), "/system/config")]);
     }
 }

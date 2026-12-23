@@ -5,22 +5,61 @@ namespace Marshal.Api.Hosting;
 /// <summary>The first request that carried forwarded headers from a peer that is not trusted. Peer address only, never header values.</summary>
 public sealed record ForwardedHeadersSighting(IPAddress Peer, DateTimeOffset At);
 
-/// <summary>Remembers whether forwarded headers arrived from an untrusted peer (and were therefore ignored).</summary>
+/// <summary>Remembers which untrusted peers sent forwarded headers (and were therefore ignored).</summary>
 public interface IForwardedHeadersObserver
 {
-    ForwardedHeadersSighting? FirstSighting { get; }
+    /// <summary>The peers seen so far, oldest first; at most a few, so a scan cannot grow it.</summary>
+    IReadOnlyList<ForwardedHeadersSighting> Sightings { get; }
 
     void Record(IPAddress peer);
 }
 
-internal sealed class ForwardedHeadersObserver(TimeProvider time) : IForwardedHeadersObserver
+internal sealed partial class ForwardedHeadersObserver(TimeProvider time, ILogger<ForwardedHeadersObserver> logger) : IForwardedHeadersObserver
 {
-    private ForwardedHeadersSighting? first;
+    /// <summary>More peers than this are only counted in the log once, so a scan cannot flood the log or memory.</summary>
+    private const int MaxPeers = 8;
 
-    public ForwardedHeadersSighting? FirstSighting => Volatile.Read(ref first);
+    private readonly Lock gate = new();
+    private readonly List<ForwardedHeadersSighting> sightings = [];
+    private bool overflowLogged;
 
-    public void Record(IPAddress peer) =>
-        Interlocked.CompareExchange(ref first, new ForwardedHeadersSighting(peer, time.GetUtcNow()), null);
+    public IReadOnlyList<ForwardedHeadersSighting> Sightings
+    {
+        get
+        {
+            lock (gate)
+                return [.. sightings];
+        }
+    }
+
+    public void Record(IPAddress peer)
+    {
+        lock (gate)
+        {
+            if (sightings.Any(sighting => sighting.Peer.Equals(peer)))
+                return;
+            if (sightings.Count >= MaxPeers)
+            {
+                if (!overflowLogged)
+                {
+                    overflowLogged = true;
+                    LogMoreUntrustedPeers(MaxPeers);
+                }
+
+                return;
+            }
+
+            sightings.Add(new ForwardedHeadersSighting(peer, time.GetUtcNow()));
+        }
+
+        LogUntrustedPeer(peer.ToString());
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Forwarded headers from {Peer} were ignored because that address is not trusted. If it is your reverse proxy, add it to http.trustedProxies.")]
+    private partial void LogUntrustedPeer(string peer);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "More than {Count} untrusted peers sent forwarded headers; further addresses are not logged. Check http.trustedProxies.")]
+    private partial void LogMoreUntrustedPeers(int count);
 }
 
 /// <summary>Runs before <c>UseForwardedHeaders</c> and records forwarded headers sent by a peer the middleware will not trust.</summary>
@@ -31,7 +70,7 @@ internal sealed class ForwardedHeadersObserverMiddleware(RequestDelegate next, F
     public Task InvokeAsync(HttpContext context)
     {
         IPAddress? peer = context.Connection.RemoteIpAddress;
-        if (peer is not null && observer.FirstSighting is null && !IsTrusted(peer) && Headers.Any(header => context.Request.Headers.ContainsKey(header)))
+        if (peer is not null && !IsTrusted(peer) && Headers.Any(header => context.Request.Headers.ContainsKey(header)))
             observer.Record(peer);
         return next(context);
     }

@@ -38,6 +38,32 @@ public sealed class ConversationApiTests
     }
 
     [Fact]
+    public async Task Turn_ReplyCutOffAtTheOutputLimit_FinalEventSaysCutOff()
+    {
+        using var factory = new MarshalApiFactory();
+        factory.Model.Then(new Microsoft.Extensions.AI.ChatResponse(new Microsoft.Extensions.AI.ChatMessage(Microsoft.Extensions.AI.ChatRole.Assistant, "Half a sto-")) { FinishReason = Microsoft.Extensions.AI.ChatFinishReason.Length });
+        HttpClient client = await factory.ClientWithTokenAsync(ApiScopes.ConversationWrite);
+
+        HttpResponseMessage response = await client.PostAsJsonAsync(Turns, Body("01JABC", "story"), Ct);
+
+        List<(string Event, JsonElement Data)> events = Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
+        Assert.True(events[^1].Data.GetProperty("cutOff").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Turn_CompleteReply_FinalEventHasNoCutOffField()
+    {
+        using var factory = new MarshalApiFactory();
+        factory.Model.ThenText("It is sunny.");
+        HttpClient client = await factory.ClientWithTokenAsync(ApiScopes.ConversationWrite);
+
+        HttpResponseMessage response = await client.PostAsJsonAsync(Turns, Body("01JABC", "weather?"), Ct);
+
+        List<(string Event, JsonElement Data)> events = Sse.Parse(await response.Content.ReadAsStringAsync(Ct));
+        Assert.False(events[^1].Data.TryGetProperty("cutOff", out _));
+    }
+
+    [Fact]
     public async Task WebTurn_RunThrows_StreamsErrorEvent()
     {
         await using var factory = new MarshalApiFactory(AuthFactory.Local().ToSettings(0))

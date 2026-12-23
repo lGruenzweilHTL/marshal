@@ -13,7 +13,7 @@ Each file in `/config/mcp/` defines one Model Context Protocol server whose tool
 ```yaml [HTTP]
 id: ha
 transport: http
-url: http://homeassistant.local:8123/api/mcp
+url: http://homeassistant.local:8123/api/mcp/assist
 description: "Home control: lights, switches, covers, climate, locks, media players and the state of devices and areas"
 authTokenSecret: ha_token
 untrusted: false

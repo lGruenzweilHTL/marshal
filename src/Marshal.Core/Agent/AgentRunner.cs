@@ -233,7 +233,7 @@ public sealed partial class AgentRunner(
 
             List<FunctionCallContent> calls = [.. response.Messages.SelectMany(message => message.Contents).OfType<FunctionCallContent>()];
             if (calls.Count == 0)
-                return await FinishAsync(request, model, response.Text, pending, context, ct);
+                return await FinishAsync(request, model, response.Text, pending, context, response.FinishReason == ChatFinishReason.Length ? RunCompletion.OutputLimitReason : null, ct);
 
             if (request.Limits is { } limits && Exceeds(limits, context.Usage))
                 return BudgetExceeded(context);
@@ -280,16 +280,16 @@ public sealed partial class AgentRunner(
     }
 
     // A requested structure is shaped from the final reply with the run's model; those calls are steps of this run.
-    private async Task<LoopResult> FinishAsync(AgentRunRequest request, RoutedModel model, string reply, PendingActionRecord? pending, MarshalExecutionContext context, CancellationToken ct)
+    private async Task<LoopResult> FinishAsync(AgentRunRequest request, RoutedModel model, string reply, PendingActionRecord? pending, MarshalExecutionContext context, string? reason, CancellationToken ct)
     {
         if (request.Structure is not { } structure)
-            return new LoopResult(reply, pending, RunOutcome.Ok, null);
+            return new LoopResult(reply, pending, RunOutcome.Ok, reason);
         if (shaper is null)
             throw new InvalidOperationException("A structured run needs an IStructuredOutputShaper.");
 
         Result<JsonElement> shaped = await shaper.ShapeAsync(new StructuredOutputRequest(model, request.UserText ?? "", reply, structure), context, ct);
         return shaped.IsSuccess
-            ? new LoopResult(reply, pending, RunOutcome.Ok, null) { Data = shaped.Value }
+            ? new LoopResult(reply, pending, RunOutcome.Ok, reason) { Data = shaped.Value }
             : new LoopResult(reply, pending, RunOutcome.Error, AgentRunRequest.InvalidOutputReason);
     }
 

@@ -1,3 +1,4 @@
+using Marshal.Api.Cli.Setup;
 using Marshal.Abstractions;
 using Marshal.Api.Cli;
 using Marshal.Core.Configuration.Editing;
@@ -12,7 +13,7 @@ public sealed class MigrateConfigCommandTests : IDisposable
     private readonly string _config;
     private readonly StringWriter _output = new();
     private readonly StringWriter _error = new();
-    private readonly List<(string Path, int Uid)> _owned = [];
+    private readonly List<(string Path, int Uid, int Gid)> _owned = [];
     private readonly List<ConfigValidationError> _problems = [];
 
     public MigrateConfigCommandTests()
@@ -34,7 +35,8 @@ public sealed class MigrateConfigCommandTests : IDisposable
         Assert.Equal(0, exit);
         Assert.Equal("# c\nmodels:\n  fast: a\n", File.ReadAllText(Path.Combine(_config, "marshal.yaml")));
         Assert.Contains("Renamed models.oldFast to models.fast", _output.ToString(), StringComparison.Ordinal);
-        Assert.Equal([(Path.Combine(_config, "marshal.yaml"), 1000)], _owned);
+        // Only the owner: the group stays (Marshal's group 1654 when the config editor is on).
+        Assert.Equal([(Path.Combine(_config, "marshal.yaml"), 1000, SystemOwnership.KeepGroup)], _owned);
     }
 
     [Fact]
@@ -99,7 +101,7 @@ public sealed class MigrateConfigCommandTests : IDisposable
         [new RenameMigration()],
         new FixedValidator(_problems),
         version,
-        (path, uid, _) => { _owned.Add((path, uid)); return true; },
+        (path, uid, gid) => { _owned.Add((path, uid, gid)); return true; },
         _output,
         _error);
 

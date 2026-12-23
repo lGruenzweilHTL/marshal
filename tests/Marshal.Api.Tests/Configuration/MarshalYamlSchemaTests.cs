@@ -78,7 +78,8 @@ public sealed class MarshalYamlSchemaTests
 
         ConfigForm form = reader.Read(new MarshalYamlFileKind(new ConfigSecretScanner(), new Hashtable()), "marshal.yaml", text)!;
 
-        Assert.Equal("Europe/Vienna", form.Values!["instance"]!["timeZone"]!.GetValue<string>());
+        Assert.Equal("ollama", form.Values!["embedding"]!["provider"]!.GetValue<string>());
+        Assert.Null(form.Values["instance"]);
         Assert.Empty(form.RawOnlyPaths);
     }
 

@@ -21,13 +21,13 @@ Remove Marshal and decide what to keep.
 
 2. **Stop Marshal**
 
-   In the folder with your `docker-compose.yml`:
+   In the install folder (the one with `compose.yaml`):
 
    ```sh
    docker compose down
    ```
 
-   This keeps the volumes.
+   This keeps the volumes (`marshal-data`, `ollama-models`, and `caddy-data` with a domain).
 
 3. **Delete data (optional)**
 
@@ -38,7 +38,7 @@ Remove Marshal and decide what to keep.
    docker compose down --volumes
    ```
 
-   Remove the `config` folder and any `secrets` files you created. Revoke the Home Assistant long-lived token, API keys and OAuth clients you gave Marshal at their services, and the webhook tokens (`marshal tokens revoke <id>`) before deleting.
+   Remove the install folder: `config/`, `secrets/`, `backups/` and the `caddy/` folder. If you installed Marshal's root certificate on devices, remove it there too (it carries the name of your host). Revoke the Home Assistant long-lived token, API keys and OAuth clients you gave Marshal at their services, and the webhook tokens (`marshal tokens revoke <id>`) before deleting.
 
 4. **Remove images**
 
@@ -46,7 +46,7 @@ Remove Marshal and decide what to keep.
    docker image rm ghcr.io/lgruenzweilhtl/marshal
    ```
 
-   If you built the image yourself, remove `marshal:local` (or `marshal:latest`) instead.
+   If you built the image yourself, remove `marshal:local` (or `marshal:latest`) instead. The Ollama and Caddy images have their own names (`ollama/ollama`, `caddy`).
 :::
 
 ## Related

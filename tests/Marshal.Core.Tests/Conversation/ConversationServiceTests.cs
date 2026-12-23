@@ -36,6 +36,25 @@ public sealed class ConversationServiceTests
     }
 
     [Fact]
+    public async Task Turn_ReplyCutOffAtTheOutputLimit_OutcomeSaysSo()
+    {
+        (ConversationService service, LoopHarness harness) = await ServiceAsync();
+        harness.Model.Then(new ChatResponse(new ChatMessage(ChatRole.Assistant, "Half a sto-")) { FinishReason = ChatFinishReason.Length });
+
+        TurnOutcome outcome = (await service.HandleAsync(Turn("tell a story"), null, Ct)).Value;
+
+        Assert.True(outcome.CutOff);
+        Assert.False((await ServiceAsyncAnswer("Hi.")).CutOff);
+    }
+
+    private async Task<TurnOutcome> ServiceAsyncAnswer(string reply)
+    {
+        (ConversationService service, LoopHarness harness) = await ServiceAsync();
+        harness.Model.ThenText(reply);
+        return (await service.HandleAsync(Turn("hello"), null, Ct)).Value;
+    }
+
+    [Fact]
     public async Task Prepare_DeviceSatelliteAndArea_InExecutionContext()
     {
         (ConversationService service, _) = await ServiceAsync();

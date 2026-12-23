@@ -33,6 +33,8 @@ interface Message {
   reasoningOpen: boolean
   /** Some reasoning followed private content and was not kept. */
   reasoningWithheld?: boolean
+  /** The reply ended at the model's output limit and is incomplete. */
+  cutOff?: boolean
   /** Artifacts the turn showed: images inline, every other kind as a card. */
   artifacts: TurnArtifact[]
   /** Built-in widgets the turn showed (printer, music), live after a reload too. */
@@ -134,6 +136,7 @@ function toMessages(entry: Entry): Message[] {
     steps: turn.tools.map((step, index) => ({ kind: 'tool', id: `${turn.runId}-${index}`, ...step })),
     reasoning: turn.reasoning ?? '',
     reasoningWithheld: turn.reasoningWithheld,
+    cutOff: turn.cutOff,
     artifacts: [...turn.artifacts],
     widgets: (turn.widgets ?? []).map((widget) => ({ kind: widget.kind, toolCallId: widget.callId, data: widget.data })),
     apps: (turn.apps ?? []).map((app) => ({ appId: app.appId, server: app.server, tool: app.tool, toolCallId: app.callId })),
@@ -262,6 +265,7 @@ async function send(text = draft.value.trim()) {
       } else if (event === 'final') {
         const final = JSON.parse(payload) as TurnFinal
         reply.text = final.speech
+        reply.cutOff = final.cutOff === true
         conversationId = final.conversationId
         awaitingAnswer.value = final.continueConversation
         // The conversation gets its own URL with its first turn; the history shows it first.
@@ -354,6 +358,7 @@ onBeforeUnmount(() => running?.abort())
               <div v-if="message.text" class="markdown" v-html="renderMarkdown(message.text)"></div>
               <span v-else-if="busy && message === messages[messages.length - 1] && waiting(message)" class="thinking">{{ t('chat.thinking') }}</span>
               <span v-else-if="message.noReply" class="thinking">{{ t('chat.noReply') }}</span>
+              <p v-if="message.cutOff" class="cut-off" data-test="cut-off">{{ t('chat.cutOff') }}</p>
               <ArtifactCard v-for="artifact in message.artifacts" :key="artifact.id" :artifact="artifact" />
               <ChatWidget v-for="widget in message.widgets" :key="widget.toolCallId" :widget="widget" />
               <AppHost v-for="app in message.apps" :key="app.appId" :app="app" />
@@ -476,6 +481,11 @@ onBeforeUnmount(() => running?.abort())
 }
 .thinking {
   color: var(--ink-3);
+}
+.cut-off {
+  margin: 0;
+  color: var(--ink-3);
+  font: var(--text-body-s);
 }
 .markdown :deep(p) {
   margin: 0 0 var(--space-2);

@@ -29,6 +29,18 @@ public sealed class ConfigurationStageTests
     }
 
     [Fact]
+    public void Startup_HomeAssistantUrlWithoutTokenSecret_ReportsOneErrorLineNamingTheKey()
+    {
+        using var factory = new MarshalApiFactory(new() { ["ha:url"] = "http://127.0.0.1:1" });
+
+        Exception error = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+
+        StartupFailedException failure = StartupErrors.Reported(error);
+        Assert.Equal(new StartupError("marshal.yaml", "ha.tokenSecret", "is required when ha.url is set."), Assert.Single(failure.Errors, reported => reported.Key is not null));
+        Assert.DoesNotContain("   at ", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Startup_AttributeValidatedOptionInvalid_ReportsTheAttributeMessage()
     {
         using var factory = new MarshalApiFactory(new() { ["agent:maxSteps"] = "0" });

@@ -153,6 +153,88 @@ public sealed class FileConfigFileStoreTests : IDisposable
         Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.GroupWrite, File.GetUnixFileMode(path));
     }
 
+    private const UnixFileMode GroupWritableFolder = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupWrite
+        | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute | UnixFileMode.SetGroup;
+
+    private const UnixFileMode GroupWritableFile = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.OtherRead;
+
+    [Fact]
+    public async Task Write_NewFile_InAGroupWritableFolder_IsGroupWritableToo()
+    {
+        File.SetUnixFileMode(_root, GroupWritableFolder);
+
+        Result<string> result = await Store.WriteAsync("satellites.yaml", "x: 1\n", ConfigFileVersion.Absent, cancellationToken: Cancel);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(GroupWritableFile, File.GetUnixFileMode(Path.Combine(_root, "satellites.yaml")));
+    }
+
+    [Fact]
+    public async Task Write_NewFile_InAPrivateFolder_KeepsTheDefaultMode()
+    {
+        File.SetUnixFileMode(_root, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute);
+        string plain = Path.Combine(_root, "plain.txt");
+        File.WriteAllText(plain, "x");
+
+        await Store.WriteAsync("satellites.yaml", "x: 1\n", ConfigFileVersion.Absent, cancellationToken: Cancel);
+
+        // Whatever the umask gives a new file: nothing is added.
+        Assert.Equal(File.GetUnixFileMode(plain), File.GetUnixFileMode(Path.Combine(_root, "satellites.yaml")));
+    }
+
+    [Fact]
+    public async Task Write_NewSubfolders_GetTheModeOfTheirParent()
+    {
+        File.SetUnixFileMode(_root, GroupWritableFolder);
+
+        await Store.WriteAsync("skills/rss/SKILL.md", "hi\n", ConfigFileVersion.Absent, cancellationToken: Cancel);
+
+        Assert.Equal(GroupWritableFolder, File.GetUnixFileMode(Path.Combine(_root, "skills")));
+        Assert.Equal(GroupWritableFolder, File.GetUnixFileMode(Path.Combine(_root, "skills", "rss")));
+        Assert.Equal(GroupWritableFile, File.GetUnixFileMode(Path.Combine(_root, "skills", "rss", "SKILL.md")));
+    }
+
+    [Fact]
+    public async Task Write_ReplacingAFile_KeepsItsGroupAndMode_InAFolderOfAnotherGroup()
+    {
+        // The config folder of an install: the host user owns it, Marshal's group 1654 can write. Any group other than the
+        // user's own stands in for 1654 here.
+        string? group = SecondaryGroup();
+        Assert.SkipWhen(group is null, "The user has no group besides its own; the group cannot be told apart.");
+
+        Run("chgrp", group!, _root);
+        File.SetUnixFileMode(_root, GroupWritableFolder);
+        string path = Path.Combine(_root, "marshal.yaml");
+        await File.WriteAllTextAsync(path, "old\n", Cancel);
+        Run("chgrp", group!, path);
+        File.SetUnixFileMode(path, GroupWritableFile);
+
+        Result<string> result = await Store.WriteAsync("marshal.yaml", "new\n", ConfigFileVersion.Of(Bytes("old\n")), cancellationToken: Cancel);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(group, Run("stat", "-c", "%g", path));
+        Assert.Equal(GroupWritableFile, File.GetUnixFileMode(path));
+        Assert.Equal("new\n", await File.ReadAllTextAsync(path, Cancel));
+    }
+
+    private static string? SecondaryGroup()
+    {
+        string primary = Run("id", "-g");
+        return Run("id", "-G").Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(group => group != primary && group != "0");
+    }
+
+    private static string Run(params string[] command)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo(command[0]) { RedirectStandardOutput = true };
+        foreach (string argument in command.Skip(1))
+            start.ArgumentList.Add(argument);
+        using System.Diagnostics.Process process = System.Diagnostics.Process.Start(start)!;
+        string output = process.StandardOutput.ReadToEnd().Trim();
+        process.WaitForExit();
+        Assert.Equal(0, process.ExitCode);
+        return output;
+    }
+
     [Fact]
     public async Task Write_IoFailure_ReportsCauseWithoutPathAndLeavesNoTemp()
     {

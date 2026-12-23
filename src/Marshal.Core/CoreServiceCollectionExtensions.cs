@@ -164,7 +164,8 @@ public static class CoreServiceCollectionExtensions
             provider.GetRequiredService<McpToolPinner>(),
             // Resolved per request: the queue needs the tool registry, which needs these sources.
             () => provider.GetService<IInputRequestQueue>(),
-            () => provider.GetService<IMcpTaskTracker>()));
+            () => provider.GetService<IMcpTaskTracker>(),
+            provider.GetServices<IMcpEndpointResolver>()));
         services.AddSingleton<IMcpTaskClient>(provider => provider.GetRequiredService<McpToolSources>());
         services.AddSingleton<IMcpAppResources>(provider => provider.GetRequiredService<McpToolSources>());
         services.AddSingleton<IHealthWarningProvider, McpPendingToolWarnings>();

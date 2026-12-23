@@ -18,10 +18,13 @@ Where to go after the first working setup.
 ## Make it durable
 
 ::: cards
+- [The installer's questions](../installation/installer-questions.md)
+  Run it again to change settings, such as the config editor or more services.
 - [Reverse proxy](../installation/reverse-proxy.md)
 - [TLS and domains](../installation/tls-and-domains.md)
 - [Volumes and layout](../installation/volumes-and-layout.md)
 - [Backups and restore](../guides/backups-and-restore.md)
+  The nightly backup lives on the same disk. Copy it off the machine.
 - [Secrets](../guides/secrets.md)
   Keep secrets out of `/config`.
 :::

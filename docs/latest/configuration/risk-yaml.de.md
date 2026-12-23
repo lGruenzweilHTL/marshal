@@ -46,7 +46,7 @@ Home-Assistant-Werkzeuge (`ha.*`) lösen ihre Ziele über die Registry auf. Jede
 | `deviceClass` | Die Geräteklasse der Entität, wenn sie eine hat. |
 | `area` | Der Bereichsname der Entität, wenn sie einen hat. |
 
-Regeln werden pro Ziel ausgewertet, und die höchste Stufe gewinnt. Ein Aufruf, dessen Ziele sich nicht auflösen lassen, zu nichts aufgelöst werden oder zu einem Namensraum ohne Resolver gehören, während eine Zielregel seine Werkzeug-ID trifft, ist `confirm` mit dem Grund `unresolved_target`.
+Regeln werden pro Ziel ausgewertet, und die höchste Stufe gewinnt. Ein Aufruf, dessen Ziele sich nicht auflösen lassen, zu nichts aufgelöst werden oder zu einem Namensraum ohne Resolver gehören, während eine Zielregel seine Werkzeug-ID trifft, ist `confirm` mit dem Grund `unresolved_target`. Bei `ha.*`-Werkzeugen gilt das auch für einen Aufruf, der etwas in einer Form anspricht, die Marshal nicht auflöst (zum Beispiel `entity_id` oder `target`), und über die Haupt-MCP-Adresse von Home Assistant für einen Aufruf ganz ohne Ziel ([MCP-Server von Home Assistant](../guides/integrations/home-assistant-mcp.md#was-das-modell-erreichen-kann)).
 
 ## Werkzeuge, die keine Regel trifft
 

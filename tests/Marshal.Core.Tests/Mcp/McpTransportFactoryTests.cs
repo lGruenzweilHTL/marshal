@@ -46,6 +46,24 @@ public sealed class McpTransportFactoryTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Http_EndpointResolver_ChangesTheAddressOfTheConnection()
+    {
+        McpToolSource source = await StartAsync(new Dictionary<string, string> { ["Authorization"] = "Bearer <token>" }, new RewritingResolver(new Uri("http://homeassistant.local:8123/api/mcp/assist")));
+
+        Assert.NotEmpty(await source.GetToolsAsync(Ct));
+        Assert.All(_handler.Requests, request => Assert.Equal("/api/mcp/assist", request.Path));
+    }
+
+    [Fact]
+    public async Task Http_EndpointResolverWithoutAnswer_KeepsTheConfiguredAddress()
+    {
+        McpToolSource source = await StartAsync(new Dictionary<string, string> { ["Authorization"] = "Bearer <token>" }, new RewritingResolver(null));
+
+        Assert.NotEmpty(await source.GetToolsAsync(Ct));
+        Assert.All(_handler.Requests, request => Assert.Equal("/api/mcp", request.Path));
+    }
+
+    [Fact]
     public async Task Http_WithoutToken_ServerIsDown()
     {
         McpToolSource source = await StartAsync(new Dictionary<string, string>());
@@ -98,11 +116,11 @@ public sealed class McpTransportFactoryTests : IAsyncDisposable
             await source.DisposeAsync();
     }
 
-    private async Task<McpToolSource> StartAsync(Dictionary<string, string> headers)
+    private async Task<McpToolSource> StartAsync(Dictionary<string, string> headers, IMcpEndpointResolver? resolver = null)
     {
         var catalog = new SettingsCatalog(headers);
         var factory = new McpTransportFactory(new SingleClientFactory(_handler), NullLoggerFactory.Instance);
-        var source = new McpToolSource(_ha, catalog, factory, NullLoggerFactory.Instance, new McpReconnectPolicy(TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1)), TimeProvider.System);
+        var source = new McpToolSource(_ha, catalog, factory, NullLoggerFactory.Instance, new McpReconnectPolicy(TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1)), TimeProvider.System, endpoints: resolver is null ? null : [resolver]);
         _sources.Add(source);
         await source.StartAsync(Ct);
         return source;
@@ -118,6 +136,11 @@ public sealed class McpTransportFactoryTests : IAsyncDisposable
 
         public Task<Result<McpConnectionSettings>> ResolveAsync(McpServerDefinition server, CancellationToken cancellationToken) =>
             Task.FromResult<Result<McpConnectionSettings>>(new McpConnectionSettings(server, headers, new Dictionary<string, string>()));
+    }
+
+    private sealed class RewritingResolver(Uri? endpoint) : IMcpEndpointResolver
+    {
+        public ValueTask<Uri?> ResolveAsync(McpConnectionSettings settings, CancellationToken cancellationToken) => ValueTask.FromResult(endpoint);
     }
 
     private sealed class SingleClientFactory(HttpMessageHandler handler) : IHttpClientFactory

@@ -80,8 +80,14 @@ Jede Warnung hat eine Komponente `component` (zum Beispiel `database`, `mcp:pape
 | `plugin.pending` | warning | Ein Plugin ist neu oder geändert und wartet auf [Freigabe](../guides/integrations/plugins.md#ein-plugin-freigeben). |
 | `plugin.invalid` | warning | Ein Plugin hat Fehler und ist inaktiv. |
 | `plugin.tools_rejected` | warning | Die Werkzeuge eines aktiven Plugins fehlen, weil eine andere Quelle den Namen schon verwendet, zum Beispiel ein MCP-Server mit derselben Id. |
+| `model.unreachable` | warning | Der Anbieter eines konfigurierten Modells oder des Embedding-Modells antwortet nicht. Die Komponente ist `model:<key>` (`model:embedding` beim Embedding-Modell). |
+| `model.unauthorized` | warning | Der Anbieter lehnt den API-Schlüssel eines Modells ab. |
+| `model.missing` | warning | Der Anbieter antwortet, hat das Modell aber nicht. Bei Ollama nennt die Meldung den Befehl `ollama pull`. |
 | `tools.unknown_core_namespace` | warning | `tools.core` nennt einen Namensraum, den keine Werkzeugquelle hat. |
-| `http.forwarded_headers_unconfigured` | warning | `http.trustForwardedHeaders` ist eingeschaltet, weder `http.trustedProxies` noch der `serverDomain` des `local`-Anbieters ist gesetzt, und eine Anfrage trug `X-Forwarded-*`-Header von einer nicht vertrauenswürdigen Adresse (in der Meldung genannt), sodass sie ignoriert wurden. Ein Proxy auf einer anderen Adresse gilt nicht als vertrauenswürdig ([Reverse Proxy](../installation/reverse-proxy.md#dem-proxy-vertrauen)). |
+| `http.forwarded_headers_unconfigured` | warning | `http.trustForwardedHeaders` ist eingeschaltet und eine Anfrage trug `X-Forwarded-*`-Header von einer nicht vertrauenswürdigen Adresse, sodass sie ignoriert wurden. Die Meldung nennt jede solche Adresse (höchstens 8, nie die Header-Werte), auch wenn `http.trustedProxies` oder ein `serverDomain` gesetzt ist, denn dann ist der Eintrag falsch. Das Log hat eine Zeile je neuer Adresse. Dieselbe Adresse in `http.trustedProxies` behebt es ([Reverse Proxy](../installation/reverse-proxy.md#dem-proxy-vertrauen)). |
+| `ha.mcp_not_exposed_only` | warning | Dein Home Assistant bietet die MCP-Adresse nur für freigegebene Entitäten (`/api/mcp/assist`) nicht an. Marshal nutzt die Hauptadresse und fragt bei Aufrufen ohne erkennbares Ziel nach. Aktualisiere Home Assistant ([MCP-Server von Home Assistant](../guides/integrations/home-assistant-mcp.md#was-das-modell-erreichen-kann)). |
+
+Die `model.*`-Warnungen kommen aus einer Listenabfrage an jeden Modellanbieter etwa alle fünf Minuten: Ollamas Modellliste, `/models` eines OpenAI-kompatiblen Servers und bei Claude eine Modellabfrage. Das sind reine Metadaten-Abfragen: Es gibt weder einen Completion- noch einen Embedding-Aufruf, und nichts wird berechnet. Eine Warnung verschwindet von selbst etwa fünf Minuten, nachdem der Anbieter wieder funktioniert. Ein OpenAI-kompatibler Server ohne Modellliste löst kein `model.missing` aus. [`marshal check`](cli.md#marshal-check) macht stattdessen einen echten Aufruf.
 
 Die Weboberfläche zeigt die Warnungen in einem Banner auf jeder Seite, und das Modell kann sie mit `system.health` lesen (siehe [Werkzeuge](tools.md)).
 

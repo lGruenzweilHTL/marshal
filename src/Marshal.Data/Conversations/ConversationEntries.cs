@@ -73,6 +73,7 @@ internal static class ConversationEntries
                 Widgets = reply?.Widgets ?? [],
                 Apps = reply?.Apps ?? [],
                 Rating = run.Rating,
+                CutOff = run.OutcomeReason == RunCompletion.OutputLimitReason,
             });
         }
 

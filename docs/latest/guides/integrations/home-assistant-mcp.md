@@ -12,7 +12,7 @@ Marshal uses HA's REST and websocket APIs for its own system calls and HA's MCP 
 ## Before you start
 
 - [Home Assistant is connected](home-assistant.md) with `ha.url` and `ha.tokenSecret`.
-- In HA, the **Model Context Protocol Server** integration is installed and set to the **Assist** API. It serves tools at `/api/mcp`. Tool names and the endpoint can vary with the HA version, so check what your HA reports.
+- In HA, the **Model Context Protocol Server** integration is installed. Marshal uses its address `/api/mcp/assist`, which serves only the Assist API for the entities you exposed. Tool names can vary with the HA version, so check what your HA reports.
 - The entities Marshal may control are exposed to Assist. HA's exposure settings are the first filter.
 
 ## Steps
@@ -25,7 +25,7 @@ Marshal uses HA's REST and websocket APIs for its own system calls and HA's MCP 
    ```yaml [/config/mcp/ha.yaml]
    id: ha
    transport: http
-   url: http://homeassistant.local:8123/api/mcp
+   url: http://homeassistant.local:8123/api/mcp/assist
    authTokenSecret: ha_token
    untrusted: false
    untrustedTools: ["todo__get_items"]
@@ -77,6 +77,19 @@ Marshal uses HA's REST and websocket APIs for its own system calls and HA's MCP 
    Pinning catches a tool definition that changes after you set Marshal up; it does not judge the first definitions. See [tool pinning](../../configuration/mcp-servers.md#tool-pinning).
 :::
 
+## What the model can reach
+
+Marshal connects to `/api/mcp/assist`. Through it the model sees only the entities and scripts you exposed to Assist.
+
+The main address `/api/mcp` can offer more. Home Assistant 2026.12 creates the integration as "All LLM APIs", and `/api/mcp` then lists administrative tools too, such as `homeassistant__call_action` (any action on any entity, exposed or not), `config__*` (change settings, remove entities, areas and devices) and tools for automations, scripts and repairs. With an administrator token the model could unlock a lock that you did not expose. Keep the address ending in `/assist`.
+
+Marshal protects the calls in two ways, whichever address you use:
+
+- A call that addresses something with `entity_id`, `device_id`, `area_id`, `floor_id`, `label_id`, `target`, `action` or `service` is `confirm` (reason `unresolved_target`), because Marshal cannot tell what it acts on.
+- Through the main address, only `intent__*` tools get their `name`, `area`, `floor` and `domain` arguments resolved to exposed entities. Any other tool with such arguments (`config__*`, `automation__*`, ...) is `confirm`, because the words may name something else than an entity. A call without any target is `confirm` too, unless the tool only reads (`homeassistant__GetLiveContext`, `llm__GetDateTime`, `todo__get_items`). Through `/api/mcp/assist` such calls keep the tier of your rules, so an exposed script runs without asking.
+
+If your Home Assistant answers 404 on `/api/mcp/assist` (older than 2026.9), Marshal connects to `/api/mcp` and shows the health warning `ha.mcp_not_exposed_only`. Update Home Assistant; the warning disappears at the next reconnect. The update to 0.3.0 changes a configured `/api/mcp` to `/api/mcp/assist` in `config/mcp/*.yaml` (`marshal migrate-config`), only for the server with `id: ha` or one that has the same scheme, host and port as `ha.url` in `marshal.yaml`. Other products that use the same path stay as they are. Marshal checks and switches the address only for the server `ha`.
+
 ## Tool names
 
 Tools use the server id as namespace, without an `mcp.` prefix.
@@ -105,7 +118,8 @@ Characters outside `[a-zA-Z0-9_-]` become `_`. Names over 64 characters are shor
 
 ## Troubleshooting
 
-- **No `ha_` tools.** Check the URL ends in `/api/mcp`, the MCP Server integration is set to the Assist API, and the token is valid.
+- **No `ha_` tools.** Check the URL ends in `/api/mcp/assist`, the MCP Server integration is installed, and the token is valid.
+- **Warning `ha.mcp_not_exposed_only`.** Your Home Assistant does not know the address. See [what the model can reach](#what-the-model-can-reach).
 - **Every call asks for confirmation.** The catch-all `ha.*` rule is missing from `risk.yaml`.
 - **Warning for a glob.** The tool name HA reports differs. Read the exact name on the config view.
 

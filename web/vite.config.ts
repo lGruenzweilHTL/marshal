@@ -33,7 +33,8 @@ export default defineConfig(({ mode }) => ({
       // Always a minified production worker (vitest sets NODE_ENV=test, which would switch Workbox to development).
       mode: 'production',
       registerType: 'autoUpdate',
-      injectRegister: 'script',
+      // The entry registers the worker itself (src/pwa), so a failed registration is caught instead of an unhandled rejection.
+      injectRegister: false,
       // Icons and the offline page are emitted by appAssets; the manifest only references them.
       includeManifestIcons: false,
       manifest: {

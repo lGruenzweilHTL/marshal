@@ -20,6 +20,7 @@ A system task `system-backup` runs on `maintenance.backupSchedule` (default `0 3
 |---|---|
 | `marshal.db` | Online copy of the SQLite database (`VACUUM INTO`), written while Marshal runs. |
 | `keys/` | Copy of `/data/keys`, the Data Protection keys. Without them, secrets stored encrypted in the database cannot be decrypted after a restore. |
+| `tls/` | Copy of `/data/tls`, the [local HTTPS certificate](../installation/tls-and-domains.md#marshals-own-certificate) with its private keys (only there when `http.localCertificate` is on). Restoring it keeps devices that installed the root working. Treat the backup like the keys: anyone who can read it can read these keys. |
 | `memory-<owner>.ndjson` | Memory export per owner: chunks, versions and edges, one JSON object per line, without embeddings. |
 
 Marshal keeps the newest `maintenance.backupCopies` dated folders (default 7) and deletes older ones. Other folders in `/data/backups` are never touched. Two more system tasks run nightly: `system-consolidation` (memory summaries, `30 2 * * *`) and `system-retention` (`30 3 * * *`), which deletes run step payloads older than `payloadRetention` (30 days) and run metadata older than `metadataRetention` (365 days). Memory chunks are never purged. All keys are in [`maintenance`](../configuration/marshal-yaml/maintenance.md).
@@ -73,6 +74,9 @@ The backup does not contain `/config` (keep it in git), the artifact store, prin
       cp <backup>/<stamp>/marshal.db <data>/marshal.db
       rm -rf <data>/keys
       cp -r <backup>/<stamp>/keys <data>/keys
+      # only when the backup has a tls folder (local HTTPS certificate)
+      rm -rf <data>/tls
+      cp -r <backup>/<stamp>/tls <data>/tls
       ```
 
    4. Restore your `/config` files and any secrets in `/run/secrets` or environment variables.

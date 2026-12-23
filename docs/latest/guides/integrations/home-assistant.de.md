@@ -9,6 +9,8 @@ Verbinde Marshal mit Home Assistant (HA), damit es den Zustand deines Zuhauses l
 
 Die Hausteuerung durch das Modell läuft über den MCP-Server von HA: siehe [MCP-Server von Home Assistant](home-assistant-mcp.md). Diese Seite behandelt die Verbindung selbst.
 
+Der Installer erledigt diese Schritte, wenn du ihm Adresse und Token von Home Assistant gibst ([die Frage](../../installation/installer-questions.md#3-home-assistant)); diese Seite ist der manuelle Weg.
+
 ## Bevor du anfängst
 
 - Ein laufendes Home Assistant, das der Container von Marshal über das Netz erreicht.

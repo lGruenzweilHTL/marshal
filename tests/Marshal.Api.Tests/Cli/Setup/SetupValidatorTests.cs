@@ -16,24 +16,46 @@ public sealed class SetupValidatorTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
-    private void Write(SetupAnswers answers)
+    private void Write(SetupDraft answers)
     {
-        Marshal.Abstractions.Result<IReadOnlyList<SetupFile>> files = new SetupRenderer(new YamlTextPatcher(), Path.Combine(AppContext.BaseDirectory, "config.example")).Render(answers, "1.2.3", null);
+        Marshal.Abstractions.Result<IReadOnlyList<SetupFile>> files = new SetupRenderer(new YamlTextPatcher(), Path.Combine(AppContext.BaseDirectory, "config.example"), Path.Combine(AppContext.BaseDirectory, "templates", "plugins")).Render(answers, "1.2.3", null);
         var writer = new FileSetupWriter(_root, null, ImageUser.Fallback, (_, _, _) => true);
         foreach (SetupFile file in files.Value)
             Assert.True(writer.Write(file, overwrite: true).IsSuccess);
     }
+
+    private static readonly HostFacts _facts = new() { Address = "10.0.0.35", Name = "claude-dev", TimeZone = "Europe/Vienna", Networks = [new DockerNetwork("proxy", "172.20.0.0/16")] };
 
     public static TheoryData<string, string[]> WizardPaths => new()
     {
         { "defaults", [] },
         { "anthropic", ["provider=anthropic", "anthropic_key=sk"] },
         { "openai-compatible", ["provider=openai-compatible", "modelEndpoint=http://llama:8080/v1", "openai_key=k"] },
+        { "openai-compatible with other embeddings", ["provider=openai-compatible", "modelEndpoint=http://llama:8080/v1", "openai_key=k", "embeddingSource=other", "embeddingProvider=openai-compatible", "embeddingEndpoint=http://embed:8081/v1", "embedding_key=e"] },
+        { "anthropic with another ollama", ["provider=anthropic", "anthropic_key=sk", "embeddingSource=other", "embeddingEndpoint=http://10.0.0.9:11434"] },
         { "home assistant", ["haUrl=http://ha.local:8123", "ha_token=t"] },
-        { "domain and proxies", ["publicDomain=marshal.example.com", "trustedProxies=172.18.0.0/16,10.0.0.5"] },
-        { "oidc", ["loginProvider=oidc", "oidcAuthority=https://auth.example.com/application/o/marshal/", "oidcClientId=marshal", "oidc_client=s", "oidcAdminGroup=admins"] },
+        { "lan", ["hostAddress=10.0.0.35", "httpsPort=9443"] },
+        { "domain with caddy", ["reach=domain", "publicDomain=marshal.example.com"] },
+        { "proxy on the host", ["reach=proxy", "publicDomain=marshal.example.com", "proxyLocation=host"] },
+        { "proxy in a container", ["reach=proxy", "publicDomain=marshal.example.com", "proxyLocation=container", "proxyNetwork=proxy"] },
+        { "proxy on another machine", ["reach=proxy", "publicDomain=https://m.example.com/marshal/", "proxyLocation=machine", "proxyAddress=172.18.0.0/16,10.0.0.5"] },
+        { "localhost services", ["haUrl=http://localhost:8123", "ha_token=t", "modelEndpoint=http://127.0.0.1:11434"] },
+        { "sso", ["reach=domain", "publicDomain=marshal.example.com", "services=sso", "oidcAuthority=https://auth.example.com/application/o/marshal/", "oidcClientId=marshal", "oidc_client=s", "oidcAdminGroup=admins"] },
+        { "sso with a proxy", ["reach=proxy", "publicDomain=marshal.example.com", "proxyLocation=host", "services=sso", "oidcAuthority=https://auth.example.com/application/o/marshal/", "oidc_client=s"] },
         { "demo", ["demo=y"] },
-        { "searxng", ["searxngUrl=http://searx.lan:8080"] },
+        { "searxng", ["services=searxng", "searxngUrl=http://searx.lan:8080"] },
+        { "searxng with an auth header", ["services=searxng", "searxngUrl=http://localhost:8080", "searxng_auth=Bearer x"] },
+        { "freshrss", ["services=freshrss", "freshrssUrl=http://freshrss.lan", "freshrssUser=lukas", "freshrss_api=pw"] },
+        { "two printers", ["services=printers", "printerName=voron", "printerUrl=http://voron.lan:7125", "moonraker_voron=k", "printersMore=y", "printerName=ender", "printerUrl=http://ender.lan:7125", "printersMore=n"] },
+        { "caldav, two accounts", ["services=caldav", "caldavAccount=home", "caldavUrl=https://cloud.example.org/remote.php/dav/", "caldavUser=me", "caldav_home=pw", "caldavMore=y", "caldavAccount=work", "caldavUrl=http://nas.lan/dav/", "caldavUser=me", "caldav_work=pw2", "caldavMore=n"] },
+        { "notes", ["services=notes", "notesRemote=https://git.example.com/me/notes.git", "notesBranch=main", "notes_token=tok"] },
+        { "notes without a token", ["services=notes", "notesRemote=https://git.example.com/me/notes.git", "notesBranch=main"] },
+        { "media", ["services=seerr,sonarr,radarr,jellyfin", "seerrUrl=https://seerr.lan/", "seerr_api_key=a", "sonarrUrl=http://sonarr.lan", "sonarr_api_key=b", "radarrUrl=http://radarr.lan", "radarr_api_key=c", "jellyfinUrl=http://jf.lan:8096"] },
+        { "github, two repositories", ["services=github", "githubRepo=me/homelab", "githubId=homelab", "github_pat=ghp", "githubMore=y", "githubRepo=me/marshal", "githubId=marshal", "githubMore=n"] },
+        { "proxmox with a fingerprint", ["services=proxmox", "proxmoxUrl=https://pve.lan:8006/", "proxmoxTokenId=marshal@pve!marshal", "proxmox_token=uuid", $"proxmoxFingerprint={new string('A', 64)}"] },
+        { "mcp servers", ["services=mcp", "mcpId=search", "mcpUrl=http://search.lan:3000/mcp", "mcpDescription=Web search", "mcp_search=tok", "mcpMore=y", "mcpId=wiki", "mcpUrl=https://wiki.example.com/mcp", "mcpMore=n"] },
+        { "plugin quickstart", ["services=plugin"] },
+        { "services that come later", ["services=mail,music,displays,webhooks,executors"] },
         { "german, external ollama", ["language=de", "modelEndpoint=http://10.0.0.9:11434"] },
     };
 
@@ -42,13 +64,10 @@ public sealed class SetupValidatorTests : IDisposable
     public void EveryWizardPath_ProducesAConfigurationTheStartupStageAccepts(string path, string[] script)
     {
         var prompter = new ScriptedSetupPrompter();
-        foreach (string entry in script)
-        {
-            string[] parts = entry.Split('=', 2);
-            prompter.Script(parts[0], parts[1]);
-        }
+        foreach (IGrouping<string, string> answers in script.Select(entry => entry.Split('=', 2)).GroupBy(parts => parts[0], parts => parts[1]))
+            prompter.Script(answers.Key, [.. answers]);
 
-        Write(new SetupWizard(prompter).Run());
+        Write(new SetupWizard(prompter, host: _facts).Run());
 
         IReadOnlyList<StartupError> errors = new SetupValidator().Validate(_root);
         Assert.True(errors.Count == 0, $"{path}: {string.Join("; ", errors)}");

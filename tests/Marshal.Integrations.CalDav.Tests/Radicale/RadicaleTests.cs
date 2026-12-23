@@ -72,6 +72,19 @@ public sealed class RadicaleTests(RadicaleServer server) : IClassFixture<Radical
         Assert.Empty((await client.SyncAsync(Account(), collection.Url, changes.Token, Ct)).Value.Changes);
     }
 
+    // Radicale closes the connection after every reply. A request sent on such a connection gets no answer.
+    [Fact]
+    public async Task ManyRequestsInARow_NoneIsSentOnAConnectionTheServerCloses()
+    {
+        HttpCalDavClient client = Client();
+
+        for (int i = 0; i < 100; i++)
+        {
+            Result<CalDavDiscovery> discovery = await client.DiscoverAsync(Account(), Ct);
+            Assert.True(discovery.IsSuccess, discovery.IsFailure ? $"Discovery {i}: {discovery.Error.Message}" : null);
+        }
+    }
+
     [Fact]
     public async Task WrongPassword_AuthError()
     {
@@ -86,7 +99,7 @@ public sealed class RadicaleTests(RadicaleServer server) : IClassFixture<Radical
     {
         _secrets.Values.TryAdd("radicale_password", RadicaleServer.Password);
         var services = new ServiceCollection();
-        services.AddHttpClient(HttpCalDavClient.HttpClientName);
+        services.AddCalDavHttpClient();
         return new HttpCalDavClient(services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>(), _secrets);
     }
 

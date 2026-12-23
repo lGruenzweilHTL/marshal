@@ -52,6 +52,7 @@ public static class DataServiceCollectionExtensions
         services.AddSingleton<IUserProfileProvider, EfUserProfileProvider>();
         services.AddSingleton<IUserPreferencesStore, EfUserPreferencesStore>();
         services.AddSingleton<IInstanceOwner, EfInstanceOwner>();
+        services.AddSingleton<ISetupCodes, EfSetupCodes>();
         services.AddSingleton<IUserDirectory, EfUserDirectory>();
         services.AddSingleton<IMcpToolPins, EfMcpToolPins>();
         services.AddSingleton<IPluginApprovals, EfPluginApprovals>();

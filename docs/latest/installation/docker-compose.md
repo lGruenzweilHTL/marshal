@@ -10,7 +10,7 @@ Run the published Marshal image with Docker Compose. You need no clone of the re
 
 ## Install script
 
-The quickest way is `install.sh`. It checks Docker and the Compose plugin, runs the setup wizard of the Marshal image in a one-shot container (the same as [`marshal init`](../reference/cli.md#marshal-init)), and asks whether to run `docker compose up -d`. It prints every Docker command before it runs it.
+The quickest way is `install.sh`. The [installer's questions](installer-questions.md) explain what it asks. It checks Docker and the Compose plugin, runs the setup wizard of the Marshal image in a one-shot container (the same as [`marshal init`](../reference/cli.md#marshal-init)), and asks whether to start Marshal. It then downloads the images and the Ollama models, starts everything, waits until Marshal is healthy, opens every address it will print, runs [`marshal check`](../reference/cli.md#marshal-check) and ends with one summary: the links with real addresses, the one-time setup code, a token for Home Assistant, and everything that does not work yet with its fix. It prints every Docker command before it runs it, and it says "running" only when Marshal is healthy.
 
 ```sh
 curl -fsSL https://github.com/lGruenzweilHTL/marshal/releases/latest/download/install.sh | sh
@@ -24,8 +24,11 @@ The questions are read from the terminal, so the pipe works. Run it as your own 
 | `--version <x.y.z>` | The image version to install. The script of a release installs that release; without it a copy from the repository installs `latest`. |
 | `--allow-root` | Run as root. Refused by default, because the installed files would belong to root. |
 | `--yes` | Do not ask for the folder (use `./marshal`). |
-| `--start`, `--no-start` | Start Marshal at the end without asking, or never. Without a terminal the script does not start it. |
+| `--start`, `--no-start` | Start Marshal at the end without asking, or never. Without a terminal there is nobody to ask and the script starts it, unless you pass `--no-start`. |
+| `--secrets <folder>` | For `-- --non-interactive`: a folder with one file per secret (named like `ha_token`). It is mounted read-only into the wizard and never changed; only the file paths appear on the command line. |
 | `-- <options>` | Everything after `--` goes to `marshal init`, for example `-- --non-interactive --answers answers.yaml`. |
+
+Exit code of the script: `0` when everything works, `2` when Marshal runs with open problems (listed at the end), `1` when the setup failed or Marshal does not run, `130` when you cancel. Run it again in the folder of an install to [change settings](installer-questions.md#run-it-again-to-change-settings) or to finish what was left open, such as a model download: it downloads only what is missing.
 
 Without Docker the script stops with a link to the [requirements](../getting-started/requirements.md) and writes nothing. The folder it creates holds `compose.yaml`, `config/`, `secrets/` and [`update.sh`](upgrading.md). The steps below do the same by hand.
 
@@ -47,7 +50,7 @@ Without Docker the script stops with a link to the [requirements](../getting-sta
      ghcr.io/lgruenzweilhtl/marshal:latest -r /app/config.example/. /out/
    ```
 
-   The compose file uses `ghcr.io/lgruenzweilhtl/marshal:latest`. Once you run Marshal for real, pin a version (for example `:0.2.0`) so an update is your decision; see [upgrading](upgrading.md).
+   The compose file uses `ghcr.io/lgruenzweilhtl/marshal:latest`. Once you run Marshal for real, pin a version (for example `:<x.y.z>`) so an update is your decision; see [upgrading](upgrading.md).
 
    Edit `config/marshal.yaml`. The [configuration reference](../configuration/index.md) lists every key.
 
@@ -82,12 +85,14 @@ Without Docker the script stops with a link to the [requirements](../getting-sta
 
    | Service | Image | Purpose |
    |---|---|---|
-   | `marshal` | `ghcr.io/lgruenzweilhtl/marshal:latest` | Port 8080, `./config` mounted read-only at `/config`, named volume `marshal-data` at `/data` |
+   | `marshal` | `ghcr.io/lgruenzweilhtl/marshal:latest` | Port 8080 (HTTP) and, once you uncomment it, 8443 (HTTPS), `./config` mounted read-only at `/config`, named volume `marshal-data` at `/data` |
    | `ollama` | `ollama/ollama:latest` | Models in the volume `ollama-models`, with an NVIDIA GPU reservation |
 
    Remove the `deploy` block of `ollama` if the host has no NVIDIA GPU, or remove the service if you use other model servers.
 
 4. **Pull models**
+
+   Only with Ollama. `install.sh` does this for you; by hand:
 
    ```sh
    docker compose exec ollama ollama pull <model>
@@ -95,7 +100,17 @@ Without Docker the script stops with a link to the [requirements](../getting-sta
 
 5. **Put HTTPS in front**
 
-   Browser sessions need HTTPS. See [reverse proxy](reverse-proxy.md).
+   Browser sessions need HTTPS. Either let Marshal serve it on your network ([own certificate](tls-and-domains.md#marshals-own-certificate), publish port 8443) or use a [reverse proxy](reverse-proxy.md).
+
+6. **Create the admin account**
+
+   Create the one-time setup code, then open the HTTPS address and `/setup`:
+
+   ```sh
+   docker compose exec marshal marshal setup-code
+   ```
+
+   See [local accounts](../guides/authentication/local-accounts.md).
 :::
 
 ## Build from source
@@ -124,7 +139,7 @@ Set `logging.logLevel.default: Debug` to add stack traces. `GET /health` reports
 |---|---|
 | Base | `mcr.microsoft.com/dotnet/aspnet:10.0` plus `git` and `openssh-client` (notes remotes) |
 | User | `app` (not root) |
-| Port | 8080 |
+| Ports | 8080 (HTTP), 8443 (HTTPS with Marshal's own certificate, off by default) |
 | Defaults | `MARSHAL__Paths__Config=/config`, `MARSHAL__Paths__Data=/data`, `MARSHAL__Paths__Secrets=/run/secrets` |
 | CLI | `docker compose exec marshal marshal tokens ...` |
 

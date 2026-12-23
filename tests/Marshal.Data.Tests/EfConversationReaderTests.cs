@@ -192,6 +192,19 @@ public sealed class EfConversationReaderTests
     }
 
     [Fact]
+    public async Task Get_ReplyCutOffAtTheOutputLimit_TurnIsMarked()
+    {
+        await using TestDatabase database = await TestDatabase.CreateAsync();
+        SessionId session = await SessionAsync(database, OwnerA, SessionSource.Web);
+        await TurnAsync(database, session, Text(OwnerA), "tell a story", "Once upon a ti-", reason: "output_limit");
+        await TurnAsync(database, session, Text(OwnerA), "hi", "Hello.");
+
+        List<TurnEntry> turns = [.. (await Reader(database, OwnerA).GetAsync(session, Ct))!.Entries.OfType<TurnEntry>()];
+
+        Assert.Equal([true, false], turns.Select(turn => turn.CutOff));
+    }
+
+    [Fact]
     public async Task Get_TurnWithoutModelOrToolSteps_NoReasoningNoTools()
     {
         await using TestDatabase database = await TestDatabase.CreateAsync();
@@ -262,7 +275,7 @@ public sealed class EfConversationReaderTests
 
     private async Task<RunId> TurnAsync(
         TestDatabase database, SessionId session, MarshalExecutionContext context, string? input, string? reply,
-        RunOutcome outcome = RunOutcome.Ok, bool? continueConversation = null, IReadOnlyList<ArtifactRef>? artifacts = null, string trigger = "turn", IReadOnlyList<RunStepRecord>? steps = null)
+        RunOutcome outcome = RunOutcome.Ok, bool? continueConversation = null, IReadOnlyList<ArtifactRef>? artifacts = null, string trigger = "turn", IReadOnlyList<RunStepRecord>? steps = null, string? reason = null)
     {
         _time.Advance(TimeSpan.FromSeconds(10));
         database.Accessor.Current = context;
@@ -274,7 +287,7 @@ public sealed class EfConversationReaderTests
             await recorder.RecordStepAsync(run, step, Ct);
         if (reply is not null)
             await recorder.RecordStepAsync(run, new RunStepRecord { Kind = RunStepKind.Reply, Content = reply, ContinueConversation = continueConversation, Artifacts = artifacts }, Ct);
-        await recorder.CompleteRunAsync(run, new RunCompletion(outcome, null, []), Ct);
+        await recorder.CompleteRunAsync(run, new RunCompletion(outcome, reason, []), Ct);
 
         await using MarshalDbContext db = database.CreateContext(context.OwnerId);
         Session row = db.Sessions.Single(candidate => candidate.Id == session);

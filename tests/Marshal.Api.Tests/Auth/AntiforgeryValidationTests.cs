@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Marshal.Abstractions.Tokens;
 using Marshal.Api.Tests.Http;
 
 namespace Marshal.Api.Tests.Auth;
@@ -98,6 +99,68 @@ public sealed class AntiforgeryValidationTests : IAsyncLifetime
         client.DefaultRequestHeaders.Add("X-Forwarded-Proto", "https");
 
         HttpResponseMessage response = await client.PostAsJsonAsync(Login, new { userName = "x", password = "y" }, Ct);
+
+        await AssertProblemAsync(response, "auth.antiforgery_token_missing");
+    }
+
+    public static TheoryData<string> AuthEndpointsWithoutLogin => new()
+    {
+        "/api/v1/auth/local/setup",
+        "/api/v1/auth/local/login",
+        "/api/v1/auth/local/passkey/options",
+        "/api/v1/auth/local/passkey",
+    };
+
+    public static TheoryData<string> AuthEndpointsWithLogin => new()
+    {
+        "/api/v1/auth/local/passkeys/creation-options",
+        "/api/v1/auth/local/passkeys",
+        "/api/v1/auth/logout",
+    };
+
+    [Theory]
+    [MemberData(nameof(AuthEndpointsWithoutLogin))]
+    public async Task AuthEndpoint_MadeUpBearerHeaderOverPlainHttp_IsStillHttpsRequired(string path)
+    {
+        HttpClient client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "x");
+
+        HttpResponseMessage response = await client.PostAsJsonAsync(path, new { userName = "x", password = "y" }, Ct);
+
+        await AssertProblemAsync(response, "auth.https_required");
+    }
+
+    [Theory]
+    [MemberData(nameof(AuthEndpointsWithLogin))]
+    public async Task AuthEndpoint_ValidTokenOverPlainHttp_IsStillHttpsRequired(string path)
+    {
+        HttpClient client = await _factory.ClientWithTokenAsync(ApiScopes.Admin);
+
+        HttpResponseMessage response = await client.PostAsJsonAsync(path, new { }, Ct);
+
+        await AssertProblemAsync(response, "auth.https_required");
+    }
+
+    [Theory]
+    [MemberData(nameof(AuthEndpointsWithoutLogin))]
+    public async Task AuthEndpoint_MadeUpBearerHeaderOverHttps_NeedsTheAntiforgeryToken(string path)
+    {
+        HttpClient client = Browser.Create(_factory, antiforgery: false);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "x");
+
+        HttpResponseMessage response = await client.PostAsJsonAsync(path, new { userName = "x", password = "y" }, Ct);
+
+        await AssertProblemAsync(response, "auth.antiforgery_token_missing");
+    }
+
+    [Theory]
+    [MemberData(nameof(AuthEndpointsWithLogin))]
+    public async Task AuthEndpoint_ValidTokenOverHttps_NeedsTheAntiforgeryToken(string path)
+    {
+        HttpClient client = Browser.Create(_factory, antiforgery: false);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", await _factory.CreateTokenAsync(ApiScopes.Admin));
+
+        HttpResponseMessage response = await client.PostAsJsonAsync(path, new { }, Ct);
 
         await AssertProblemAsync(response, "auth.antiforgery_token_missing");
     }
