@@ -4,6 +4,8 @@ All notable changes to Marshal are documented here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-23
+
 ### Added
 
 - `install.sh` now ends with a working Marshal: it detects the LAN address, time zone, NVIDIA runtime, free disk, memory and used ports, downloads the Ollama models with progress, starts Marshal, waits until it is healthy, opens every link it prints, runs `marshal check` and prints one summary with the links, the setup code, a token for Home Assistant and every open problem with its fix. Exit code `0` (all works), `2` (runs with open problems), `1` (does not run). `--secrets <folder>` passes secret files to an unattended install.
@@ -161,5 +163,7 @@ First tagged release. The configuration format can still change between `0.x` ve
 - Reply steps are recorded in full, so the chat history shows the whole reply.
 - The system prompt orders context contributors by stability (`static`, `session`, `turn`) before their order value, so provider prompt caches keep a longer prefix.
 
-[Unreleased]: https://github.com/lGruenzweilHTL/marshal/compare/v0.1.0...master
+[Unreleased]: https://github.com/lGruenzweilHTL/marshal/compare/v0.3.0...master
+[0.3.0]: https://github.com/lGruenzweilHTL/marshal/releases/tag/v0.3.0
+[0.2.0]: https://github.com/lGruenzweilHTL/marshal/releases/tag/v0.2.0
 [0.1.0]: https://github.com/lGruenzweilHTL/marshal/releases/tag/v0.1.0
