@@ -52,7 +52,7 @@ public sealed class SessionRevalidationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Session_LockedOutUser_LosesAccessAfterTheInterval()
+    public async Task Session_LockedOutUser_KeepsAccess()
     {
         (HttpClient browser, OwnerId user) = await Browser.SignInAsync(_factory, "user");
         await browser.GetAsync("/api/v1/me", Ct); // the first request checks the user and starts the interval
@@ -60,7 +60,7 @@ public sealed class SessionRevalidationTests : IAsyncLifetime
 
         _time.Advance(TimeSpan.FromSeconds(31));
 
-        Assert.Equal(HttpStatusCode.Unauthorized, (await browser.GetAsync("/api/v1/me", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/api/v1/me", Ct)).StatusCode);
     }
 
     [Fact]

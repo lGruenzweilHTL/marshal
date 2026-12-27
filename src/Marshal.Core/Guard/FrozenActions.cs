@@ -7,8 +7,8 @@ using Marshal.Abstractions.Tools;
 namespace Marshal.Core.Guard;
 
 /// <summary>
-/// Executes a confirmed pending action: exactly the frozen tool and arguments. A tool that is gone or now forbidden
-/// is not executed.
+/// Executes a confirmed pending action: exactly the frozen tool and arguments. A tool that is gone, now forbidden,
+/// waiting for its pin approval or redefined since the freeze is not executed.
 /// </summary>
 public static class FrozenActions
 {
@@ -18,6 +18,11 @@ public static class FrozenActions
         RegisteredTool? tool = registry.Current.FindById(action.Tool);
         if (tool is null)
             return (null, new Error("tool.unknown", $"The tool '{action.Tool}' is no longer available.", ErrorType.NotFound));
+
+        if (tool.Tool.PinState != ToolPinState.Approved)
+            return (tool, new Error("tool.pin_pending", "The tool changed and waits for an admin's approval; the action was not run.", ErrorType.Forbidden));
+        if (tool.Tool.DefinitionFingerprint != action.ToolFingerprint)
+            return (tool, new Error("tool.changed", "The tool changed after the action was prepared; the action was not run.", ErrorType.Forbidden));
 
         using var document = JsonDocument.Parse(action.ArgumentsJson);
         JsonElement arguments = document.RootElement.Clone();

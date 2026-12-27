@@ -239,6 +239,8 @@ public sealed class TasksApiTests : IAsyncLifetime
     public async Task KillSwitch_ActivateCancelsAgentTasks_ReleaseResumes()
     {
         TaskRecord task = await CreateAsync(_user, new NewTask { Goal = "Water the plants.", Trigger = TaskTrigger.At(DateTimeOffset.UtcNow.AddDays(1)) });
+        await UpdateAsync(_user, task with { Status = AgentTaskStatus.Running });
+        TaskRecord later = await CreateAsync(_user, new NewTask { Goal = "Feed the cat.", Trigger = TaskTrigger.At(DateTimeOffset.UtcNow.AddDays(1)) });
 
         JsonElement before = await _browser.GetFromJsonAsync<JsonElement>("/api/v1/tasks/kill-switch", Ct);
         HttpResponseMessage activated = await _browser.PostAsync("/api/v1/tasks/kill-switch/activate", null, Ct);
@@ -253,6 +255,7 @@ public sealed class TasksApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, released.StatusCode);
         Assert.False(after.GetProperty("active").GetBoolean());
         Assert.Equal(AgentTaskStatus.Cancelled, (await GetAsync(_user, task.Id)).Status);
+        Assert.Equal(AgentTaskStatus.Pending, (await GetAsync(_user, later.Id)).Status);
         Assert.Equal(1, await _factory.WithDatabaseAsync(_user, db => db.AuditEvents.CountAsync(entry => entry.Action == "tasks.stop_all" && entry.ActorId == _user.ToString(), Ct)));
     }
 

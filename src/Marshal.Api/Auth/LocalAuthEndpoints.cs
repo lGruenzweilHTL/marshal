@@ -1,3 +1,4 @@
+using System.Buffers.Text;
 using System.Security.Claims;
 using Marshal.Abstractions;
 using Marshal.Api.Problems;
@@ -9,15 +10,22 @@ using Microsoft.AspNetCore.Identity;
 namespace Marshal.Api.Auth;
 
 /// <summary>
-/// The <c>local</c> provider: first-run setup (claims the instance owner), password login, passkey login and passkey
-/// registration for the signed-in user. Every endpoint is 404 unless a <c>local</c> provider is configured.
+/// The <c>local</c> provider: first-run setup (claims the instance owner), password login, passkey login and the signed-in
+/// user's passkeys. Every endpoint is 404 unless a <c>local</c> provider is configured. Passkeys are managed in a browser
+/// session only, never with a token.
 /// </summary>
 internal static partial class LocalAuthEndpoints
 {
     public static RouteGroupBuilder MapLocalAuthEndpoints(this RouteGroupBuilder group)
     {
-        RouteGroupBuilder local = group.MapGroup("/auth/local").WithTags("Auth").AddEndpointFilter(RequireLocalProvider).AddEndpointFilter(LimitAttempts)
-            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+        RouteGroupBuilder provider = group.MapGroup("/auth/local").WithTags("Auth").AddEndpointFilter(RequireLocalProvider);
+        // Listing and removing need a session and guess nothing, so they do not count against the sign-in limit.
+        provider.MapGet("/passkeys", ListPasskeysAsync).RequireAuthorization(Policies.Human).WithName("ListLocalPasskeys")
+            .WithDescription("The signed-in user's passkeys.");
+        provider.MapDelete("/passkeys/{id}", RemovePasskeyAsync).RequireAuthorization(Policies.Human).WithName("RemoveLocalPasskey")
+            .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
+            .WithDescription("Removes one passkey of the signed-in user. 409 auth.last_credential when it is the only way to sign in.");
+        RouteGroupBuilder local = provider.MapGroup("").AddEndpointFilter(LimitAttempts).ProducesProblem(StatusCodes.Status429TooManyRequests);
         local.MapGet("/setup", GetSetupAsync).AllowAnonymous().WithName("GetLocalSetup")
             .WithDescription("200 while the instance owner is unclaimed and the first-run setup is available, otherwise 404.");
         local.MapPost("/setup", SetupAsync).AllowAnonymous().WithName("CompleteLocalSetup")
@@ -28,9 +36,9 @@ internal static partial class LocalAuthEndpoints
             .WithDescription("WebAuthn request options (PublicKeyCredentialRequestOptions JSON) for passkey login.");
         local.MapPost("/passkey", PasskeyLoginAsync).AllowAnonymous().WithName("LocalPasskeyLogin")
             .WithDescription("Signs in with a passkey assertion (PublicKeyCredential JSON).");
-        local.MapPost("/passkeys/creation-options", PasskeyCreationOptionsAsync).RequireAuthorization().WithName("LocalPasskeyCreationOptions").Produces(StatusCodes.Status200OK)
+        local.MapPost("/passkeys/creation-options", PasskeyCreationOptionsAsync).RequireAuthorization(Policies.Human).WithName("LocalPasskeyCreationOptions").Produces(StatusCodes.Status200OK)
             .WithDescription("WebAuthn creation options (PublicKeyCredentialCreationOptions JSON) to add a passkey to the signed-in user.");
-        local.MapPost("/passkeys", RegisterPasskeyAsync).RequireAuthorization().WithName("RegisterLocalPasskey")
+        local.MapPost("/passkeys", RegisterPasskeyAsync).RequireAuthorization(Policies.Human).WithName("RegisterLocalPasskey")
             .WithDescription("Stores a passkey attestation for the signed-in user.");
         return group;
     }
@@ -108,9 +116,10 @@ internal static partial class LocalAuthEndpoints
     private static async Task<Results<NoContent, ProblemHttpResult>> PasswordLoginAsync(LocalLoginRequest request, UserAccounts accounts, SignInManager<User> signIn, HttpContext context)
     {
         User? user = string.IsNullOrEmpty(request.UserName) ? null : await accounts.Users.FindByNameAsync(request.UserName);
-        if (user is null)
+        // A locked account answers like a wrong password and an unknown name. The lockout is for passwords only.
+        if (user is null || await accounts.Users.IsLockedOutAsync(user))
         {
-            // Hash work for a name that does not exist, so the response time does not tell which names do.
+            // Hash work where no password is checked, so the response time does not tell which names exist.
             SpendPasswordHashTime(accounts.Users.PasswordHasher, request.Password);
             return InvalidCredentials();
         }
@@ -119,8 +128,6 @@ internal static partial class LocalAuthEndpoints
             return InvalidCredentials();
 
         Microsoft.AspNetCore.Identity.SignInResult result = await signIn.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: true);
-        if (result.IsLockedOut)
-            return await LockedOutAsync(context, accounts, user);
         if (!result.Succeeded)
             return InvalidCredentials();
 
@@ -151,8 +158,6 @@ internal static partial class LocalAuthEndpoints
             return PasskeyFailed();
         }
 
-        if (assertion.Succeeded && await accounts.Users.IsLockedOutAsync(assertion.User))
-            return await LockedOutAsync(context, accounts, assertion.User);
         if (!assertion.Succeeded || !await signIn.CanSignInAsync(assertion.User))
             return InvalidCredentials();
 
@@ -168,7 +173,7 @@ internal static partial class LocalAuthEndpoints
     {
         User? user = await CurrentUserAsync(principal, accounts);
         if (user is null)
-            return new Error("auth.user_not_found", "The signed-in user no longer exists.", ErrorType.NotFound).ToProblem();
+            return UserNotFound();
 
         string options = await signIn.MakePasskeyCreationOptionsAsync(new PasskeyUserEntity
         {
@@ -183,7 +188,7 @@ internal static partial class LocalAuthEndpoints
     {
         User? user = await CurrentUserAsync(principal, accounts);
         if (user is null)
-            return new Error("auth.user_not_found", "The signed-in user no longer exists.", ErrorType.NotFound).ToProblem();
+            return UserNotFound();
 
         PasskeyAttestationResult attestation;
         try
@@ -208,6 +213,46 @@ internal static partial class LocalAuthEndpoints
         IdentityResult stored = await accounts.Users.AddOrUpdatePasskeyAsync(user, attestation.Passkey);
         return stored.Succeeded ? TypedResults.NoContent() : IdentityProblem("auth.passkey_invalid", stored);
     }
+
+    private static async Task<Results<Ok<IReadOnlyList<LocalPasskey>>, ProblemHttpResult>> ListPasskeysAsync(ClaimsPrincipal principal, UserAccounts accounts)
+    {
+        User? user = await CurrentUserAsync(principal, accounts);
+        if (user is null)
+            return UserNotFound();
+
+        return TypedResults.Ok<IReadOnlyList<LocalPasskey>>([.. (await accounts.Users.GetPasskeysAsync(user))
+            .OrderBy(passkey => passkey.CreatedAt)
+            .Select(passkey => new LocalPasskey(Base64Url.EncodeToString(passkey.CredentialId), passkey.Name, passkey.CreatedAt))]);
+    }
+
+    private static async Task<Results<NoContent, ProblemHttpResult>> RemovePasskeyAsync(string id, ClaimsPrincipal principal, UserAccounts accounts, CancellationToken ct)
+    {
+        // One removal at a time, so two requests cannot take away each other's "another passkey".
+        await UserAccounts.ProvisioningLock.WaitAsync(ct);
+        try
+        {
+            User? user = await CurrentUserAsync(principal, accounts);
+            if (user is null)
+                return UserNotFound();
+
+            IList<UserPasskeyInfo> passkeys = await accounts.Users.GetPasskeysAsync(user);
+            UserPasskeyInfo? match = passkeys.FirstOrDefault(passkey => Base64Url.EncodeToString(passkey.CredentialId) == id);
+            if (match is null)
+                return new Error("auth.passkey_not_found", "There is no such passkey.", ErrorType.NotFound).ToProblem();
+            if (passkeys.Count == 1 && !await accounts.Users.HasPasswordAsync(user) && (await accounts.Users.GetLoginsAsync(user)).Count == 0)
+                return new Error("auth.last_credential", "This passkey is the only way to sign in. Add another passkey first.", ErrorType.Conflict).ToProblem();
+
+            IdentityResult removed = await accounts.Users.RemovePasskeyAsync(user, match.CredentialId);
+            return removed.Succeeded ? TypedResults.NoContent() : IdentityProblem("auth.passkey_invalid", removed);
+        }
+        finally
+        {
+            UserAccounts.ProvisioningLock.Release();
+        }
+    }
+
+    private static ProblemHttpResult UserNotFound() =>
+        new Error("auth.user_not_found", "The signed-in user no longer exists.", ErrorType.NotFound).ToProblem();
 
     private static ILoginProvider? LocalProvider(HttpContext context) =>
         context.RequestServices.GetRequiredService<IReadOnlyList<ILoginProvider>>().FirstOrDefault(provider => provider.Type == LoginProviderOptions.LocalType);
@@ -238,7 +283,7 @@ internal static partial class LocalAuthEndpoints
     private static partial void LogPasskeyFailed(ILogger logger, string step, Exception exception);
 
     private static ProblemHttpResult InvalidCredentials() =>
-        TypedResults.Problem(title: "auth.invalid_credentials", detail: "The credentials are not valid.", statusCode: StatusCodes.Status401Unauthorized,
+        TypedResults.Problem(title: "auth.invalid_credentials", detail: "The credentials are not valid. Repeated failed attempts are blocked for a while.", statusCode: StatusCodes.Status401Unauthorized,
             extensions: new Dictionary<string, object?> { ["code"] = "auth.invalid_credentials" });
 
     private static string? _dummyHash;
@@ -248,13 +293,6 @@ internal static partial class LocalAuthEndpoints
         var stranger = new User { Id = default, UserName = "", DisplayName = "", CreatedAt = DateTimeOffset.UnixEpoch };
         _dummyHash ??= hasher.HashPassword(stranger, "marshal-dummy-password");
         _ = hasher.VerifyHashedPassword(stranger, _dummyHash, password ?? "");
-    }
-
-    private static async Task<ProblemHttpResult> LockedOutAsync(HttpContext context, UserAccounts accounts, User user)
-    {
-        DateTimeOffset? end = await accounts.Users.GetLockoutEndDateAsync(user);
-        TimeSpan wait = end is { } until ? until - DateTimeOffset.UtcNow : TimeSpan.FromMinutes(5);
-        return TooManyRequests(context, "auth.locked_out", "This account is locked after too many failed attempts. Try again later.", wait);
     }
 
     private static ProblemHttpResult TooManyRequests(HttpContext context, string code, string detail, TimeSpan retryAfter)
@@ -289,3 +327,9 @@ public sealed record PasskeyCredentialRequest(string CredentialJson);
 
 /// <summary>A new passkey for the signed-in user.</summary>
 public sealed record PasskeyRegistrationRequest(string CredentialJson, string? Name);
+
+/// <summary>A passkey of the signed-in user.</summary>
+/// <param name="Id">The credential id, base64url.</param>
+/// <param name="Name">The name given when it was added.</param>
+/// <param name="CreatedAt">When it was added.</param>
+public sealed record LocalPasskey(string Id, string? Name, DateTimeOffset CreatedAt);

@@ -89,6 +89,12 @@ public sealed class FakeTool : ITool
     }
 
     /// <inheritdoc />
+    public ToolPinState PinState { get; set; } = ToolPinState.Approved;
+
+    /// <inheritdoc />
+    public string? DefinitionFingerprint { get; set; }
+
+    /// <inheritdoc />
     public Result Validate(JsonElement arguments) => _validate(arguments);
 
     /// <inheritdoc />

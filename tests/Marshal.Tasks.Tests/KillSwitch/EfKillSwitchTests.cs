@@ -30,7 +30,7 @@ public sealed class EfKillSwitchTests : IAsyncLifetime
     [Fact]
     public async Task Activate_CancelsUnfinishedAgentTasksStopsRunsAndAudits()
     {
-        TaskRecord pending = await CreateAsync(TaskKind.Agent);
+        TaskRecord pending = await CreateAsync(TaskKind.Agent, TaskTrigger.Now());
         TaskRecord running = await SetStatusAsync(await CreateAsync(TaskKind.Agent), AgentTaskStatus.Running);
         TaskRecord done = await SetStatusAsync(await CreateAsync(TaskKind.Agent), AgentTaskStatus.Done);
         TaskRecord backup = await CreateAsync(TaskKind.System);
@@ -56,6 +56,35 @@ public sealed class EfKillSwitchTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Activate_RecurringAndFutureTasksKeepTheirTrigger_ReleaseLeavesThemWaiting()
+    {
+        TaskRecord daily = await SetStatusAsync(await CreateAsync(TaskKind.Agent, TaskTrigger.Cron("0 6 * * *")), AgentTaskStatus.Waiting);
+        TaskRecord runningDaily = await CreateAsync(TaskKind.Agent, TaskTrigger.Cron("0 7 * * *"));
+        runningDaily = (await Store().UpdateAsync(runningDaily with { Status = AgentTaskStatus.Running, NextRunAt = null }, Ct)).Value;
+        TaskRecord runningWatch = await CreateAsync(TaskKind.Agent, TaskTrigger.Event("""{"source":"ha"}"""));
+        runningWatch = (await Store().UpdateAsync(runningWatch with { Status = AgentTaskStatus.Running, TriggerPayload = "{}" }, Ct)).Value;
+        TaskRecord watch = await CreateAsync(TaskKind.Agent, TaskTrigger.Event("""{"source":"ha"}""", once: true));
+        TaskRecord later = await CreateAsync(TaskKind.Agent);
+        TaskRecord follower = await CreateAsync(TaskKind.Agent, TaskTrigger.After(later.Id));
+        TaskRecord approval = await CreateAsync(TaskKind.Agent, TaskTrigger.Now());
+        approval = (await Store().UpdateAsync(approval with { Status = AgentTaskStatus.Waiting, NextRunAt = null }, Ct)).Value;
+
+        int cancelled = await Switch().ActivateAsync(Ct);
+        await Switch().ReleaseAsync(Ct);
+
+        Assert.Equal(2, cancelled);
+        await AssertTaskAsync(daily, AgentTaskStatus.Waiting, daily.NextRunAt);
+        await AssertTaskAsync(runningDaily, AgentTaskStatus.Waiting, new DateTimeOffset(2026, 9, 30, 5, 0, 0, TimeSpan.Zero));
+        await AssertTaskAsync(runningWatch, AgentTaskStatus.Waiting, null);
+        await AssertTaskAsync(watch, AgentTaskStatus.Pending, null);
+        await AssertTaskAsync(later, AgentTaskStatus.Pending, later.NextRunAt);
+        await AssertTaskAsync(follower, AgentTaskStatus.Pending, null);
+        await AssertTaskAsync(approval, AgentTaskStatus.Waiting, null);
+        Assert.Contains(runningDaily.Id, _scheduler.Cancelled);
+        Assert.Contains(runningWatch.Id, _scheduler.Cancelled);
+    }
+
+    [Fact]
     public async Task Release_EndsThePauseAndAudits()
     {
         await Switch().ActivateAsync(Ct);
@@ -67,12 +96,18 @@ public sealed class EfKillSwitchTests : IAsyncLifetime
         Assert.True(_scheduler.Woken > 0);
     }
 
-    private EfKillSwitch Switch() => new(_database.Factory, Store(), new EfUserPreferencesStore(_database.Factory, new FixedInstanceTimeZone()), _scheduler, _audit, _database.Accessor, _time);
+    private EfKillSwitch Switch() => new(_database.Factory, Store(), new EfUserPreferencesStore(_database.Factory, new FixedInstanceTimeZone()), _scheduler, _audit, _database.Accessor, new ViennaProfiles(), _time);
 
     private EfTaskStore Store() => new(_database.Factory, _database.Accessor, new ViennaProfiles(), Options.Create(new TaskOptions()), _time);
 
-    private async Task<TaskRecord> CreateAsync(TaskKind kind) =>
-        (await Store().CreateAsync(new NewTask { Goal = "Do it.", Trigger = TaskTrigger.At(_time.GetUtcNow().AddHours(1)), Kind = kind, Job = kind == TaskKind.System ? "backup" : null }, Ct)).Value;
+    private async Task AssertTaskAsync(TaskRecord task, AgentTaskStatus status, DateTimeOffset? nextRunAt)
+    {
+        TaskRecord now = (await Store().GetAsync(task.Id, Ct)).Value;
+        Assert.Equal((task.Trigger, status, nextRunAt), (now.Trigger, now.Status, now.NextRunAt));
+    }
+
+    private async Task<TaskRecord> CreateAsync(TaskKind kind, TaskTrigger? trigger = null) =>
+        (await Store().CreateAsync(new NewTask { Goal = "Do it.", Trigger = trigger ?? TaskTrigger.At(_time.GetUtcNow().AddHours(1)), Kind = kind, Job = kind == TaskKind.System ? "backup" : null }, Ct)).Value;
 
     private async Task<TaskRecord> SetStatusAsync(TaskRecord task, AgentTaskStatus status) =>
         (await Store().UpdateAsync(task with { Status = status }, Ct)).Value;

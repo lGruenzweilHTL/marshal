@@ -42,7 +42,7 @@ internal static partial class McpToolApprovalEndpoints
     private static async Task<Results<Ok<McpToolApproval>, ProblemHttpResult>> DecideAsync(
         McpToolDecisionRequest request, McpToolPinner pinner, ClaimsPrincipal user, IAuditLog audit, ILoggerFactory loggers, CancellationToken ct)
     {
-        Result<McpToolPin> decided = await pinner.DecideAsync(request.ServerId, request.ToolName, request.Approve, user.Owner(), ct);
+        Result<McpToolPin> decided = await pinner.DecideAsync(request.ServerId, request.ToolName, request.Approve, request.Fingerprint, user.Owner(), ct);
         if (decided.IsFailure)
             return decided.Error.ToProblem();
 
@@ -78,7 +78,8 @@ internal static partial class McpToolApprovalEndpoints
 /// <param name="ServerId">MCP server id.</param>
 /// <param name="ToolName">Tool name as the server reports it.</param>
 /// <param name="Approve">True approves the current definition, false rejects it.</param>
-public sealed record McpToolDecisionRequest(string ServerId, string ToolName, bool Approve);
+/// <param name="Fingerprint">The reviewed definition (<c>McpToolApproval.fingerprint</c>); when another one waits by now, the decision fails with 409 <c>mcp.tool_changed</c>.</param>
+public sealed record McpToolDecisionRequest(string ServerId, string ToolName, bool Approve, string? Fingerprint = null);
 
 /// <summary>An MCP tool pin with its definitions.</summary>
 /// <param name="ServerId">MCP server id.</param>
@@ -88,7 +89,8 @@ public sealed record McpToolDecisionRequest(string ServerId, string ToolName, bo
 /// <param name="Previous">The last approved definition (name, title, description, inputSchema, outputSchema, annotations); null for a new tool.</param>
 /// <param name="Current">The definition the server reports now. Untrusted server text: show it, never render it as HTML.</param>
 /// <param name="FirstSeen">When the server first reported the current definition.</param>
-public sealed record McpToolApproval(string ServerId, string ToolName, McpToolChange Change, ToolPinState State, JsonElement? Previous, JsonElement Current, DateTimeOffset FirstSeen)
+/// <param name="Fingerprint">Identifies the current definition; send it back with the decision.</param>
+public sealed record McpToolApproval(string ServerId, string ToolName, McpToolChange Change, ToolPinState State, JsonElement? Previous, JsonElement Current, DateTimeOffset FirstSeen, string Fingerprint)
 {
     internal static McpToolApproval From(McpToolPin pin) => new(
         pin.ServerId,
@@ -97,7 +99,8 @@ public sealed record McpToolApproval(string ServerId, string ToolName, McpToolCh
         pin.State,
         pin.PreviousDefinitionJson is { } previous ? Parse(previous) : null,
         Parse(pin.CurrentDefinitionJson),
-        pin.FirstSeen);
+        pin.FirstSeen,
+        pin.Fingerprint);
 
     // Disposes the document: the clone does not depend on it.
     private static JsonElement Parse(string json)

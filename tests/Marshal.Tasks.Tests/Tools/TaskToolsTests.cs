@@ -431,7 +431,7 @@ public sealed class TaskToolsTests : IAsyncLifetime
     [Fact]
     public async Task StopAll_CancelsEverythingAndIsAudited()
     {
-        TaskRecord task = await CreateAsync("Research.");
+        TaskRecord task = await CreateAsync("Research.", trigger: TaskTrigger.Now());
 
         ToolOutput output = (await InvokeAsync("stop_all", new { })).Value;
 
@@ -443,7 +443,7 @@ public sealed class TaskToolsTests : IAsyncLifetime
     private EfTaskStore Store() => new(_database.Factory, _database.Accessor, new ViennaProfiles(), Options.Create(_options), _time);
 
     private EfKillSwitch KillSwitch() =>
-        new(_database.Factory, Store(), new EfUserPreferencesStore(_database.Factory, new FixedInstanceTimeZone()), _scheduler, _audit, _database.Accessor, _time);
+        new(_database.Factory, Store(), new EfUserPreferencesStore(_database.Factory, new FixedInstanceTimeZone()), _scheduler, _audit, _database.Accessor, new ViennaProfiles(), _time);
 
     private TaskToolSource Source() => new(
         Store(),
@@ -491,8 +491,8 @@ public sealed class TaskToolsTests : IAsyncLifetime
             return await (await ToolAsync(name)).IsAvailableAsync(context, Ct);
     }
 
-    private async Task<TaskRecord> CreateAsync(string goal, string? name = null) =>
-        (await Store().CreateAsync(new NewTask { Goal = goal, Trigger = TaskTrigger.At(_time.GetUtcNow().AddHours(1)), Name = name }, Ct)).Value;
+    private async Task<TaskRecord> CreateAsync(string goal, string? name = null, TaskTrigger? trigger = null) =>
+        (await Store().CreateAsync(new NewTask { Goal = goal, Trigger = trigger ?? TaskTrigger.At(_time.GetUtcNow().AddHours(1)), Name = name }, Ct)).Value;
 
     private static MarshalExecutionContext TaskRun(TaskRecord task) =>
         Text(task.OwnerId) with { Source = SessionSource.Task, IsInteractive = false, TaskId = task.Id };

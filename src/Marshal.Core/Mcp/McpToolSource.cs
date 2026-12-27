@@ -133,6 +133,8 @@ public sealed partial class McpToolSource : IToolSource, IAsyncDisposable
 
     internal ToolPinState PinStateOf(string name) => _pinner?.StateOf(_server.Id, name) ?? ToolPinState.Approved;
 
+    internal string? FingerprintOf(string name) => _state.Tools.OfType<McpTool>().FirstOrDefault(tool => tool.Name == name)?.ListedFingerprint;
+
     internal async Task<Result<ToolOutput>> CallAsync(string name, JsonElement arguments, MarshalExecutionContext context, CancellationToken cancellationToken, string? appResourceUri = null)
     {
         Connection? connection = _connection;
@@ -283,7 +285,8 @@ public sealed partial class McpToolSource : IToolSource, IAsyncDisposable
             request.Message,
             mode == InputRequestMode.Form && request.RequestedSchema is { } schema ? JsonSerializer.Serialize(schema, McpJsonUtilities.DefaultOptions) : null,
             mode == InputRequestMode.Url ? request.Url : null,
-            McpInputAnswer.ToJson(scope.Used)), context, cancellationToken);
+            McpInputAnswer.ToJson(scope.Used),
+            ToolFingerprint: FingerprintOf(name)), context, cancellationToken);
         context.Control.RequestInput(created.Id);
         if (scope.Replay is { } replay)
             replay.Created = created;
@@ -605,7 +608,7 @@ public sealed partial class McpToolSource : IToolSource, IAsyncDisposable
         }
         while (cursor is not null);
 
-        ImmutableArray<ITool> tools = [.. listed.Select(tool => (ITool)new McpTool(this, Describe(tool), tool.Name, _server.Apps ? AppResourceUriOf(tool) : null))];
+        ImmutableArray<ITool> tools = [.. listed.Select(tool => (ITool)new McpTool(this, Describe(tool), tool.Name, McpToolFingerprint.Of(tool).Fingerprint, _server.Apps ? AppResourceUriOf(tool) : null))];
         if (_pinner is not null)
             await _pinner.ApplyAsync(_server.Id, listed, cancellationToken);
 

@@ -25,6 +25,12 @@ public interface ITool
     ToolPinState PinState => ToolPinState.Approved;
 
     /// <summary>
+    /// Fingerprint of the definition the tool has now, for tools whose definition can change under them (MCP tools);
+    /// otherwise null. A frozen call runs only while it equals the one at freeze time.
+    /// </summary>
+    string? DefinitionFingerprint => null;
+
+    /// <summary>
     /// Argument checks that must hold before any tier applies (e.g. an allowlist). The guard denies a failing call
     /// without asking for confirmation.
     /// </summary>

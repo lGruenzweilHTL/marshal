@@ -1,10 +1,12 @@
 #pragma warning disable CA1711 // "Queue" is the domain term (the review queue), not a collection type.
 
+using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
 using Marshal.Abstractions;
 using Marshal.Abstractions.Execution;
 using Marshal.Abstractions.Guard;
 using Marshal.Abstractions.Identity;
+using Marshal.Abstractions.InputRequests;
 using Marshal.Abstractions.Notifications;
 using Marshal.Abstractions.Tasks;
 using Marshal.Abstractions.Tools;
@@ -13,6 +15,7 @@ using Marshal.Data;
 using Marshal.Tasks.Running;
 using Marshal.Tasks.Scheduling;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -24,7 +27,8 @@ namespace Marshal.Tasks.Approvals;
 /// nonce-verified push action executes exactly the frozen action as the task's owner and resumes the waiting task
 /// with a payload saying what was decided and what came of it. Expiry counts as rejection. An approval of a run
 /// without a task (an AI task) has nothing to resume: approving executes the frozen action and sends the owner a
-/// <c>low</c> notification with the result.
+/// <c>low</c> notification with the result. Once a decision is stored, executing and resuming run for the application,
+/// not for the request that decided; <see cref="ResumeInterruptedAsync"/> resumes what a stop or crash cut off.
 /// </summary>
 public sealed partial class ApprovalQueue(
     IPendingActionStore store,
@@ -36,6 +40,7 @@ public sealed partial class ApprovalQueue(
     IDbContextFactory<MarshalDbContext> contexts,
     ITaskScheduler scheduler,
     IOptions<TaskOptions> options,
+    IHostApplicationLifetime lifetime,
     TimeProvider time,
     ILogger<ApprovalQueue> logger) : IApprovalQueue
 {
@@ -55,6 +60,14 @@ public sealed partial class ApprovalQueue(
     public const string TasklessSource = "approval";
 
     private const int MaxResultLength = 300;
+
+    private const string FailedText = "The action failed with an unexpected error. It may have been carried out partly.";
+
+    /// <summary>Payload text of a decided action whose execution nobody saw end.</summary>
+    internal const string UnknownResultText = "Marshal stopped before the result was recorded, so whether the action ran is unknown. It was not repeated.";
+
+    // Decisions being carried out right now, which the start-up pass must leave alone.
+    private readonly ConcurrentDictionary<PendingActionId, byte> _deciding = new();
 
     public async Task<PendingActionRecord> EnqueueAsync(FreezeRequest request, CancellationToken cancellationToken)
     {
@@ -93,7 +106,7 @@ public sealed partial class ApprovalQueue(
         if (action.Status != PendingActionStatus.Pending)
             return ApprovalErrors.AlreadyDecided();
         if (action.TaskId is not { } taskId)
-            return await DecideTasklessAsync(action, approve, decidedBy, cancellationToken);
+            return await DecideTasklessAsync(action, approve, decidedBy);
 
         Result<TaskRecord> task = await tasks.GetAsync(taskId, cancellationToken);
         if (task.IsSuccess && task.Value.Status == AgentTaskStatus.Running)
@@ -106,18 +119,29 @@ public sealed partial class ApprovalQueue(
 
         if (time.GetUtcNow() >= action.ExpiresAt)
         {
-            await ExpireAsync(action, cancellationToken);
+            await ExpireAsync(action);
             return ApprovalErrors.Expired();
         }
 
-        Result decided = await store.DecideAsync(id, approve ? PendingActionStatus.Approved : PendingActionStatus.Rejected, decidedBy, cancellationToken);
-        if (decided.IsFailure)
-            return decided.Error.Type == ErrorType.Conflict ? ApprovalErrors.AlreadyDecided() : ApprovalErrors.NotFound();
+        // From here on the client may leave: what is decided gets done.
+        CancellationToken stopping = lifetime.ApplicationStopping;
+        _deciding[id] = 0;
+        try
+        {
+            Result decided = await store.DecideAsync(id, approve ? PendingActionStatus.Approved : PendingActionStatus.Rejected, decidedBy, stopping);
+            if (decided.IsFailure)
+                return decided.Error.Type == ErrorType.Conflict ? ApprovalErrors.AlreadyDecided() : ApprovalErrors.NotFound();
 
-        (JsonObject payload, string? taint) = approve
-            ? await ExecuteAsync(action, task.Value, cancellationToken)
-            : (Payload(action, "rejected"), null);
-        await ResumeAsync(taskId, payload, taint, cancellationToken);
+            (JsonObject payload, string? taint) = approve
+                ? await ExecuteAsync(action, task.Value, stopping)
+                : (Payload(action, "rejected"), null);
+            await ResumeAsync(id, taskId, payload, taint, stopping);
+        }
+        finally
+        {
+            _deciding.TryRemove(id, out _);
+        }
+
         LogDecided(id, approve ? "approved" : "rejected", decidedBy);
         return action with { Status = approve ? PendingActionStatus.Approved : PendingActionStatus.Rejected };
     }
@@ -182,7 +206,7 @@ public sealed partial class ApprovalQueue(
 
                 if (action.TaskId is not { } taskId)
                 {
-                    await ExpireAsync(action, cancellationToken);
+                    await ExpireAsync(action);
                     continue;
                 }
 
@@ -191,14 +215,15 @@ public sealed partial class ApprovalQueue(
                 if (task.IsSuccess && task.Value.Status == AgentTaskStatus.Running)
                     continue;
 
-                await ExpireAsync(action, cancellationToken);
+                await ExpireAsync(action);
             }
         }
     }
 
-    private async Task ExpireAsync(PendingActionRecord action, CancellationToken cancellationToken)
+    private async Task ExpireAsync(PendingActionRecord action)
     {
-        Result expired = await store.DecideAsync(action.Id, PendingActionStatus.Expired, DecidedBy.System, cancellationToken);
+        CancellationToken stopping = lifetime.ApplicationStopping;
+        Result expired = await store.DecideAsync(action.Id, PendingActionStatus.Expired, DecidedBy.System, stopping);
         if (expired.IsFailure)
             return;
 
@@ -208,18 +233,19 @@ public sealed partial class ApprovalQueue(
 
         JsonObject payload = Payload(action, "rejected");
         payload["reason"] = "expired";
-        await ResumeAsync(taskId, payload, null, cancellationToken);
+        await ResumeAsync(action.Id, taskId, payload, null, stopping);
     }
 
     // No task waits: rejection ends it; approval executes the frozen action and tells the owner what came of it.
-    private async Task<Result<PendingActionRecord>> DecideTasklessAsync(PendingActionRecord action, bool approve, DecidedBy decidedBy, CancellationToken cancellationToken)
+    private async Task<Result<PendingActionRecord>> DecideTasklessAsync(PendingActionRecord action, bool approve, DecidedBy decidedBy)
     {
         if (time.GetUtcNow() >= action.ExpiresAt)
         {
-            await ExpireAsync(action, cancellationToken);
+            await ExpireAsync(action);
             return ApprovalErrors.Expired();
         }
 
+        CancellationToken cancellationToken = lifetime.ApplicationStopping;
         Result decided = await store.DecideAsync(action.Id, approve ? PendingActionStatus.Approved : PendingActionStatus.Rejected, decidedBy, cancellationToken);
         if (decided.IsFailure)
             return decided.Error.Type == ErrorType.Conflict ? ApprovalErrors.AlreadyDecided() : ApprovalErrors.NotFound();
@@ -240,8 +266,16 @@ public sealed partial class ApprovalQueue(
         };
 
         Result<ToolOutput> result;
-        using (executionContext.Use(context))
-            (_, result) = await FrozenActions.ExecuteAsync(registry, riskEngine, action, context, cancellationToken);
+        try
+        {
+            using (executionContext.Use(context))
+                (_, result) = await FrozenActions.ExecuteAsync(registry, riskEngine, action, context, cancellationToken);
+        }
+        catch (Exception exception) when (!IsShutdown(exception))
+        {
+            LogExecutionFailed(action.Id, exception);
+            result = new Error("approval.execution_failed", FailedText);
+        }
 
         Result<Guid> sent = await notifications.SendAsync(new NotificationRequest
         {
@@ -267,7 +301,7 @@ public sealed partial class ApprovalQueue(
         return german ? $"Freigegeben: {action.Summary}. Ergebnis: {content}" : $"Approved: {action.Summary}. Result: {content}";
     }
 
-    // Exactly the frozen tool and arguments, as the task's owner in a background context. Untrusted output taints the
+    // Exactly the frozen tool and arguments, as the task's owner in a background context. Untrusted output (an error text too) taints the
     // resumed run with the tool's taint kind.
     private async Task<(JsonObject Payload, string? Taint)> ExecuteAsync(PendingActionRecord action, TaskRecord task, CancellationToken cancellationToken)
     {
@@ -283,23 +317,36 @@ public sealed partial class ApprovalQueue(
             TaskId = task.Id,
             ProjectId = task.ProjectId,
             RunId = action.RunId,
+            ToolPolicy = task.ToolPolicy,
         };
 
-        RegisteredTool? tool;
-        Result<ToolOutput> result;
-        using (executionContext.Use(context))
-            (tool, result) = await FrozenActions.ExecuteAsync(registry, riskEngine, action, context, cancellationToken);
-
-        JsonObject payload = Payload(action, "approved");
-        if (result.IsFailure)
+        RegisteredTool? tool = registry.Current.FindById(action.Tool);
+        JsonObject payload;
+        try
         {
-            payload["error"] = result.Error.Message;
-            return (payload, null);
+            Result<ToolOutput> result;
+            using (executionContext.Use(context))
+                (tool, result) = await FrozenActions.ExecuteAsync(registry, riskEngine, action, context, cancellationToken);
+
+            payload = Payload(action, "approved");
+            if (result.IsFailure)
+                payload["error"] = result.Error.Message;
+            else
+                payload["result"] = result.Value.Content;
+        }
+        catch (Exception exception) when (!IsShutdown(exception))
+        {
+            LogExecutionFailed(action.Id, exception);
+            payload = Payload(action, "failed");
+            payload["error"] = FailedText;
         }
 
-        payload["result"] = result.Value.Content;
         return (payload, tool is { Descriptor.UntrustedOutput: true } ? tool.Descriptor.TaintKind ?? tool.Id.Namespace : null);
     }
+
+    // A cancellation because Marshal stops is left to the start-up pass; anything else is the action's failure.
+    private bool IsShutdown(Exception exception) =>
+        exception is OperationCanceledException && lifetime.ApplicationStopping.IsCancellationRequested;
 
     private static JsonObject Payload(PendingActionRecord action, string decision) => new()
     {
@@ -309,7 +356,7 @@ public sealed partial class ApprovalQueue(
         ["decision"] = decision,
     };
 
-    private async Task ResumeAsync(TaskId taskId, JsonObject approval, string? taint, CancellationToken cancellationToken)
+    private async Task ResumeAsync(PendingActionId id, TaskId taskId, JsonObject approval, string? taint, CancellationToken cancellationToken)
     {
         var payload = new JsonObject { [PayloadKey] = approval };
         if (taint is not null)
@@ -317,6 +364,60 @@ public sealed partial class ApprovalQueue(
 
         if (!await TaskResume.ResumeAsync(tasks, scheduler, time, taskId, payload.ToJsonString(), cancellationToken))
             LogResumeFailed(taskId);
+        await ClearResumePendingAsync(id, cancellationToken);
+    }
+
+    /// <summary>
+    /// The start-up pass: resumes the tasks whose decided action never resumed them, saying the result is unknown. The
+    /// action is never repeated.
+    /// </summary>
+    public async Task ResumeInterruptedAsync(CancellationToken cancellationToken)
+    {
+        List<Owned> interrupted;
+        await using (MarshalDbContext db = await contexts.CreateDbContextAsync(cancellationToken))
+        {
+            interrupted = await db.PendingActions.IgnoreQueryFilters().AsNoTracking()
+                .Where(row => row.ResumePending)
+                .Select(row => new Owned(row.Id, row.OwnerId))
+                .ToListAsync(cancellationToken);
+        }
+
+        foreach (Owned approval in interrupted.Where(approval => !_deciding.ContainsKey(approval.Id)))
+        {
+            using (executionContext.Use(BackgroundTaskScheduler.SystemContext(approval.OwnerId)))
+            {
+                PendingActionRecord? action = await store.GetAsync(approval.Id, cancellationToken);
+                if (action?.TaskId is not { } taskId || !await StillWaitsAsync(taskId, cancellationToken))
+                {
+                    await ClearResumePendingAsync(approval.Id, cancellationToken);
+                    continue;
+                }
+
+                JsonObject payload = Payload(action, action.Status == PendingActionStatus.Approved ? "approved" : "rejected");
+                if (action.Status == PendingActionStatus.Approved)
+                    payload["error"] = UnknownResultText;
+                await ResumeAsync(action.Id, taskId, payload, null, cancellationToken);
+            }
+        }
+    }
+
+    // Waiting with nothing to run on, and no other question open that would resume it.
+    private async Task<bool> StillWaitsAsync(TaskId taskId, CancellationToken cancellationToken)
+    {
+        Result<TaskRecord> task = await tasks.GetAsync(taskId, cancellationToken);
+        if (task is not { IsSuccess: true, Value: { Status: AgentTaskStatus.Waiting, NextRunAt: null, TriggerPayload: null } })
+            return false;
+
+        await using MarshalDbContext db = await contexts.CreateDbContextAsync(cancellationToken);
+        return !await db.PendingActions.AnyAsync(row => row.TaskId == taskId && row.Queued && row.Status == PendingActionStatus.Pending, cancellationToken)
+            && !await db.PendingInputRequests.AnyAsync(row => row.TaskId == taskId && row.Status == InputRequestStatus.Pending, cancellationToken);
+    }
+
+    private async Task ClearResumePendingAsync(PendingActionId id, CancellationToken cancellationToken)
+    {
+        await using MarshalDbContext db = await contexts.CreateDbContextAsync(cancellationToken);
+        await db.PendingActions.Where(row => row.Id == id)
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.ResumePending, false), cancellationToken);
     }
 
     private sealed record Owned(PendingActionId Id, OwnerId OwnerId);
@@ -326,6 +427,9 @@ public sealed partial class ApprovalQueue(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Approval {PendingActionId}: {Decision} by {DecidedBy}")]
     private partial void LogDecided(PendingActionId pendingActionId, string decision, DecidedBy decidedBy);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Executing approval {PendingActionId} failed")]
+    private partial void LogExecutionFailed(PendingActionId pendingActionId, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Push approval action with an unknown nonce ignored")]
     private partial void LogUnknownNonce();

@@ -48,6 +48,7 @@ public sealed class EfPendingActionStore(IDbContextFactory<MarshalDbContext> con
             RunId = request.RunId,
             Taint = JsonSerializer.Serialize(request.Taint ?? [], _json),
             Tool = request.Tool.ToString(),
+            ToolFingerprint = request.ToolFingerprint,
             Args = request.ArgumentsJson,
             Summary = request.Summary,
             Reasons = JsonSerializer.Serialize(request.Reasons, _json),
@@ -93,12 +94,15 @@ public sealed class EfPendingActionStore(IDbContextFactory<MarshalDbContext> con
     {
         await using MarshalDbContext db = await contexts.CreateDbContextAsync(cancellationToken);
         DateTimeOffset now = timeProvider.GetUtcNow();
+        // A dropped or superseded action has no task left to resume.
+        bool resumes = status is PendingActionStatus.Approved or PendingActionStatus.Rejected or PendingActionStatus.Expired;
         int decided = await db.PendingActions
             .Where(action => action.Id == id && action.Status == PendingActionStatus.Pending)
             .ExecuteUpdateAsync(
                 set => set.SetProperty(action => action.Status, status)
                     .SetProperty(action => action.DecidedBy, decidedBy)
-                    .SetProperty(action => action.DecidedAt, now),
+                    .SetProperty(action => action.DecidedAt, now)
+                    .SetProperty(action => action.ResumePending, action => resumes && action.Queued && action.TaskId != null),
                 cancellationToken);
         if (decided == 1)
             return Result.Success();
@@ -133,6 +137,7 @@ public sealed class EfPendingActionStore(IDbContextFactory<MarshalDbContext> con
         RunId = row.RunId,
         Taint = JsonSerializer.Deserialize<List<TaintSource>>(row.Taint, _json) ?? [],
         Tool = ToolId.Parse(row.Tool).Value,
+        ToolFingerprint = row.ToolFingerprint,
         ArgumentsJson = row.Args,
         Summary = row.Summary,
         Reasons = JsonSerializer.Deserialize<List<ConfirmationReason>>(row.Reasons, _json) ?? [],

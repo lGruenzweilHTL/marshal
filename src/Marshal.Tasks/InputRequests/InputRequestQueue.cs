@@ -1,5 +1,6 @@
 #pragma warning disable CA1711 // "Queue" is the domain term (the review queue), not a collection type.
 
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -15,9 +16,11 @@ using Marshal.Abstractions.Tools;
 using Marshal.Core.AiTasks;
 using Marshal.Core.Mcp;
 using Marshal.Data;
+using Marshal.Tasks.Approvals;
 using Marshal.Tasks.Running;
 using Marshal.Tasks.Scheduling;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -42,6 +45,7 @@ public sealed partial class InputRequestQueue(
     ActiveTaskRuns activeRuns,
     IMcpTaskClient serverTasks,
     IOptions<TaskOptions> options,
+    IHostApplicationLifetime lifetime,
     TimeProvider time,
     ILogger<InputRequestQueue> logger) : IInputRequestQueue
 {
@@ -50,6 +54,11 @@ public sealed partial class InputRequestQueue(
 
     /// <summary>Key of the payload's taint kind, present when the repeated call returned untrusted content.</summary>
     public const string TaintKey = "taint";
+
+    private const string FailedText = "Repeating the call failed with an unexpected error. It may have been carried out partly.";
+
+    // Answers being carried out right now, which the start-up pass must leave alone.
+    private readonly ConcurrentDictionary<InputRequestId, byte> _deciding = new();
 
     public async Task<InputRequestRecord> CreateAsync(NewInputRequest request, MarshalExecutionContext context, CancellationToken cancellationToken)
     {
@@ -68,6 +77,7 @@ public sealed partial class InputRequestQueue(
             Tool = request.Tool,
             ArgumentsJson = request.ArgumentsJson,
             PreviousAnswersJson = request.PreviousAnswersJson,
+            ToolFingerprint = request.ToolFingerprint,
             Mode = request.Mode,
             Message = request.Message,
             RequestedSchemaJson = request.RequestedSchemaJson,
@@ -104,6 +114,22 @@ public sealed partial class InputRequestQueue(
         if (answer.IsFailure)
             return answer.Error;
 
+        // From here on the client may leave: what is answered gets done.
+        cancellationToken = lifetime.ApplicationStopping;
+        _deciding[id] = 0;
+        try
+        {
+            return await CarryOutAsync(request, answer.Value, cancellationToken);
+        }
+        finally
+        {
+            _deciding.TryRemove(id, out _);
+        }
+    }
+
+    private async Task<Result<InputRequestRecord>> CarryOutAsync(InputRequestRecord request, JsonElement? answer, CancellationToken cancellationToken)
+    {
+        InputRequestId id = request.Id;
         Result decided = await store.DecideAsync(id, InputRequestStatus.Answered, cancellationToken);
         if (decided.IsFailure)
             return InputRequestErrors.AlreadyDecided();
@@ -113,29 +139,40 @@ public sealed partial class InputRequestQueue(
         // A running server task takes the answer itself; its outcome resumes the task later.
         if (request.ServerTask is { } serverTask)
         {
-            await AnswerServerTaskAsync(request, serverTask, accept: true, answer.Value);
+            await AnswerServerTaskAsync(request, serverTask, accept: true, answer);
             return request with { Status = InputRequestStatus.Answered };
         }
 
-        List<McpInputAnswer> answers = [.. McpInputAnswer.ParseList(request.PreviousAnswersJson), new McpInputAnswer(Signature(request), request.Mode, answer.Value)];
+        List<McpInputAnswer> answers = [.. McpInputAnswer.ParseList(request.PreviousAnswersJson), new McpInputAnswer(Signature(request), request.Mode, answer)];
         var replay = new McpInputReplay(answers);
-        (RegisteredTool? tool, Result<ToolOutput> result) = await RepeatAsync(request, replay, cancellationToken);
-
-        // The server asked again: the new request carries the answers so far and the task keeps waiting for it.
-        if (replay.Created is not null)
-            return request with { Status = InputRequestStatus.Answered };
-
-        JsonObject payload = Payload(request, "answered");
-        string? taint = null;
-        if (result.IsFailure)
+        RegisteredTool? tool = registry.Current.FindById(request.Tool);
+        JsonObject payload;
+        try
         {
-            payload["error"] = result.Error.Message;
+            (tool, Result<ToolOutput> result) = await RepeatAsync(request, replay, cancellationToken);
+
+            // The server asked again: the new request carries the answers so far and the task keeps waiting for it.
+            if (replay.Created is not null)
+            {
+                await ClearResumePendingAsync(id, cancellationToken);
+                return request with { Status = InputRequestStatus.Answered };
+            }
+
+            payload = Payload(request, "answered");
+            if (result.IsFailure)
+                payload["error"] = result.Error.Message;
+            else
+                payload["result"] = result.Value.Content;
         }
-        else
+        catch (Exception exception) when (exception is not OperationCanceledException || !lifetime.ApplicationStopping.IsCancellationRequested)
         {
-            payload["result"] = result.Value.Content;
-            taint = tool is { Descriptor.UntrustedOutput: true } ? tool.Descriptor.TaintKind ?? tool.Id.Namespace : null;
+            LogRepeatFailed(id, exception);
+            payload = Payload(request, "failed");
+            payload["error"] = FailedText;
         }
+
+        // An error text of an untrusted server is as untrusted as its result.
+        string? taint = tool is { Descriptor.UntrustedOutput: true } ? tool.Descriptor.TaintKind ?? tool.Id.Namespace : null;
 
         await ResumeAsync(request, payload, taint, cancellationToken);
         return request with { Status = InputRequestStatus.Answered };
@@ -147,6 +184,7 @@ public sealed partial class InputRequestQueue(
         if (pending.IsFailure)
             return pending.Error;
 
+        cancellationToken = lifetime.ApplicationStopping;
         Result decided = await store.DecideAsync(id, InputRequestStatus.Declined, cancellationToken);
         if (decided.IsFailure)
             return InputRequestErrors.AlreadyDecided();
@@ -184,7 +222,7 @@ public sealed partial class InputRequestQueue(
                 if (request.TaskId is { } taskId && await tasks.GetAsync(taskId, cancellationToken) is { IsSuccess: true } task && task.Value.Status == AgentTaskStatus.Running)
                     continue;
 
-                await ExpireAsync(request, cancellationToken);
+                await ExpireAsync(request);
             }
         }
     }
@@ -198,7 +236,7 @@ public sealed partial class InputRequestQueue(
             return InputRequestErrors.AlreadyDecided();
         if (time.GetUtcNow() >= request.ExpiresAt)
         {
-            await ExpireAsync(request, cancellationToken);
+            await ExpireAsync(request);
             return InputRequestErrors.Expired();
         }
 
@@ -208,9 +246,10 @@ public sealed partial class InputRequestQueue(
         return request;
     }
 
-    private async Task ExpireAsync(InputRequestRecord request, CancellationToken cancellationToken)
+    private async Task ExpireAsync(InputRequestRecord request)
     {
-        if ((await store.DecideAsync(request.Id, InputRequestStatus.Expired, cancellationToken)).IsFailure)
+        CancellationToken stopping = lifetime.ApplicationStopping;
+        if ((await store.DecideAsync(request.Id, InputRequestStatus.Expired, stopping)).IsFailure)
             return;
 
         LogDecided(request.Id, "expired");
@@ -222,7 +261,7 @@ public sealed partial class InputRequestQueue(
 
         JsonObject payload = Payload(request, "rejected");
         payload["reason"] = "expired";
-        await ResumeAsync(request, payload, null, cancellationToken);
+        await ResumeAsync(request, payload, null, stopping);
     }
 
     // A server task would otherwise wait for the answer until it times out, so declining and expiry are sent too.
@@ -284,6 +323,7 @@ public sealed partial class InputRequestQueue(
             TaskId = request.TaskId,
             ProjectId = task?.ProjectId,
             RunId = request.RunId,
+            ToolPolicy = task?.ToolPolicy,
         };
 
         RegisteredTool? tool = registry.Current.FindById(request.Tool);
@@ -291,6 +331,8 @@ public sealed partial class InputRequestQueue(
             return (null, new Error("tool.unknown", $"The tool '{request.Tool}' is no longer available.", ErrorType.NotFound));
         if (tool.Tool.PinState != ToolPinState.Approved)
             return (tool, new Error("tool.pin_pending", "The tool changed and waits for an admin's approval; it was not called again.", ErrorType.Forbidden));
+        if (tool.Tool.DefinitionFingerprint != request.ToolFingerprint)
+            return (tool, new Error("tool.changed", "The tool changed after the server asked; it was not called again.", ErrorType.Forbidden));
 
         using var document = JsonDocument.Parse(request.ArgumentsJson);
         JsonElement arguments = document.RootElement.Clone();
@@ -367,6 +409,65 @@ public sealed partial class InputRequestQueue(
 
         if (!await TaskResume.ResumeAsync(tasks, scheduler, time, taskId, payload.ToJsonString(), cancellationToken))
             LogResumeFailed(taskId);
+        await ClearResumePendingAsync(request.Id, cancellationToken);
+    }
+
+    /// <summary>
+    /// The start-up pass: resumes the tasks whose decided input request never resumed them, saying the result is
+    /// unknown. The call is never repeated.
+    /// </summary>
+    public async Task ResumeInterruptedAsync(CancellationToken cancellationToken)
+    {
+        List<(InputRequestId Id, OwnerId Owner)> interrupted;
+        await using (MarshalDbContext db = await contexts.CreateDbContextAsync(cancellationToken))
+        {
+            interrupted = [.. (await db.PendingInputRequests.IgnoreQueryFilters().AsNoTracking()
+                .Where(row => row.ResumePending)
+                .Select(row => new { row.Id, row.OwnerId })
+                .ToListAsync(cancellationToken)).Select(row => (row.Id, row.OwnerId))];
+        }
+
+        foreach ((InputRequestId id, OwnerId owner) in interrupted.Where(request => !_deciding.ContainsKey(request.Id)))
+        {
+            using (executionContext.Use(BackgroundTaskScheduler.SystemContext(owner)))
+            {
+                InputRequestRecord? request = await store.GetAsync(id, cancellationToken);
+                if (request?.TaskId is not { } taskId || !await StillWaitsAsync(taskId, cancellationToken))
+                {
+                    await ClearResumePendingAsync(id, cancellationToken);
+                    continue;
+                }
+
+                JsonObject payload = Payload(request, request.Status switch
+                {
+                    InputRequestStatus.Answered => "answered",
+                    InputRequestStatus.Declined => "declined",
+                    _ => "rejected",
+                });
+                if (request.Status == InputRequestStatus.Answered)
+                    payload["error"] = ApprovalQueue.UnknownResultText;
+                await ResumeAsync(request, payload, null, cancellationToken);
+            }
+        }
+    }
+
+    // Waiting with nothing to run on, and no other question open that would resume it.
+    private async Task<bool> StillWaitsAsync(TaskId taskId, CancellationToken cancellationToken)
+    {
+        Result<TaskRecord> task = await tasks.GetAsync(taskId, cancellationToken);
+        if (task is not { IsSuccess: true, Value: { Status: AgentTaskStatus.Waiting, NextRunAt: null, TriggerPayload: null } })
+            return false;
+
+        await using MarshalDbContext db = await contexts.CreateDbContextAsync(cancellationToken);
+        return !await db.PendingActions.AnyAsync(row => row.TaskId == taskId && row.Queued && row.Status == PendingActionStatus.Pending, cancellationToken)
+            && !await db.PendingInputRequests.AnyAsync(row => row.TaskId == taskId && row.Status == InputRequestStatus.Pending, cancellationToken);
+    }
+
+    private async Task ClearResumePendingAsync(InputRequestId id, CancellationToken cancellationToken)
+    {
+        await using MarshalDbContext db = await contexts.CreateDbContextAsync(cancellationToken);
+        await db.PendingInputRequests.Where(row => row.Id == id)
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.ResumePending, false), cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Input request {InputRequestId} of MCP server {Server} ({Mode}) created")]
@@ -374,6 +475,9 @@ public sealed partial class InputRequestQueue(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Input request {InputRequestId}: {Decision}")]
     private partial void LogDecided(InputRequestId inputRequestId, string decision);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Repeating the call of input request {InputRequestId} failed")]
+    private partial void LogRepeatFailed(InputRequestId inputRequestId, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Input request {InputRequestId} was created, but its push failed: {Reason}")]
     private partial void LogNotifyFailed(InputRequestId inputRequestId, string reason);

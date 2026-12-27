@@ -28,13 +28,16 @@ public sealed class InMemoryMcpToolPins : IMcpToolPins
         return Task.CompletedTask;
     }
 
-    public Task<Result<McpToolPin>> DecideAsync(string serverId, string toolName, bool approve, OwnerId actor, DateTimeOffset at, CancellationToken cancellationToken)
+    public Task<Result<McpToolPin>> DecideAsync(string serverId, string toolName, bool approve, string? fingerprint, OwnerId actor, DateTimeOffset at, CancellationToken cancellationToken)
     {
         if (!Pins.TryGetValue((serverId, toolName), out McpToolPin? pin))
             return Task.FromResult<Result<McpToolPin>>(new Error("mcp.pin_not_found", "No such pin.", ErrorType.NotFound));
 
         if (pin.State != ToolPinState.Pending)
             return Task.FromResult<Result<McpToolPin>>(new Error("mcp.pin_not_pending", "Not pending.", ErrorType.Conflict));
+
+        if (fingerprint is not null && pin.Fingerprint != fingerprint)
+            return Task.FromResult<Result<McpToolPin>>(new Error("mcp.tool_changed", "The definition changed.", ErrorType.Conflict));
 
         McpToolPin decided = approve
             ? pin with { State = ToolPinState.Approved, ApprovedFingerprint = pin.Fingerprint, PreviousDefinitionJson = null, DecidedAt = at, DecidedBy = actor }

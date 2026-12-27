@@ -70,6 +70,8 @@ internal sealed class RecordedTool(ITool inner, RecordedToolExecutor executor) :
 
     public ToolPinState PinState => inner.PinState;
 
+    public string? DefinitionFingerprint => inner.DefinitionFingerprint;
+
     public Task<Result<ToolOutput>> InvokeAsync(ToolInvocation invocation, CancellationToken cancellationToken) =>
         Task.FromResult(executor.Execute(inner.Descriptor.Id, invocation.Arguments));
 

@@ -77,7 +77,8 @@ public sealed partial class GuardedToolCallPipeline(
             timeProvider.GetUtcNow() + confirmationOptions.Value.Ttl,
             context.TaskId,
             context.RunId,
-            context.Taint.Sources);
+            context.Taint.Sources,
+            ToolFingerprint: tool.Tool.DefinitionFingerprint);
 
         // A non-interactive run never holds a pending action in its session; its confirmations go to the approval queue.
         bool queues = approvals is not null && !context.IsInteractive;
@@ -98,17 +99,16 @@ public sealed partial class GuardedToolCallPipeline(
     {
         int step = await RecordAsync(context, ToolCallSteps.Step(
             tool, modelName, arguments, tier, decision, [], result.IsSuccess ? result.Value : null, result.IsFailure ? result.Error : null, duration, notes?.Invoke()), cancellationToken);
-        if (result.IsFailure)
-            return new ToolCallOutcome(ToolCallSteps.ErrorText(result.Error)) { Result = result, DurationMs = duration };
-
-        bool redacted = _redaction.Redacts(tool.Id, tool.Descriptor.Sensitive);
-        string? kind = tool.Descriptor.UntrustedOutput ? tool.Descriptor.TaintKind ?? tool.Id.Namespace : result.Value.TaintKind;
+        // An untrusted tool's error text is as untrusted as its output (an MCP server writes both).
+        string text = result.IsSuccess ? result.Value.Content : ToolCallSteps.ErrorText(result.Error);
+        bool redacted = result.IsSuccess && _redaction.Redacts(tool.Id, tool.Descriptor.Sensitive);
+        string? kind = tool.Descriptor.UntrustedOutput ? tool.Descriptor.TaintKind ?? tool.Id.Namespace : result.IsSuccess ? result.Value.TaintKind : null;
         if (kind is null)
-            return new ToolCallOutcome(result.Value.Content) { Result = result, DurationMs = duration, Redacted = redacted };
+            return new ToolCallOutcome(text) { Result = result, DurationMs = duration, Redacted = redacted };
 
         // Taint is set before the result enters the context and never cleared within the run.
         context.Taint.Mark(kind, step);
-        return new ToolCallOutcome(UntrustedContent.Wrap(kind, result.Value.Content)) { Result = result, DurationMs = duration, Redacted = redacted };
+        return new ToolCallOutcome(UntrustedContent.Wrap(kind, text)) { Result = result, DurationMs = duration, Redacted = redacted };
     }
 
     private async Task<Result<ToolOutput>> InvokeAsync(RegisteredTool tool, JsonElement arguments, MarshalExecutionContext context, CancellationToken cancellationToken)

@@ -64,6 +64,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/local/passkeys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * /auth/local/passkeys
+         * @description The signed-in user's passkeys.
+         */
+        get: operations["ListLocalPasskeys"];
+        put?: never;
+        /**
+         * /auth/local/passkeys
+         * @description Stores a passkey attestation for the signed-in user.
+         */
+        post: operations["RegisterLocalPasskey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/local/passkeys/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * /auth/local/passkeys/{id}
+         * @description Removes one passkey of the signed-in user. 409 auth.last_credential when it is the only way to sign in.
+         */
+        delete: operations["RemoveLocalPasskey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/local/setup": {
         parameters: {
             query?: never;
@@ -162,26 +206,6 @@ export interface paths {
          * @description WebAuthn creation options (PublicKeyCredentialCreationOptions JSON) to add a passkey to the signed-in user.
          */
         post: operations["LocalPasskeyCreationOptions"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/auth/local/passkeys": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * /auth/local/passkeys
-         * @description Stores a passkey attestation for the signed-in user.
-         */
-        post: operations["RegisterLocalPasskey"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2179,7 +2203,7 @@ export interface paths {
         put?: never;
         /**
          * /tasks/kill-switch/activate
-         * @description Stops every unfinished agent task and pauses new ones until released.
+         * @description Stops running agent tasks, cancels due one-time tasks and pauses new starts until released. Recurring, future and waiting tasks are kept.
          */
         post: operations["ActivateKillSwitch"];
         delete?: never;
@@ -3617,6 +3641,18 @@ export interface components {
             userName: string;
             password: string;
         };
+        /** @description A passkey of the signed-in user. */
+        LocalPasskey: {
+            /** @description The credential id, base64url. */
+            id: string;
+            /** @description The name given when it was added. */
+            name: null | string;
+            /**
+             * Format: date-time
+             * @description When it was added.
+             */
+            createdAt: string;
+        };
         /** @description First-run setup: the instance owner's login. */
         LocalSetupRequest: {
             /** @description Name to sign in with. */
@@ -3745,6 +3781,8 @@ export interface components {
              * @description When the server first reported the current definition.
              */
             firstSeen: string;
+            /** @description Identifies the current definition; send it back with the decision. */
+            fingerprint: string;
         };
         /** @enum {unknown} */
         McpToolChange: "new" | "changed";
@@ -3756,6 +3794,8 @@ export interface components {
             toolName: string;
             /** @description True approves the current definition, false rejects it. */
             approve: boolean;
+            /** @description The reviewed definition (`McpToolApproval.fingerprint`); when another one waits by now, the decision fails with 409 `mcp.tool_changed`. */
+            fingerprint?: null | string;
         };
         MemoryAuditReport: {
             stale: components["schemas"]["MemoryChunk"][];
@@ -5022,6 +5062,95 @@ export interface operations {
             };
         };
     };
+    ListLocalPasskeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalPasskey"][];
+                };
+            };
+        };
+    };
+    RegisterLocalPasskey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasskeyRegistrationRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    RemoveLocalPasskey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     GetLocalSetup: {
         parameters: {
             query?: never;
@@ -5186,37 +5315,6 @@ export interface operations {
         responses: {
             /** @description OK */
             200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    RegisterLocalPasskey: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PasskeyRegistrationRequest"];
-            };
-        };
-        responses: {
-            /** @description No Content */
-            204: {
                 headers: {
                     [name: string]: unknown;
                 };
