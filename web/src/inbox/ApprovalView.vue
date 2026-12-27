@@ -5,6 +5,7 @@ import { useRoute } from 'vue-router'
 import { useApi } from '../api/inject'
 import { useLoad } from '../api/useLoad'
 import { useFormat } from '../i18n/locale'
+import { useTaskName } from '../tasks/useTaskName'
 import { IconTile, ListCard, ListRow, LoadBoundary, Page, PageHeader, Section } from '../ui'
 import ApprovalTicket from './ApprovalTicket.vue'
 import { findIn, isNull } from './find'
@@ -17,6 +18,7 @@ const { t } = useI18n()
 const id = String(route.params.id)
 
 const approval = useLoad(() => findIn(api.call((client) => client.GET('/api/v1/approvals')), id), { isEmpty: isNull })
+const taskName = useTaskName(() => approval.data.value?.taskId)
 </script>
 
 <template>
@@ -29,7 +31,7 @@ const approval = useLoad(() => findIn(api.call((client) => client.GET('/api/v1/a
         <p class="note">{{ t('inbox.ticket.onlyYou') }}</p>
         <Section :title="t('inbox.origin')">
           <ListCard>
-            <ListRow v-if="data.taskId" :title="t('inbox.context.task')" :subtitle="data.taskId" :to="`/tasks/${data.taskId}`">
+            <ListRow v-if="data.taskId" :title="t('inbox.context.task')" :subtitle="taskName" :to="`/tasks/${data.taskId}`">
               <template #lead><IconTile :icon="Zap" /></template>
             </ListRow>
             <ListRow v-if="data.runId" :title="t('inbox.context.run')" :subtitle="format.dateTime(data.createdAt)" :to="`/runs/${data.runId}`">

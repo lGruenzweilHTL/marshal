@@ -33,6 +33,10 @@ function server(providers = [{ name: 'local', type: 'local', displayName: 'Local
       token({ id: 't-2', name: 'old', revokedAt: '2026-09-02T10:00:00Z' }),
       token({ id: 't-3', name: 'executor', kind: 'executorCallback', readOnly: true }),
     ])
+    .on('GET', '/api/v1/auth/local/passkeys', 200, [
+      { id: 'pk-1', name: 'Phone', createdAt: '2026-09-01T10:00:00Z' },
+      { id: 'pk-2', name: null, createdAt: '2026-09-02T10:00:00Z' },
+    ])
 }
 
 const passkeys: Passkeys = { supported: () => true, get: async () => '{}', create: async () => '{"id":"new-key"}' }
@@ -215,6 +219,49 @@ describe('SecurityView', () => {
     await flushPromises()
 
     expect(wrapper.get('[data-test="passkey-error"]').text()).toContain('already has a passkey')
+  })
+
+  it('lists passkeys and removes one after a confirmation', async () => {
+    const fake = server().on('DELETE', '/api/v1/auth/local/passkeys/pk-1', 204)
+    const wrapper = await mountSecurity(fake)
+
+    expect(wrapper.get('[data-passkey="pk-1"]').text()).toContain('Phone')
+    expect(wrapper.get('[data-passkey="pk-2"]').text()).toContain('Passkey')
+    await wrapper.get('[data-passkey="pk-1"] [data-test="remove-passkey"]').trigger('click')
+    await flushPromises()
+    expect(fake.count('DELETE', '/api/v1/auth/local/passkeys/pk-1')).toBe(0)
+    ;(document.body.querySelector('[data-test="confirm-remove-passkey"]') as HTMLButtonElement).click()
+    await flushPromises()
+
+    expect(fake.count('DELETE', '/api/v1/auth/local/passkeys/pk-1')).toBe(1)
+    expect(fake.count('GET', '/api/v1/auth/local/passkeys')).toBe(2)
+  })
+
+  it('explains why the last way to sign in stays', async () => {
+    const fake = server().on('DELETE', '/api/v1/auth/local/passkeys/pk-1', 409, { code: 'auth.last_credential' })
+    const wrapper = await mountSecurity(fake)
+
+    await wrapper.get('[data-passkey="pk-1"] [data-test="remove-passkey"]').trigger('click')
+    await flushPromises()
+    ;(document.body.querySelector('[data-test="confirm-remove-passkey"]') as HTMLButtonElement).click()
+    await flushPromises()
+
+    expect(document.body.textContent).toContain('your last way to sign in')
+  })
+
+  it('lists passkeys in a browser that cannot create one', async () => {
+    const wrapper = await mountSecurity(server(), 'en', { ...passkeys, supported: () => false })
+
+    expect(wrapper.find('[data-passkey="pk-1"]').exists()).toBe(true)
+    expect(wrapper.find('form[data-test="add-passkey"]').exists()).toBe(false)
+  })
+
+  it('shows a token past its expiry as expired', async () => {
+    const fake = server().on('GET', '/api/v1/me/tokens', 200, [token({ expiresAt: new Date(Date.now() - 3 * 86_400_000).toISOString() })])
+    const wrapper = await mountSecurity(fake)
+
+    expect(wrapper.get('[data-token="t-1"]').text()).toContain('expired')
+    expect(wrapper.get('[data-token="t-1"]').text()).not.toContain('-')
   })
 
   it('links to the secrets section', async () => {

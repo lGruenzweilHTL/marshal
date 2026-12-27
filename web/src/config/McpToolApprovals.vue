@@ -28,12 +28,15 @@ const pretty = (definition: unknown) => (definition == null ? '' : JSON.stringif
 const decide = useSubmit(async (approval: Approval, approve: boolean) => {
   deciding.value = key(approval)
   const result = await api.call((client) =>
-    client.POST('/api/v1/config/mcp-tools/decisions', { body: { serverId: approval.serverId, toolName: approval.toolName, approve } }),
+    client.POST('/api/v1/config/mcp-tools/decisions', { body: { serverId: approval.serverId, toolName: approval.toolName, approve, fingerprint: approval.fingerprint } }),
   )
   deciding.value = null
   if (!result.error) {
     pending.refresh()
     emit('decided')
+  } else if (result.error.kind === 'problem' && result.error.code === 'mcp.tool_changed') {
+    // Show the definition that waits now; the error says why nothing was decided.
+    pending.refresh()
   }
   return result
 })

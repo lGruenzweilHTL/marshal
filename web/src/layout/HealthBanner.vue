@@ -11,7 +11,8 @@ import { useOnline } from './online'
 
 /**
  * Health warnings at the top of every page: the highest severity's color, the count and the first message. Dismissing
- * hides it until the set of warning codes changes (kept per browser).
+ * hides it until the set of warning codes changes (kept per browser); the dismissal is forgotten then, so a resolved
+ * problem that comes back shows again. One line on phones.
  */
 const api = useApi()
 const user = useUserSession()
@@ -47,13 +48,24 @@ function dismiss() {
   }
 }
 
+function receive(current: Schemas['HealthWarningView'][]) {
+  warnings.value = current
+  if (dismissed.value === null || dismissed.value === codes.value) return
+  dismissed.value = null
+  try {
+    localStorage.removeItem(dismissedKey)
+  } catch {
+    // Without storage nothing was kept.
+  }
+}
+
 async function load() {
   const result = await api.call((client) => client.GET('/api/v1/system/health'))
   // The banner is a hint: a failed read shows nothing, the system view shows the error.
-  if (!result.error) warnings.value = result.data.warnings
+  if (!result.error) receive(result.data.warnings)
 }
 
-useLiveEvent('health', 'health.changed', (payload) => (warnings.value = payload.warnings))
+useLiveEvent('health', 'health.changed', (payload) => receive(payload.warnings))
 // Changes while the stream was down are missed; read the current state again.
 useLiveReconnect(() => void load())
 void load()
@@ -64,7 +76,8 @@ watch(online, (now) => now && void load())
 
 <template>
   <div v-if="visible" class="health-banner" data-test="health-banner" :class="tone">
-    <Banner :tone="tone" :title="t('shell.health.title', warnings.length)" :body="message" dismissible @dismiss="dismiss">
+    <Banner :tone="tone" :title="t('shell.health.title', warnings.length)" dismissible @dismiss="dismiss">
+      <span class="count" aria-hidden="true">{{ warnings.length }} · </span>{{ message }}
       <template #action>
         <span class="links">
           <RouterLink v-if="ownLink" :to="ownLink" class="link" data-test="health-open">{{ t('shell.health.open') }}</RouterLink>
@@ -86,5 +99,40 @@ watch(online, (now) => now && void load())
 .link {
   font-weight: 600;
   color: var(--ink);
+}
+.count {
+  display: none;
+}
+/* Phones: one line with the number and the message, cut off; the system view has the full text. */
+@media (max-width: 899px) {
+  .health-banner :deep(.banner) {
+    align-items: center;
+    gap: var(--space-2);
+    padding: 0 var(--space-1) 0 var(--space-3);
+  }
+  .health-banner :deep(.text) {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .health-banner :deep(.title) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .count {
+    display: inline;
+    font-weight: 650;
+    color: var(--ink);
+  }
+  .health-banner :deep(.dismiss) {
+    margin: 0;
+  }
+  .links {
+    gap: var(--space-2);
+  }
 }
 </style>

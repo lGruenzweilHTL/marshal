@@ -1,5 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { RouterView } from 'vue-router'
 import AppShell from './AppShell.vue'
 import { FakeServer } from '../testing/fakeServer'
 import { mountOptions, me } from '../testing/mountApp'
@@ -171,5 +172,46 @@ describe('AppShell', () => {
     expect(wrapper.find('[data-test=offline]').exists()).toBe(false)
     expect(fake.count('GET', '/api/v1/approvals')).toBe(before + 1)
     expect(fake.count('GET', '/api/v1/system/health')).toBe(2)
+  })
+})
+
+describe('AppShell badge', () => {
+  afterEach(() => {
+    localStorage.clear()
+    document.body.innerHTML = ''
+  })
+
+  it('counts open input requests and follows task changes', async () => {
+    useViewport('phone')
+    const fake = server().on('GET', '/api/v1/approvals/inputs', 200, [{ id: 'i-1' }])
+    const { wrapper, live } = await shell('/', fake)
+    expect(wrapper.get('[data-test=tab-inbox] .count').text()).toBe('6')
+
+    fake.on('GET', '/api/v1/approvals/inputs', 200, [])
+    live.publish('tasks', 'task.changed', { taskId: 't', name: null, status: 'waiting', statusReason: null, nextRunAt: null, resultAt: null })
+    await flushPromises()
+    expect(wrapper.get('[data-test=tab-inbox] .count').text()).toBe('5')
+    wrapper.unmount()
+  })
+})
+
+describe('AppShell detail pages', () => {
+  afterEach(() => (document.body.innerHTML = ''))
+
+  it('shows the other item when the route changes on a detail page', async () => {
+    const entry = (id: string) => ({ id, taskId: null, source: 'test', priority: 'normal', content: `Message ${id}`, channel: null, outcome: 'inboxed', reason: null, coalescedInto: null, createdAt: '2026-09-28T10:00:00Z', deliveredAt: null })
+    const fake = server().on('GET', '/api/v1/notifications', 200, [entry('first'), entry('second')])
+    const mounted = await mountOptions(fake, '/inbox/notifications/first')
+    // As under the app's root view: it renders the shell, whose own RouterView renders the page.
+    const wrapper = mount(RouterView, { global: mounted.options.global, attachTo: document.body })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Message first')
+
+    await mounted.router.push('/inbox/notifications/second')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Message second')
+    expect(wrapper.text()).not.toContain('Message first')
+    wrapper.unmount()
   })
 })

@@ -42,14 +42,26 @@ const store = useSubmit(async () => {
   const result = await api.call((client) =>
     draft.scope === 'instance' ? client.PUT('/api/v1/secrets/instance/{name}', { ...path, body }) : client.PUT('/api/v1/me/secrets/{name}', { ...path, body }),
   )
-  draft.value = ''
   if (!result.error) {
+    draft.value = ''
     stored.value = name
     draft.name = ''
     overview.refresh()
   }
   return result
 })
+
+// Storing over a secret that already has a value asks first: the old value cannot be read back.
+const overwriting = shallowRef(false)
+function requestStore() {
+  const exists = overview.data.value?.secrets.some((secret) => secret.name === draft.name && secret.scope === draft.scope && !secret.readOnly)
+  if (exists) overwriting.value = true
+  else void store.submit()
+}
+function overwrite() {
+  overwriting.value = false
+  void store.submit()
+}
 
 const deleting = shallowRef<Secret | null>(null)
 const remove = useSubmit(async () => {
@@ -111,7 +123,7 @@ const details = (secret: Secret) =>
     </LoadBoundary>
 
     <Card :title="t('security.secrets.setTitle')">
-      <form ref="form" class="form" data-test="set-secret" autocomplete="off" @submit.prevent="store.submit()">
+      <form ref="form" class="form" data-test="set-secret" autocomplete="off" @submit.prevent="requestStore">
         <Field v-model="draft.name" name="secretName" :label="t('security.secrets.name')" :hint="t('security.secrets.nameHint')" placeholder="moonraker_voron" mono required />
         <Field v-model="draft.value" kind="password" name="secretValue" :label="t('security.secrets.value')" :hint="t('security.secrets.valueHint')" autocomplete="new-password" required />
         <Field v-if="isAdmin" v-model="draft.scope" kind="select" name="secretScope" :label="t('security.secrets.scopeLabel')">
@@ -125,6 +137,13 @@ const details = (secret: Secret) =>
         </div>
       </form>
     </Card>
+
+    <Dialog :open="overwriting" :title="t('security.secrets.overwriteTitle', { name: draft.name })" :description="t('security.secrets.overwriteBody')" @close="overwriting = false">
+      <template #actions>
+        <AppButton @click="overwriting = false">{{ t('actions.cancel') }}</AppButton>
+        <AppButton variant="danger" data-test="confirm-overwrite" @click="overwrite">{{ t('security.secrets.overwrite') }}</AppButton>
+      </template>
+    </Dialog>
 
     <Dialog :open="!!deleting" :title="t('security.secrets.deleteTitle', { name: deleting?.name ?? '' })" :description="t('security.secrets.deleteBody')" @close="deleting = null">
       <ErrorBanner v-if="remove.error.value" :error="remove.error.value" />

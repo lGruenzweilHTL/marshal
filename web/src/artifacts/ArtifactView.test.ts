@@ -241,3 +241,19 @@ describe('ArtifactView', () => {
     expect(wrapper.get('[data-test="copy"]').text()).toBe('Copy failed')
   })
 })
+
+describe('ArtifactView text content', () => {
+  it('says that the content failed to load and retries', async () => {
+    const item = artifact({ id: 'm', kind: 'markdown', name: 'notes.md' })
+    let status = 500
+    const fake = server(item).handle('GET', '/api/v1/artifacts/m/content', () => new Response(status === 200 ? '# Loaded' : 'no', { status }))
+    const wrapper = await mountViewer(fake, 'm')
+
+    expect(wrapper.get('[data-test="text-error"]').text()).toContain('Could not load')
+    status = 200
+    await wrapper.get('[data-test="text-error"] button').trigger('click')
+    await settle()
+
+    expect(wrapper.text()).toContain('Loaded')
+  })
+})

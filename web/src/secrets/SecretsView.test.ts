@@ -103,4 +103,32 @@ describe('SecretsView', () => {
     expect(wrapper.get('nav a[href="/security/secrets"]').text()).toContain('1')
     expect(wrapper.get('h1').text()).toBe('Security')
   })
+
+  it('keeps the value when storing fails', async () => {
+    const fake = server().on('PUT', '/api/v1/me/secrets/other', 500, { code: 'server.unexpected' })
+    const wrapper = await mountSecrets(fake)
+
+    await wrapper.get('input[name="secretName"]').setValue('other')
+    await wrapper.get('input[name="secretValue"]').setValue('s3cret')
+    await wrapper.get('form[data-test="set-secret"]').trigger('submit')
+    await flushPromises()
+
+    expect((wrapper.get('input[name="secretValue"]').element as HTMLInputElement).value).toBe('s3cret')
+  })
+
+  it('asks before overwriting a stored secret', async () => {
+    const fake = server().on('PUT', '/api/v1/me/secrets/freshrss', 204)
+    const wrapper = await mountSecrets(fake)
+
+    await wrapper.get('input[name="secretName"]').setValue('freshrss')
+    await wrapper.get('input[name="secretValue"]').setValue('new')
+    await wrapper.get('form[data-test="set-secret"]').trigger('submit')
+    await flushPromises()
+    expect(fake.count('PUT', '/api/v1/me/secrets/freshrss')).toBe(0)
+
+    ;(document.body.querySelector('[data-test="confirm-overwrite"]') as HTMLButtonElement).click()
+    await flushPromises()
+
+    expect(JSON.parse(fake.request('PUT', '/api/v1/me/secrets/freshrss')!.body)).toEqual({ value: 'new' })
+  })
 })

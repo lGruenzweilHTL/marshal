@@ -29,6 +29,9 @@ describe('formatter', () => {
     expect(de.duration(12_400)).toBe('12,4 s')
     expect(en.duration(185_000)).toBe('3 min 5 s')
     expect(de.duration(7_380_000)).toBe('2 h 3 min')
+    expect(en.duration(119_600)).toBe('2 min 0 s')
+    expect(en.duration(59_980)).toBe('1 min 0 s')
+    expect(en.duration(3_599_700)).toBe('1 h 0 min')
   })
 
   it('formats numbers, percent and cost', () => {

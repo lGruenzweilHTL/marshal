@@ -59,3 +59,15 @@ describe('ConversationList', () => {
     expect(wrapper.findAll('[data-conversation]')).toHaveLength(1)
   })
 })
+
+describe('ConversationList titles', () => {
+  it('carries the full title of a row that may be cut off', async () => {
+    const title = 'A very long first message that will not fit into the narrow conversation column'
+    const server = new FakeServer().on('GET', '/api/v1/me', 200, me).on('GET', '/api/v1/conversations', 200, [conversation({ id: 's-1', title })])
+    const mounted = await mountOptions(server, '/chat')
+    const wrapper = mount(ConversationList, mounted.options)
+    await flushPromises()
+
+    expect(wrapper.get('.title .title').attributes('title')).toBe(title)
+  })
+})

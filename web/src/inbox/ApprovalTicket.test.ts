@@ -91,3 +91,24 @@ describe('ApprovalTicket', () => {
     expect(wrapper.get('[data-test="result"]').text()).toContain('Expired')
   })
 })
+
+describe('ApprovalTicket decided elsewhere', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+    vi.setSystemTime(new Date('2026-09-30T08:07:30Z'))
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it.each(['approval.decided', 'approval.not_found', 'approval.task_ended'])('takes the buttons away after %s', async (code) => {
+    const fake = server().on('POST', '/api/v1/approvals/a-1/approve', 409, { code, detail: 'No longer open.' })
+    const { wrapper } = await mountTicket(fake)
+
+    await wrapper.get('[data-test="approve"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="approve"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="reject"]').exists()).toBe(false)
+    expect(wrapper.get('[data-test="result"]').text()).toContain('Already decided')
+    expect(wrapper.emitted('decided')).toEqual([['gone']])
+  })
+})

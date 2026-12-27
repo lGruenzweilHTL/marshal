@@ -5,16 +5,18 @@ import { useI18n } from 'vue-i18n'
 import type { Schemas } from '../api/client'
 import { useApi } from '../api/inject'
 import { useLoad } from '../api/useLoad'
-import { useSubmit } from '../api/useSubmit'
+import { usePagedLoad } from '../api/usePagedLoad'
 import { useInboxCountOptional } from '../layout/inboxCount'
 import { AppButton, Chip, ErrorBanner, IconTile, ListCard, ListRow, LoadBoundary, LoadState, Page, PageHeader, Section, Segmented, useDesktop, useNow, useToasts } from '../ui'
-import ApprovalTicket, { type TicketResult } from './ApprovalTicket.vue'
+import ApprovalTicket from './ApprovalTicket.vue'
+import { ticketMessages, type TicketResult } from './ticketResult'
 import ApprovalContext from './ApprovalContext.vue'
 import InputRequestForm from './InputRequestForm.vue'
 import NotificationRow from './NotificationRow.vue'
 import ProposalRow from './ProposalRow.vue'
 import SkillProposalRow from './SkillProposalRow.vue'
 import SuggestionCard from './SuggestionCard.vue'
+import { useInboxUpdates } from './useInboxUpdates'
 
 type Filter = 'all' | 'approvals' | 'changes' | 'alerts'
 type Outcome = Schemas['NotificationOutcome']
@@ -33,30 +35,24 @@ const inputs = useLoad(() => api.call((client) => client.GET('/api/v1/approvals/
 const proposals = useLoad(() => api.call((client) => client.GET('/api/v1/proposals')))
 const skills = useLoad(() => api.call((client) => client.GET('/api/v1/skill-proposals')))
 const suggestions = useLoad(() => api.call((client) => client.GET('/api/v1/suggestions')))
-const pageSize = 50
 const outcome = shallowRef<Outcome | null>(null)
-const older = shallowRef<Schemas['NotificationEntry'][]>([])
-const lastPage = shallowRef<number | null>(null)
-const notifications = useLoad(() => {
-  older.value = []
-  lastPage.value = null
-  return page()
-})
-const more = useSubmit(async () => {
-  const items = [...(notifications.data.value ?? []), ...older.value]
-  const result = await page(items.at(-1)?.createdAt)
-  if (result.data) {
-    older.value = [...older.value, ...result.data]
-    lastPage.value = result.data.length
-  }
-  return result
-})
+const notifications = usePagedLoad(
+  (before, limit) => api.call((client) => client.GET('/api/v1/notifications', { params: { query: { outcome: outcome.value ?? undefined, before, limit } } })),
+  (notification) => notification.createdAt,
+)
 
-function page(before?: string) {
-  return api.call((client) =>
-    client.GET('/api/v1/notifications', { params: { query: { outcome: outcome.value ?? undefined, before, limit: pageSize } } }),
-  )
-}
+useInboxUpdates({
+  waiting: () => {
+    approvals.refresh()
+    inputs.refresh()
+  },
+  proposed: () => {
+    proposals.refresh()
+    skills.refresh()
+    suggestions.refresh()
+  },
+  notifications: () => notifications.load.refresh(),
+})
 
 const filter = shallowRef<Filter>('all')
 const selected = shallowRef<string | null>(null)
@@ -67,17 +63,13 @@ const filters = computed(() => {
     { value: 'all' as const, label: t('inbox.filters.all') },
     { value: 'approvals' as const, label: t('inbox.filters.approvals') + count([...(approvals.data.value ?? []), ...(inputs.data.value ?? [])]) },
     { value: 'changes' as const, label: t('inbox.filters.changes') + count([...(proposals.data.value ?? []), ...(skills.data.value ?? [])]) },
-    { value: 'alerts' as const, label: t('inbox.filters.alerts') + count([...(suggestions.data.value ?? []), ...(notifications.data.value ?? [])]) },
+    { value: 'alerts' as const, label: t('inbox.filters.alerts') + count([...(suggestions.data.value ?? []), ...(notifications.load.data.value ?? [])]) },
   ]
 })
 const show = (kind: Exclude<Filter, 'all'>) => filter.value === 'all' || filter.value === kind
-const allEmpty = computed(() => !outcome.value && [approvals, inputs, proposals, skills, suggestions, notifications].every((load) => load.state.value === 'empty'))
+const allEmpty = computed(() => !outcome.value && [approvals, inputs, proposals, skills, suggestions, notifications.load].every((load) => load.state.value === 'empty'))
 
 const outcomes: Outcome[] = ['pending', 'delivered', 'coalesced', 'held', 'inboxed', 'expired', 'fallback']
-const shownNotifications = computed(() => [...(notifications.data.value ?? []), ...older.value])
-// A full page means there may be older ones; the server has no total count.
-const hasMore = computed(() => (lastPage.value ?? notifications.data.value?.length) === pageSize)
-
 const current = computed(() => {
   const items = approvals.data.value ?? []
   return items.find((item) => item.id === selected.value) ?? items[0] ?? null
@@ -90,11 +82,11 @@ function left(approval: Schemas['ApprovalItem']) {
 
 function toggleOutcome(value: Outcome) {
   outcome.value = outcome.value === value ? null : value
-  notifications.retry()
+  notifications.load.retry()
 }
 
 function decided(result: TicketResult) {
-  toasts.show(t(result === 'approved' ? 'inbox.ticket.approved' : result === 'rejected' ? 'inbox.ticket.rejected' : 'inbox.ticket.expiredResult'))
+  toasts.show(t(ticketMessages[result]))
   approvals.refresh()
 }
 
@@ -174,7 +166,7 @@ onMounted(() => inbox?.markSeen())
           </LoadBoundary>
         </Section>
 
-        <Section v-if="show('alerts')" :title="t('inbox.notifications')" :count="notifications.data.value?.length" data-section="notifications">
+        <Section v-if="show('alerts')" :title="t('inbox.notifications')" :count="notifications.load.data.value?.length" data-section="notifications">
           <template #actions>
             <div v-if="filter === 'alerts'" class="outcomes" role="group" :aria-label="t('inbox.outcomeFilter')">
               <Chip
@@ -187,14 +179,14 @@ onMounted(() => inbox?.markSeen())
               />
             </div>
           </template>
-          <LoadBoundary :load="notifications" :empty-title="t('inbox.emptyFilter')">
+          <LoadBoundary :load="notifications.load" :empty-title="t('inbox.emptyFilter')">
             <ListCard>
-              <NotificationRow v-for="item in shownNotifications" :key="item.id" :notification="item" />
-              <template v-if="hasMore" #footer>
-                <AppButton variant="ghost" block data-test="more" :loading="more.busy.value" @click="more.submit()">{{ t('inbox.more') }}</AppButton>
+              <NotificationRow v-for="item in notifications.items.value" :key="item.id" :notification="item" />
+              <template v-if="notifications.hasMore.value" #footer>
+                <AppButton variant="ghost" block data-test="more" :loading="notifications.more.busy.value" @click="notifications.more.submit()">{{ t('inbox.more') }}</AppButton>
               </template>
             </ListCard>
-            <ErrorBanner v-if="more.error.value" :error="more.error.value" />
+            <ErrorBanner v-if="notifications.more.error.value" :error="notifications.more.error.value" />
           </LoadBoundary>
         </Section>
       </div>

@@ -218,16 +218,13 @@ const aliasLabel = (entry: Schemas['ProjectAliasView']) =>
   gap: 6px;
   min-height: 32px;
   padding: 0 4px 0 12px;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-lg);
   background: var(--surface-3);
   font: 400 13px/18px var(--font-sans);
-  /* A chip stays on one line; the list wraps whole chips instead. */
+  /* The list wraps whole chips; a chip wider than the list wraps its own parts, so the phrase stays readable. */
   max-width: 100%;
-  white-space: nowrap;
-}
-.alias > span:first-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex-wrap: wrap;
+  padding-block: 3px;
 }
 .alias.candidate {
   border: 1px dashed var(--line-strong);

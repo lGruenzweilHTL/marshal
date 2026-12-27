@@ -52,7 +52,7 @@ defineExpose({ refresh: () => conversations.load.refresh() })
         :class="{ active: conversation.id === activeId }"
       >
         <template #lead><IconTile :icon="icons[conversation.source]" :size="32" :data-test="conversation.source === 'voice' ? 'voice' : undefined" /></template>
-        <template #title><span class="title">{{ conversation.title ?? t('chat.history.untitled') }}</span></template>
+        <template #title><span class="title" :title="conversation.title ?? undefined">{{ conversation.title ?? t('chat.history.untitled') }}</span></template>
         <template #subtitle>
           <template v-if="mark(conversation)"><span data-test="mark">{{ mark(conversation) }}</span> · </template>
           <span class="num">{{ format.relative(conversation.lastTurnAt) }}</span>

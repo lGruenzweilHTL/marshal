@@ -6,6 +6,7 @@ import type { Schemas } from '../api/client'
 import { useApi } from '../api/inject'
 import { useLoad } from '../api/useLoad'
 import { useSubmit } from '../api/useSubmit'
+import { useUnsavedChanges } from '../layout/useUnsavedChanges'
 import { useLocale } from '../i18n/locale'
 import { AppButton, Banner, Card, ErrorBanner, Field, LoadBoundary, Page, PageHeader, Segmented, Switch, useDesktop } from '../ui'
 import { useAppearance, type Appearance } from '../ui/appearance'
@@ -51,6 +52,11 @@ function toLocalInput(iso: string | null): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
+/** The draft as it is stored; the row keys are only for rendering. */
+const snapshot = () => JSON.stringify({ ...draft, windows: draft.windows.map(({ day, start, end }) => [day, start, end]) })
+const stored = shallowRef(snapshot())
+useUnsavedChanges(() => snapshot() !== stored.value)
+
 function show(preferences: Preferences) {
   Object.assign(draft, {
     language: preferences.language,
@@ -61,6 +67,7 @@ function show(preferences: Preferences) {
     dndUntil: toLocalInput(preferences.dndUntil),
     learn: preferences.helpMarshalLearn,
   })
+  stored.value = snapshot()
 }
 
 const preferences = useLoad<Preferences>(() => api.call((client) => client.GET('/api/v1/me/preferences')))
@@ -116,7 +123,8 @@ const zoneOptions = computed(() => (zones.includes(draft.timeZone) || !draft.tim
 const appearanceModel = computed({ get: () => appearance.value, set: setAppearance })
 
 function addWindow() {
-  draft.windows.push({ key: nextKey++, day: 'monday', start: '22:00', end: '07:00' })
+  const day = days.find((candidate) => !draft.windows.some((window) => window.day === candidate)) ?? 'monday'
+  draft.windows.push({ key: nextKey++, day, start: '22:00', end: '07:00' })
 }
 </script>
 

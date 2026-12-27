@@ -95,6 +95,40 @@ describe('ChatWidget', () => {
     wrapper.unmount()
   })
 
+  it('shows no made-up volume until the user sets one', async () => {
+    const fake = server().on('GET', '/api/v1/music/kitchen', 200, musicData).on('POST', '/api/v1/music/kitchen/control', 200, { status: 'done' })
+    const { wrapper } = await mountWidget(fake, music)
+    const slider = wrapper.get('input[name="volume"]')
+
+    expect(slider.classes()).toContain('unknown')
+    expect(slider.attributes('aria-valuetext')).toBe('Volume not known')
+    await slider.setValue('40')
+    await slider.trigger('change')
+
+    expect(slider.classes()).not.toContain('unknown')
+    expect(slider.attributes('aria-valuetext')).toBeUndefined()
+  })
+
+  it('does not poll while the tab is hidden and catches up when it is shown', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+    const fake = server().on('GET', '/api/v1/music/kitchen', 200, musicData)
+    const { wrapper } = await mountWidget(fake, music)
+    const reads = fake.count('GET', '/api/v1/music/kitchen')
+
+    hidden.mockReturnValue(true)
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(fake.count('GET', '/api/v1/music/kitchen')).toBe(reads)
+
+    hidden.mockReturnValue(false)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    expect(fake.count('GET', '/api/v1/music/kitchen')).toBe(reads + 1)
+    wrapper.unmount()
+    hidden.mockRestore()
+    vi.useRealTimers()
+  })
+
   it('labels the music controls in German', async () => {
     const fake = server().on('GET', '/api/v1/music/kitchen', 200, musicData)
     const { wrapper } = await mountWidget(fake, music, 'de')

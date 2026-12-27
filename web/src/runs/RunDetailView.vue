@@ -218,6 +218,13 @@ const count = (value: number | null) => (value === null ? '–' : format.value.n
 </template>
 
 <style scoped>
+/* German guard decisions are longer than a phone's step column: these badges wrap. */
+.line :deep(.badge) {
+  height: auto;
+  min-height: 22px;
+  padding-block: 4px;
+  white-space: normal;
+}
 .rate {
   display: flex;
   flex-direction: column;

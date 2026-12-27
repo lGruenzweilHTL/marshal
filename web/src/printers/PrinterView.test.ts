@@ -84,6 +84,16 @@ describe('PrinterView', () => {
     expect(wrapper.find('[data-test="babysitter"]').exists()).toBe(false)
   })
 
+  it('offers to retry a webcam stream that broke', async () => {
+    const { wrapper } = await mountPrinter(server())
+    await wrapper.get('[data-test="webcam"]').trigger('error')
+    expect(wrapper.find('[data-test="webcam"]').exists()).toBe(false)
+
+    await wrapper.get('[data-test="webcam-retry"]').trigger('click')
+
+    expect(wrapper.get('[data-test="webcam"]').attributes('src')).toBe(`https://marshal.test${base}/webcam/stream?retry=1`)
+  })
+
   it('loads the webcam stream from Marshal, not from the printer', async () => {
     const { wrapper } = await mountPrinter(server())
 

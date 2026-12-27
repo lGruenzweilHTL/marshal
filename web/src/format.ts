@@ -57,9 +57,11 @@ export function createFormatter(language: Language, timeZone: string, now: () =>
     duration(milliseconds) {
       if (milliseconds < 1000) return `${number.format(Math.round(milliseconds))} ms`
       const seconds = milliseconds / 1000
-      if (seconds < 60) return `${decimal.format(seconds)} s`
-      const minutes = Math.floor(seconds / 60)
-      if (minutes < 60) return `${minutes} min ${Math.round(seconds % 60)} s`
+      // From 59.95 s on, rounding would print "60 s": count in whole seconds so they carry into the minute.
+      if (seconds < 59.95) return `${decimal.format(seconds)} s`
+      const whole = Math.round(seconds)
+      const minutes = Math.floor(whole / 60)
+      if (minutes < 60) return `${minutes} min ${whole % 60} s`
       return `${Math.floor(minutes / 60)} h ${minutes % 60} min`
     },
     number: (value) => number.format(value),

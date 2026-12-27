@@ -157,4 +157,30 @@ describe('MailAccountsView', () => {
     expect(wrapper.get('h1').text()).toBe('E-Mail-Konten')
     expect(wrapper.get('[data-test="no-send"]').text()).toContain('sendet nie')
   })
+
+  it('keeps the password when adding fails', async () => {
+    const fake = server([]).on('POST', '/api/v1/mail/accounts', 409, { title: 'mail.alias_taken' })
+    const wrapper = await mountAccounts(fake)
+
+    await wrapper.get('input[name="alias"]').setValue('private')
+    await wrapper.get('input[name="host"]').setValue('imap.example.com')
+    await wrapper.get('input[name="userName"]').setValue('a@b.c')
+    await wrapper.get('input[name="password"]').setValue('app-password')
+    await wrapper.get('form[data-test="add-imap"]').trigger('submit')
+    await flushPromises()
+
+    expect((wrapper.get('input[name="password"]').element as HTMLInputElement).value).toBe('app-password')
+  })
+
+  it('does not start OAuth with a missing or invalid field', async () => {
+    const fake = server()
+    const wrapper = await mountAccounts(fake)
+
+    await wrapper.get('input[name="oauthAlias"]').setValue('work')
+    await wrapper.get('input[name="oauthEmail"]').setValue('not-an-address')
+    await wrapper.get('[data-provider="google"]').trigger('click')
+    await flushPromises()
+
+    expect(fake.count('POST', '/api/v1/mail/oauth/google/start')).toBe(0)
+  })
 })

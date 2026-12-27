@@ -23,6 +23,14 @@ async function mountEditor(config: Partial<FakeConfigOptions> = {}, path = 'risk
   return { wrapper, fake, files }
 }
 
+async function mountEditorWithRouter(path = 'risk.yaml') {
+  const fake = fakeConfig(new FakeServer().antiforgery('t').on('GET', '/api/v1/me', 200, admin), { files: base() } as FakeConfigOptions)
+  const { options, router } = await mountOptions(fake, `/system/config/edit/${path}`)
+  const wrapper = mount(ConfigEditorView, { ...options, attachTo: document.body })
+  await flushPromises()
+  return { wrapper, fake, router }
+}
+
 const editor = (wrapper: Awaited<ReturnType<typeof mountEditor>>['wrapper']) => wrapper.get<HTMLTextAreaElement>('[data-test="editor"]')
 
 afterEach(() => vi.useRealTimers())
@@ -272,5 +280,99 @@ describe('ConfigEditorView history', () => {
     await flushPromises()
 
     expect(mounted.wrapper.get('[data-test="history"]').text()).toContain('Frühere Versionen')
+  })
+})
+
+describe('ConfigEditorView unsaved changes', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  async function mountDirty() {
+    const mounted = await mountEditorWithRouter()
+    await editor(mounted.wrapper).setValue(risk.replace('confirm', 'forbidden'))
+    return mounted
+  }
+
+  it('stays on the page when leaving is cancelled', async () => {
+    const { wrapper, router } = await mountDirty()
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+
+    await router.push('/system/config')
+    await router.push('/system/config/edit/satellites.yaml')
+    await flushPromises()
+
+    expect(confirm).toHaveBeenCalledTimes(2)
+    expect(router.currentRoute.value.path).toBe('/system/config/edit/risk.yaml')
+    expect(editor(wrapper).element.value).toContain('forbidden')
+  })
+
+  it('leaves once the user agrees', async () => {
+    const { router } = await mountDirty()
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+
+    await router.push('/system/config')
+
+    expect(router.currentRoute.value.path).toBe('/system/config')
+  })
+
+  it('asks before the tab closes', async () => {
+    await mountDirty()
+
+    const event = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(event)
+
+    expect(event.defaultPrevented).toBe(true)
+  })
+
+  it('does not ask after saving', async () => {
+    const { wrapper, router } = await mountDirty()
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+
+    await wrapper.get('[data-test="save"]').trigger('click')
+    await flushPromises()
+    await router.push('/system/config')
+
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  it('does not ask when the edited file is deleted', async () => {
+    const { wrapper, router } = await mountEditorWithRouter('mcp/ha.yaml')
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await editor(wrapper).setValue('id: ha2\n')
+
+    await wrapper.get('[data-test="delete"]').trigger('click')
+    await flushPromises()
+    document.body.querySelector<HTMLButtonElement>('[data-test="confirm-delete"]')!.click()
+    await flushPromises()
+
+    expect(confirm).not.toHaveBeenCalled()
+    expect(router.currentRoute.value.path).toBe('/system/config/edit')
+  })
+})
+
+describe('ConfigEditorView file picker (phones)', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  const picker = (wrapper: Awaited<ReturnType<typeof mountEditorWithRouter>>['wrapper']) => wrapper.get<HTMLSelectElement>('select[name="configFile"]')
+
+  it('offers the files in one control and opens the chosen one', async () => {
+    const { wrapper, router } = await mountEditorWithRouter()
+
+    expect(picker(wrapper).element.value).toBe('risk.yaml')
+    expect(picker(wrapper).findAll('option').map((option) => option.element.value)).toContain('skills/weather/SKILL.md')
+    await picker(wrapper).setValue('satellites.yaml')
+    await flushPromises()
+
+    expect(router.currentRoute.value.path).toBe('/system/config/edit/satellites.yaml')
+  })
+
+  it('shows the open file again when leaving is cancelled', async () => {
+    const { wrapper } = await mountEditorWithRouter()
+    vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await editor(wrapper).setValue(risk.replace('confirm', 'forbidden'))
+
+    await picker(wrapper).setValue('satellites.yaml')
+    await flushPromises()
+
+    expect(picker(wrapper).element.value).toBe('risk.yaml')
   })
 })

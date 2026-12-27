@@ -86,7 +86,7 @@ describe('HomeView', () => {
     await flushPromises()
 
     expect(fake.count('POST', '/api/v1/tasks/kill-switch/activate')).toBe(1)
-    expect(wrapper.get('[data-test="kill-switch"]').text()).toContain('1 cancelled')
+    expect(wrapper.get('[data-test="kill-switch"]').text()).toContain('1 stopped')
     wrapper.unmount()
   })
 
@@ -189,6 +189,25 @@ describe('HomeView', () => {
     expect(fake.count('POST', '/api/v1/maintenance/voron_nozzle/done')).toBe(1)
     expect(wrapper.get('[data-maintenance="voron_nozzle"]').text()).toContain('0 / 200 h')
     expect(toasts.items.value.map((toast) => toast.message)).toContain('Voron nozzle marked done. Counting starts again.')
+    wrapper.unmount()
+  })
+})
+
+describe('HomeView: live approvals', () => {
+  it('shows an approval that arrives while Home is open and refreshes after a reconnect', async () => {
+    useViewport('phone')
+    const fake = server().on('GET', '/api/v1/approvals', 200, [])
+    const { wrapper, live } = await mountHome(fake)
+
+    fake.on('GET', '/api/v1/approvals', 200, [approvalItem({ expiresAt: future })])
+    live.publish('tasks', 'task.changed', { taskId: 't-run', name: 'x', status: 'waiting', statusReason: null, nextRunAt: null, resultAt: null })
+    await flushPromises()
+    expect(wrapper.find('[data-approval="a-1"]').exists()).toBe(true)
+
+    const before = fake.count('GET', '/api/v1/approvals')
+    live.reconnect()
+    await flushPromises()
+    expect(fake.count('GET', '/api/v1/approvals')).toBe(before + 1)
     wrapper.unmount()
   })
 })

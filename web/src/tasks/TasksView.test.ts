@@ -64,6 +64,16 @@ describe('TasksView', () => {
     wrapper.unmount()
   })
 
+  it('explains why a scheduled task failed, and shows an unknown reason as it is', async () => {
+    useViewport('desktop')
+    const failing = [taskItem({ statusReason: 'budget_exceeded' }), taskItem({ id: 't-5', name: 'other', statusReason: 'something_new' })]
+    const { wrapper } = await mountTasks(server().on('GET', '/api/v1/tasks', 200, failing))
+
+    expect(wrapper.get('[data-task="t-1"]').text()).toContain('last run went over its budget')
+    expect(wrapper.get('[data-task="t-5"]').text()).toContain('something_new')
+    wrapper.unmount()
+  })
+
   it('filters by status with counts and keeps the filter in the query', async () => {
     useViewport('desktop')
     const { wrapper, router } = await mountTasks(server())
@@ -117,7 +127,7 @@ describe('TasksView', () => {
     await flushPromises()
 
     expect(fake.count('POST', '/api/v1/tasks/kill-switch/activate')).toBe(1)
-    expect(wrapper.get('[data-test="kill-switch"]').text()).toContain('2 cancelled')
+    expect(wrapper.get('[data-test="kill-switch"]').text()).toContain('2 stopped')
     wrapper.unmount()
   })
 

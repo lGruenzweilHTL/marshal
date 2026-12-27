@@ -220,3 +220,49 @@ describe('InboxView', () => {
     expect(wrapper.find('[data-suggestion="sg-2"] [data-test="reasons"]').exists()).toBe(false)
   })
 })
+
+describe('InboxView: live updates', () => {
+  const published = { id: 'x', source: 'task', priority: 'normal', text: 't', outcome: 'delivered', channel: null, reason: null, taskId: null, createdAt: future } as const
+
+  it('shows an approval that arrives while the Inbox is open', async () => {
+    useViewport('phone')
+    const fake = server().on('GET', '/api/v1/approvals', 200, [])
+    const { wrapper, live } = await mountInbox(fake)
+    expect(wrapper.findAll('[data-approval]')).toHaveLength(0)
+
+    fake.on('GET', '/api/v1/approvals', 200, [approvalItem({ expiresAt: future })])
+    live.publish('notifications', 'notification.created', published)
+    await flushPromises()
+
+    expect(wrapper.findAll('[data-approval]')).toHaveLength(1)
+  })
+
+  it('refreshes every list after a reconnect', async () => {
+    useViewport('phone')
+    const fake = server()
+    const { live } = await mountInbox(fake)
+    const paths = ['approvals', 'approvals/inputs', 'proposals', 'skill-proposals', 'suggestions', 'notifications'].map((name) => `/api/v1/${name}`)
+    const before = paths.map((path) => fake.count('GET', path))
+
+    live.reconnect()
+    await flushPromises()
+
+    expect(paths.map((path) => fake.count('GET', path))).toEqual(before.map((count) => count + 1))
+  })
+
+  it('keeps the older notifications that were loaded when a new one arrives', async () => {
+    useViewport('phone')
+    const fake = server()
+    const page = Array.from({ length: 50 }, (_, index) => notificationEntry({ id: `n-${index}`, createdAt: new Date(Date.UTC(2026, 8, 30, 8, 0) - index * 60_000).toISOString() }))
+    fake.handle('GET', '/api/v1/notifications', (request) => json(200, request.search.includes('before=') ? [notificationEntry({ id: 'n-old' })] : page))
+    const { wrapper, live } = await mountInbox(fake)
+    await wrapper.get('[data-test="more"]').trigger('click')
+    await flushPromises()
+
+    live.publish('notifications', 'notification.created', published)
+    await flushPromises()
+
+    expect(wrapper.find('a[href="/inbox/notifications/n-old"]').exists()).toBe(true)
+    expect(wrapper.find('a[href="/inbox/notifications/n-49"]').exists()).toBe(true)
+  })
+})
