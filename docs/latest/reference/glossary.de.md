@@ -115,7 +115,7 @@ Die Begriffe, die die Dokumentation und die Spezifikationen von Marshal nutzen, 
 
 **Nonce.** Ein Einmalwert, der mit einer ausstehenden Aktion gespeichert wird. Eine Push-Aktion zählt nur mit der gültigen, nicht abgelaufenen Nonce.
 
-**Not-Aus** (kill switch). `tasks.stop_all`. Stoppt alle Hintergrundaufgaben und pausiert neue, bis du sie in der Weboberfläche fortsetzt.
+**Not-Aus** (kill switch). `tasks.stop_all`. Stoppt alle laufenden Hintergrundaufgaben und pausiert neue Starts, bis du sie in der Weboberfläche fortsetzt; Zeitpläne bleiben.
 
 ## P
 

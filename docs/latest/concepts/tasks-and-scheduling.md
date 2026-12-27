@@ -94,9 +94,11 @@ The model can create tasks, so the server enforces limits the model cannot chang
 | Unfinished child tasks per task (fan-out) | 5 |
 | Minimum wakeup interval and cron period (templates can set their own) | 5 minutes |
 
-A run that exceeds its budget stops, and the task fails with `budget_exceeded`. Costs use the same price table as the cost view. See [`tasks`](../configuration/marshal-yaml/tasks.md).
+A run that exceeds its budget stops with `budget_exceeded`. Costs use the same price table as the cost view. See [`tasks`](../configuration/marshal-yaml/tasks.md).
 
-The **kill switch** cancels all running and pending background tasks of the owner and pauses new task starts until you re-enable them. It is a button in the web UI and the tool `tasks.stop_all` ("stop all background tasks"), and every use is audited.
+A failed run ends a one-time task as `failed`. A `cron` task or a `watch` without `once` keeps its schedule: it waits for the next occurrence and shows the reason. You get one notification for the first failure after a success.
+
+The **kill switch** stops all running background tasks of the owner, cancels one-time tasks that are running or due, and pauses new task starts until you re-enable them. Recurring tasks, tasks with a later start and tasks waiting for an approval or your input are kept and run after you resume. It is a button in the web UI and the tool `tasks.stop_all` ("stop all background tasks"), and every use is audited.
 
 ## Task tools
 

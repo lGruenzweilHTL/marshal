@@ -54,6 +54,8 @@ Abonnieren, Abbestellen und Löschen gibt es nicht.
 
 `rss.fetch_full_text` nimmt eine Artikel-ID, nie eine URL. Marshal schlägt den Link des Artikels in FreshRSS nach und extrahiert den Text mit SmartReader. Ein URL-Argument scheitert an der Validierung, und keine Anfrage wird gestellt. So kann das Modell keine Seite holen, die ein Prompt gewählt hat. Das Lesen der Seite ist durch `fullText.maxBytes` und `fullText.timeout` begrenzt, der gelieferte Text durch `fullText.maxCharacters`.
 
+Die Artikel-Links kommen aus den Feeds, deshalb verbindet sich das Laden der Seite nur mit öffentlichen Adressen. Loopback-, private, Link-Local-, Unique-Local-, Carrier-Grade-NAT- und Multicast-Adressen werden abgelehnt, auch nach einer Weiterleitung und wenn ein Name auf eine solche auflöst. Das Laden nutzt keinen HTTP-Proxy. Der FreshRSS-Server selbst darf in deinem LAN stehen.
+
 ## Der RSS-Digest
 
 Der Digest wird nur als Dateien mitgeliefert, ohne eigenen Code: Der Skill `rss-digest` holt ungelesene Artikel seit dem letzten Digest, bewertet sie, wählt die besten aus, holt den Volltext, fasst zusammen, gruppiert und markiert die bearbeiteten Einträge als gelesen. Die Bewertung läuft über `agent.delegate` mit dem Template `rss-scorer` (Stufe `fast`, keine Werkzeuge) gegen die Interessen in deinem Gedächtnis. Nutze den Digest in einem [täglichen Briefing](../tasks/daily-briefing.md). Siehe [Skills](../skills.md) und [Agent-Templates](../agent-templates.md).

@@ -213,6 +213,7 @@ public sealed partial class EfTaskStore(
         row.TriggerPayload = task.TriggerPayload;
         row.Status = task.Status;
         row.StatusReason = task.StatusReason;
+        row.Failing = task.Failing;
         row.NextRunAt = task.NextRunAt;
         row.PrepareBefore = task.Preparation?.Before;
         row.PrepareGoal = task.Preparation?.Goal.Trim();
@@ -399,6 +400,7 @@ public sealed partial class EfTaskStore(
         TriggerPayload = row.TriggerPayload,
         Status = row.Status,
         StatusReason = row.StatusReason,
+        Failing = row.Failing,
         NextRunAt = row.NextRunAt,
         Preparation = Preparation(row),
         NextPrepareAt = row.NextPrepareAt,

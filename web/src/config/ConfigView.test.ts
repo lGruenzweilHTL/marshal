@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import ConfigView from './ConfigView.vue'
 import { FakeServer } from '../testing/fakeServer'
 import { me, mountOptions } from '../testing/mountApp'
+import { useViewport } from '../testing/viewport'
 
 const admin = { ...me, roles: ['admin'], scopes: ['conversation:write', 'admin'] }
 
@@ -188,5 +189,29 @@ describe('ConfigView', () => {
 
     expect(wrapper.get('h1').text()).toBe('Konfiguration')
     expect(wrapper.get('[data-error="risk.yaml"]').text()).toContain('vorherige Version aktiv')
+  })
+})
+
+describe('ConfigView section links', () => {
+  it('scrolls to the section and stays on the configuration view', async () => {
+    useViewport('desktop')
+    const scrolled: Element[] = []
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this)
+    }
+    const fake = new FakeServer().on('GET', '/api/v1/me', 200, admin).on('GET', '/api/v1/config', 200, summary).on('GET', '/api/v1/config/mcp-tools/pending', 200, []).on('GET', '/api/v1/config/plugins', 200, { plugins: [], problems: [] })
+    const { options, router } = await mountOptions(fake, '/system/config')
+    const wrapper = mount(ConfigView, { ...options, attachTo: document.body })
+    await flushPromises()
+
+    // The href carries the whole path: a bare "#mcp" would resolve against <base href> and lead to Home.
+    const link = wrapper.get('a[href="/system/config#mcp"]')
+    await link.trigger('click')
+    await flushPromises()
+
+    expect(scrolled.map((element) => element.id)).toEqual(['mcp'])
+    expect(router.currentRoute.value.path).toBe('/system/config')
+    wrapper.unmount()
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
   })
 })

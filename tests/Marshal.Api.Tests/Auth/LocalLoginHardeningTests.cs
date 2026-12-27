@@ -55,17 +55,21 @@ public sealed class LocalLoginHardeningTests
     }
 
     [Fact]
-    public async Task Login_FifthWrongPassword_LocksOutWithItsOwnProblem()
+    public async Task Login_UntilAndAfterTheLockout_AnswersLikeAnUnknownUser()
     {
         await using MarshalApiFactory factory = await FactoryAsync();
         HttpClient client = Browser.Create(factory);
         await SetupAsync(factory, client);
 
-        for (int attempt = 0; attempt < 4; attempt++)
-            Assert.Equal(HttpStatusCode.Unauthorized, (await LoginAsync(client, "lukas", "wrong")).StatusCode);
-        HttpResponseMessage locked = await LoginAsync(client, "lukas", "wrong");
+        for (int attempt = 0; attempt < 7; attempt++)
+        {
+            HttpResponseMessage known = await LoginAsync(client, "lukas", "wrong");
+            HttpResponseMessage unknown = await LoginAsync(client, "nobody", "wrong");
 
-        await AssertLockedOutAsync(locked);
+            Assert.Equal(HttpStatusCode.Unauthorized, known.StatusCode);
+            Assert.Equal(await ProblemAsync(unknown), await ProblemAsync(known));
+            Assert.False(known.Headers.Contains("Retry-After"));
+        }
     }
 
     [Fact]
@@ -79,15 +83,51 @@ public sealed class LocalLoginHardeningTests
 
         HttpResponseMessage locked = await LoginAsync(client, "lukas", Password);
 
-        await AssertLockedOutAsync(locked);
+        Assert.Equal(HttpStatusCode.Unauthorized, locked.StatusCode);
+        Assert.Equal("auth.invalid_credentials", (await ProblemAsync(locked)).Code);
         Assert.False(locked.Headers.TryGetValues("Set-Cookie", out IEnumerable<string>? cookies) && cookies.Any(cookie => cookie.StartsWith("marshal_session=", StringComparison.Ordinal)));
     }
 
-    private static async Task AssertLockedOutAsync(HttpResponseMessage response)
+    [Fact]
+    public async Task Login_LockedOutAccount_StillVerifiesOnePasswordHash()
     {
-        Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
-        Assert.Equal("auth.locked_out", (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("code").GetString());
-        Assert.True(int.Parse(response.Headers.GetValues("Retry-After").Single(), System.Globalization.CultureInfo.InvariantCulture) > 0);
+        var hasher = new CountingHasher();
+        await using MarshalApiFactory factory = await FactoryAsync(hasher: hasher);
+        HttpClient client = Browser.Create(factory);
+        await SetupAsync(factory, client);
+        for (int attempt = 0; attempt < 5; attempt++)
+            await LoginAsync(client, "lukas", "wrong");
+        int before = hasher.Verifications;
+
+        await LoginAsync(client, "lukas", "wrong");
+
+        Assert.Equal(before + 1, hasher.Verifications);
+    }
+
+    [Fact]
+    public async Task PasskeyLogin_WhileLockedOut_SignsIn()
+    {
+        await using MarshalApiFactory factory = await FactoryAsync();
+        HttpClient owner = Browser.Create(factory);
+        await SetupAsync(factory, owner);
+        using var authenticator = new FakeAuthenticator("https://localhost", "localhost");
+        string creation = await (await owner.PostAsync("/api/v1/auth/local/passkeys/creation-options", null, Ct)).Content.ReadAsStringAsync(Ct);
+        (await owner.PostAsJsonAsync("/api/v1/auth/local/passkeys", new { credentialJson = authenticator.Create(creation) }, Ct)).EnsureSuccessStatusCode();
+        for (int attempt = 0; attempt < 5; attempt++)
+            await LoginAsync(owner, "lukas", "wrong");
+
+        HttpClient browser = Browser.Create(factory);
+        string request = await (await browser.PostAsJsonAsync("/api/v1/auth/local/passkey/options", new { }, Ct)).Content.ReadAsStringAsync(Ct);
+        HttpResponseMessage login = await browser.PostAsJsonAsync("/api/v1/auth/local/passkey", new { credentialJson = authenticator.Get(request) }, Ct);
+
+        Assert.True(login.StatusCode == HttpStatusCode.NoContent, await login.Content.ReadAsStringAsync(Ct));
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/api/v1/me", Ct)).StatusCode);
+    }
+
+    private static async Task<(string? Code, string? Title, string? Detail)> ProblemAsync(HttpResponseMessage response)
+    {
+        JsonElement problem = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        return (problem.GetProperty("code").GetString(), problem.GetProperty("title").GetString(), problem.GetProperty("detail").GetString());
     }
 
     private static async Task<MarshalApiFactory> FactoryAsync(int limit = 1000, CountingHasher? hasher = null)

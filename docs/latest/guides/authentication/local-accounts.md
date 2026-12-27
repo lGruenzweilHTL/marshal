@@ -58,10 +58,11 @@ Sign out and sign in again with the passkey, then with the password.
 ## Sessions and lockout
 
 - The session cookie is `marshal_session`: HttpOnly, Secure, `SameSite=Lax`. It lasts 14 days with sliding renewal.
-- Five failed password attempts lock the account for a time. While it is locked, even the right password is refused with `429` and the code `auth.locked_out`; the sign-in page says so, and the `Retry-After` header tells how long.
+- Five failed password attempts block password sign-in for a time. While it is blocked, even the right password gets the same `401` as a wrong one. Passkey sign-in and running sessions are not affected.
 - Every state-changing request under `/api/v1/auth` needs HTTPS and an antiforgery token, also when it carries an `Authorization` header.
 - The sign-in endpoints accept `auth.loginAttemptsPerMinute` requests per minute (default 10) from one client address. More get `429` with `auth.rate_limited`.
-- A running session ends within 30 seconds when its user is locked out, deleted or gets different roles. The user signs in again.
+- A running session ends within 30 seconds when its user is deleted or gets different roles. The user signs in again.
+- Under **Settings > Security** you can list and remove your passkeys. Removing the only way to sign in is refused. API tokens cannot manage passkeys.
 - Passkeys are bound to the host name. If your reverse proxy does not validate the host header, set `serverDomain` (for example `marshal.example.com`) on the `local` provider.
 
 ## Other users

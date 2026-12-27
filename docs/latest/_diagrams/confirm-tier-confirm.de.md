@@ -21,6 +21,8 @@ sequenceDiagram
         Flow->>Store: freigegeben
         Store->>Tool: neu prüfen, ausführen
         Tool-->>Flow: Ergebnis oder Aufgabe läuft
+        Queue->>Queue: läuft ohne Client zu Ende
+        Queue->>Queue: Fehler oder Neustart: Aufgabe geht weiter
     else abgelaufen
         Store->>Store: nichts läuft
     else negativ oder neutral

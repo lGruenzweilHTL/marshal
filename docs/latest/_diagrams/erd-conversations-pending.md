@@ -13,6 +13,7 @@ erDiagram
         RunId run_id "null, run that asked; no FK (retention)"
         json taint "[{kind, firstStep}] of that run"
         string tool
+        string tool_fingerprint "null, MCP definition when frozen"
         json args "frozen"
         string summary
         json reasons "[{code: rule | unresolved_target | taint | quiet_hours_override, detail}]"
@@ -23,6 +24,7 @@ erDiagram
         enum status "pending | approved | rejected | dropped | expired | superseded"
         enum decided_by "null, keyword | judge | ui | push | system"
         DateTimeOffset decided_at "null"
+        bool resume_pending "decided, task not yet resumed"
     }
     PendingInputRequest {
         InputRequestId id PK
@@ -33,6 +35,7 @@ erDiagram
         RunId run_id "null, run that asked; no FK (retention)"
         string server_id "MCP server"
         string tool
+        string tool_fingerprint "null, MCP definition when asked"
         json args "frozen"
         json previous_answers "answers to earlier requests of the same call"
         enum mode "form | url"
@@ -47,6 +50,7 @@ erDiagram
         DateTimeOffset expires_at "approval TTL"
         enum status "pending | answered | declined | expired | dropped"
         DateTimeOffset decided_at "null"
+        bool resume_pending "decided, task not yet resumed"
     }
     FollowUp {
         Guid id PK

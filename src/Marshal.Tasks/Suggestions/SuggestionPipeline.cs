@@ -220,7 +220,7 @@ public sealed partial class SuggestionPipeline(
             })]
             : [];
         return await pendingActions.FreezeAsync(
-            new FreezeRequest(null, null, action.Tool, action.Arguments.GetRawText(), action.Summary, reasons, language, expiresAt),
+            new FreezeRequest(null, null, action.Tool, action.Arguments.GetRawText(), action.Summary, reasons, language, expiresAt, ToolFingerprint: tool.Tool.DefinitionFingerprint),
             cancellationToken);
     }
 

@@ -7,6 +7,7 @@ using Marshal.ExecutorHost.Sessions;
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOptions<ExecutorHostOptions>().Bind(builder.Configuration.GetSection("executorHost"))
     .Validate(options => options.MarshalUrl is { IsAbsoluteUri: true }, "executorHost.marshalUrl must be Marshal's absolute URL.")
+    .Validate(options => options is { MemoryLimitMb: > 0, PidsLimit: > 0 }, "executorHost.memoryLimitMb and executorHost.pidsLimit must be positive.")
     .ValidateOnStart();
 builder.Services.AddHttpClient(HttpCallbackSender.ClientName);
 builder.Services.AddSingleton<ICallbackSender, HttpCallbackSender>();

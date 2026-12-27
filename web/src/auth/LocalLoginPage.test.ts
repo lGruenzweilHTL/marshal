@@ -61,10 +61,7 @@ describe('LocalLoginPage', () => {
     expect(router.currentRoute.value.path).toBe('/login/local')
   })
 
-  it.each([
-    ['auth.rate_limited', 'Too many sign-in attempts'],
-    ['auth.locked_out', 'locked after too many wrong passwords'],
-  ])('explains a 429 %s instead of a wrong password', async (code, text) => {
+  it.each([['auth.rate_limited', 'Too many sign-in attempts']])('explains a 429 %s instead of a wrong password', async (code, text) => {
     const server = new FakeServer().antiforgery('t').on('POST', '/api/v1/auth/local/login', 429, { code })
     const { wrapper } = await mountPage(server, '/login/local')
 

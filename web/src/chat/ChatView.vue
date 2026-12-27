@@ -1,16 +1,13 @@
 <script setup lang="ts">
-import { ArrowUp, History, Hourglass, MessageSquare, Mic, Plus, SearchX } from 'lucide-vue-next'
-import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
+import { ArrowUp, Copy, History, Hourglass, MessageSquare, Mic, Plus, SearchX, Square } from 'lucide-vue-next'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import type { Schemas } from '../api/client'
-import type { ApiError } from '../api/errors'
 import { useApi } from '../api/inject'
-import { satelliteName } from '../format'
 import { useLiveEvent, useLiveReconnect } from '../live/liveEvents'
-import { AppButton, AppIcon, Banner, ErrorBanner, LoadState, Logo, Page, PageHeader, useDesktop } from '../ui'
+import { AppButton, AppIcon, Banner, ErrorBanner, LoadState, Logo, Page, PageHeader, useDesktop, useMedia, useToasts } from '../ui'
 import { renderMarkdown } from './markdown'
-import { readEvents } from './sse'
 import ArtifactCard from '../artifacts/ArtifactCard.vue'
 import ConversationList from './ConversationList.vue'
 import InputRequestCard from './InputRequestCard.vue'
@@ -19,43 +16,8 @@ import ReasoningBlock from './ReasoningBlock.vue'
 import ToolTimeline from './ToolTimeline.vue'
 import AppHost from './apps/AppHost.vue'
 import ChatWidget from './widgets/ChatWidget.vue'
-import { applyTool, type ToolStep, type TurnArtifact, type TurnDelta, type TurnError, type TurnFinal, type TurnInputRequest, type TurnReasoning, type TurnStatus, type TurnApp, type TurnTool, type TurnWidget } from './turnEvents'
-
-interface Message {
-  id: number
-  role: 'user' | 'assistant'
-  text: string
-  /** Tool calls and status events of the turn, in order: the reply's timeline. */
-  steps: ToolStep[]
-  /** The model's reasoning (plain text); '' when there is none. */
-  reasoning: string
-  /** Whether the reasoning block is open: while reasoning streams, until the reply text starts. */
-  reasoningOpen: boolean
-  /** Some reasoning followed private content and was not kept. */
-  reasoningWithheld?: boolean
-  /** The reply ended at the model's output limit and is incomplete. */
-  cutOff?: boolean
-  /** Artifacts the turn showed: images inline, every other kind as a card. */
-  artifacts: TurnArtifact[]
-  /** Built-in widgets the turn showed (printer, music), live after a reload too. */
-  widgets: TurnWidget[]
-  /** MCP apps the turn showed, sandboxed; after a reload only while they can still be shown. */
-  apps: TurnApp[]
-  /** Input requests MCP servers sent during the reply, answered in the chat. */
-  inputs: string[]
-  /** A spoken user turn: the satellite (or area) it came from, '' when unknown. */
-  spoken?: string
-  /** The result of a background task this conversation handed off. */
-  taskId?: string
-  /** A turn that ended without a recorded reply. */
-  noReply?: boolean
-  /** The run of the reply: rated with thumbs once the reply is complete. */
-  runId?: string
-  /** The stored rating of the reply's run. */
-  rating?: Schemas['RunRating'] | null
-}
-
-type Entry = Schemas['ConversationDetail']['entries'][number]
+import { chatStore, empty, nextMessageId, toMessages, type Message, type Thread } from './chatStore'
+import { readDraft, writeDraft } from './drafts'
 
 /**
  * Written conversation with Marshal over the turn stream: reasoning fills a block that folds away when the reply
@@ -67,51 +29,179 @@ const api = useApi()
 const route = useRoute()
 const router = useRouter()
 const desktop = useDesktop()
+const touch = useMedia('(pointer: coarse)')
+const toasts = useToasts()
 const { t } = useI18n()
-const messages = ref<Message[]>([])
+const store = chatStore(api)
 const draft = ref('')
-const live = shallowRef<string | null>(null)
-const error = shallowRef<ApiError | null>(null)
-const interrupted = shallowRef(false)
-const awaitingAnswer = shallowRef(false)
-const busy = shallowRef(false)
-const log = ref<HTMLElement | null>(null)
 const list = ref<InstanceType<typeof ConversationList> | null>(null)
-/** The loaded conversation; null for a new chat. */
-const conversation = shallowRef<Schemas['ConversationSummary'] | null>(null)
-const opening = shallowRef<'idle' | 'loading' | 'notFound' | 'error'>('idle')
-const openError = shallowRef<ApiError | null>(null)
-let conversationId: string | null = null
-let nextId = 0
-let running: AbortController | null = null
-
 const routeId = computed(() => (typeof route.params.id === 'string' && route.params.id ? route.params.id : null))
-const readOnly = computed(() => (conversation.value && !conversation.value.canContinue ? conversation.value : null))
+
+/** Whether the user is at the end of the page; only then the reply is followed. */
+let atEnd = true
+const thread = shallowRef<Thread>(initialThread())
+const readOnly = computed(() => (thread.value.conversation && !thread.value.conversation.canContinue ? thread.value.conversation : null))
 const readOnlyNote = computed(() => {
   const source = readOnly.value?.source
   return source === 'voice' ? t('chat.readOnly.voice') : source === 'api' ? t('chat.readOnly.api') : t('chat.readOnly.closed')
 })
 
-function reset() {
-  running?.abort()
-  messages.value = []
-  conversationId = null
-  conversation.value = null
-  opening.value = 'idle'
-  openError.value = null
-  live.value = null
-  error.value = null
-  interrupted.value = false
-  awaitingAnswer.value = false
+/** The reply the user left behind, else the conversation of the route. */
+function initialThread(): Thread {
+  const id = typeof route.params.id === 'string' && route.params.id ? route.params.id : null
+  const found = id ? store.find(id) : (store.left() ?? undefined)
+  const chosen = found ?? store.newThread(id)
+  store.show(chosen)
+  if (found && !id && found.conversationId) void router.replace(`/chat/${found.conversationId}`)
+  if (!found && id) void open(chosen, id)
+  // A finished reply nobody saw: show it, and bring it up to date with the stored conversation.
+  else if (found && !found.busy && !found.error && !found.interrupted) void reload(chosen)
+  return chosen
+}
+
+function switchTo(next: Thread) {
+  store.leave(thread.value, false)
+  store.show(next)
+  thread.value = next
 }
 
 function newChat() {
-  reset()
+  switchTo(store.newThread())
   if (routeId.value) void router.push('/chat')
 }
 
-function empty(): Pick<Message, 'steps' | 'artifacts' | 'widgets' | 'apps' | 'inputs' | 'reasoning' | 'reasoningOpen'> {
-  return { steps: [], artifacts: [], widgets: [], apps: [], inputs: [], reasoning: '', reasoningOpen: false }
+function apply(target: Thread, detail: Schemas['ConversationDetail']) {
+  target.conversation = detail.conversation
+  target.messages = detail.entries.flatMap(toMessages)
+  const last = detail.entries.at(-1)
+  target.awaitingAnswer = detail.conversation.canContinue && last?.kind === 'turn' && last.continueConversation === true
+  target.opening = 'idle'
+  target.version++
+}
+
+async function fetchDetail(id: string) {
+  return api.call((client) => client.GET('/api/v1/conversations/{id}', { params: { path: { id } } }))
+}
+
+async function open(target: Thread, id: string) {
+  target.opening = 'loading'
+  atEnd = true
+  const result = await fetchDetail(id)
+  if (result.error || !result.data) {
+    const notFound = result.error?.kind === 'problem' && result.error.status === 404
+    target.opening = notFound ? 'notFound' : 'error'
+    target.openError = result.error ?? null
+    return
+  }
+  apply(target, result.data)
+}
+
+/** Loads the open conversation again in the background (after a reconnect of the live stream). */
+async function reload(target = thread.value) {
+  const id = target.conversationId
+  if (!id || target.busy || target.opening !== 'idle') return
+  const result = await fetchDetail(id)
+  if (!target.busy && result.data) apply(target, result.data)
+}
+
+watch(routeId, (id) => {
+  if (id === thread.value.conversationId) return
+  const found = id ? store.find(id) : undefined
+  const next = found ?? store.newThread(id)
+  atEnd = true
+  switchTo(next)
+  if (!found && id) void open(next, id)
+})
+
+useLiveEvent('conversations', 'conversation.result', (result) => {
+  const target = thread.value
+  if (result.sessionId !== target.conversationId || target.messages.some((message) => message.taskId === result.taskId)) return
+  target.messages.push({ id: nextMessageId(), role: 'assistant', text: result.body, ...empty(), taskId: result.taskId })
+  target.version++
+})
+useLiveReconnect(() => void reload())
+
+// The conversation gets its own URL with its first turn; the history shows it first.
+watch(
+  () => [thread.value, thread.value.completed] as const,
+  ([current, completed], [previous, before]) => {
+    if (current !== previous || completed === before || !current.conversationId) return
+    if (routeId.value !== current.conversationId) void router.replace(`/chat/${current.conversationId}`)
+    list.value?.refresh()
+  },
+)
+
+// Drafts are kept per conversation; a new chat's draft moves along when the conversation gets its id.
+let draftOwner = { thread: thread.value, id: thread.value.conversationId }
+draft.value = readDraft(draftOwner.id)
+watch(draft, (text) => writeDraft(thread.value.conversationId, text), { flush: 'sync' })
+watch(
+  () => [thread.value, thread.value.conversationId] as const,
+  ([current, id]) => {
+    const before = draftOwner
+    draftOwner = { thread: current, id }
+    if (current !== before.thread) draft.value = readDraft(id)
+    else if (id !== before.id) {
+      writeDraft(before.id, '')
+      writeDraft(id, draft.value)
+    }
+  },
+)
+watch(
+  () => thread.value.returned,
+  () => (draft.value = readDraft(thread.value.conversationId)),
+)
+
+// The reply is followed only while the user is at the end of the page; everything, confirm bar included, is then in view.
+let lastTop = 0
+function onScroll() {
+  const root = document.documentElement
+  const top = root.scrollTop
+  if (root.scrollHeight - top - root.clientHeight <= 48) atEnd = true
+  else if (top < lastTop) atEnd = false
+  lastTop = top
+}
+window.addEventListener('scroll', onScroll, { passive: true })
+
+async function followEnd() {
+  await nextTick()
+  if (atEnd) document.documentElement.scrollTop = document.documentElement.scrollHeight
+}
+watch(() => [thread.value, thread.value.version, thread.value.opening] as const, followEnd, { immediate: true })
+// Images, widgets and forms load after the text and move the end.
+const chat = ref<HTMLElement | null>(null)
+const resizing = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => void followEnd())
+onMounted(() => chat.value && resizing?.observe(chat.value))
+
+onBeforeUnmount(() => {
+  window.removeEventListener('scroll', onScroll)
+  resizing?.disconnect()
+  store.leave(thread.value, true)
+})
+
+function send(text = draft.value.trim()) {
+  if (!text || thread.value.busy) return
+  draft.value = ''
+  atEnd = true
+  void store.send(thread.value, text)
+}
+
+async function copy(message: Message) {
+  try {
+    await navigator.clipboard.writeText(message.text)
+    toasts.show(t('chat.copied'))
+  } catch (cause) {
+    console.error(cause)
+    toasts.show(t('chat.copyFailed'))
+  }
+}
+
+function onKeydown(event: KeyboardEvent) {
+  // On a touch keyboard Enter adds a line; the send button sends.
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !touch.value) {
+    event.preventDefault()
+    send()
+  }
 }
 
 /** No event of the reply arrived yet: the only time "Thinking…" shows. */
@@ -119,201 +209,21 @@ function waiting(message: Message) {
   return !message.text && !message.reasoning && message.steps.length === 0 && message.artifacts.length === 0 && message.widgets.length === 0 && message.apps.length === 0 && message.inputs.length === 0
 }
 
-function toMessages(entry: Entry): Message[] {
-  if (entry.kind === 'backgroundResult') return [{ id: nextId++, role: 'assistant', text: entry.body, ...empty(), taskId: entry.taskId }]
-  if (entry.kind !== 'turn') return []
-  const turn = entry
-  const result: Message[] = []
-  if (turn.input) {
-    const spoken = turn.inputMode === 'voice' ? (turn.satelliteId ? satelliteName(turn.satelliteId) : (turn.areaId ?? '')) : undefined
-    result.push({ id: nextId++, role: 'user', text: turn.input, ...empty(), spoken })
-  }
-  result.push({
-    id: nextId++,
-    role: 'assistant',
-    text: turn.reply ?? '',
-    ...empty(),
-    steps: turn.tools.map((step, index) => ({ kind: 'tool', id: `${turn.runId}-${index}`, ...step })),
-    reasoning: turn.reasoning ?? '',
-    reasoningWithheld: turn.reasoningWithheld,
-    cutOff: turn.cutOff,
-    artifacts: [...turn.artifacts],
-    widgets: (turn.widgets ?? []).map((widget) => ({ kind: widget.kind, toolCallId: widget.callId, data: widget.data })),
-    apps: (turn.apps ?? []).map((app) => ({ appId: app.appId, server: app.server, tool: app.tool, toolCallId: app.callId })),
-    noReply: turn.reply === null,
-    runId: turn.runId,
-    rating: turn.rating ?? null,
-  })
-  return result
+/** The reply that is still streaming. */
+function streaming(message: Message) {
+  return thread.value.busy && message === thread.value.messages[thread.value.messages.length - 1]
 }
-
-function apply(detail: Schemas['ConversationDetail']) {
-  conversation.value = detail.conversation
-  messages.value = detail.entries.flatMap(toMessages)
-  const last = detail.entries.at(-1)
-  awaitingAnswer.value = detail.conversation.canContinue && last?.kind === 'turn' && last.continueConversation === true
-  opening.value = 'idle'
-  void scrollToEnd()
-}
-
-async function fetchDetail(id: string) {
-  return api.call((client) => client.GET('/api/v1/conversations/{id}', { params: { path: { id } } }))
-}
-
-async function open(id: string) {
-  reset()
-  conversationId = id
-  opening.value = 'loading'
-  const result = await fetchDetail(id)
-  if (conversationId !== id) return
-  if (result.error || !result.data) {
-    const notFound = result.error?.kind === 'problem' && result.error.status === 404
-    opening.value = notFound ? 'notFound' : 'error'
-    openError.value = result.error ?? null
-    return
-  }
-  apply(result.data)
-}
-
-/** Loads the open conversation again in the background (after a reconnect of the live stream). */
-async function reload() {
-  const id = conversationId
-  if (!id || busy.value || opening.value !== 'idle') return
-  const result = await fetchDetail(id)
-  if (conversationId === id && !busy.value && result.data) apply(result.data)
-}
-
-watch(
-  routeId,
-  (id) => {
-    if (id === conversationId) return
-    if (id) void open(id)
-    else reset()
-  },
-  { immediate: true },
-)
-
-useLiveEvent('conversations', 'conversation.result', (result) => {
-  if (result.sessionId !== conversationId || messages.value.some((message) => message.taskId === result.taskId)) return
-  messages.value.push({ id: nextId++, role: 'assistant', text: result.body, ...empty(), taskId: result.taskId })
-  void scrollToEnd()
-})
-useLiveReconnect(() => void reload())
-
-async function scrollToEnd() {
-  await nextTick()
-  log.value?.lastElementChild?.scrollIntoView?.({ block: 'end' })
-}
-
-async function send(text = draft.value.trim()) {
-  if (!text || busy.value) return
-  draft.value = ''
-  error.value = null
-  interrupted.value = false
-  awaitingAnswer.value = false
-  messages.value.push({ id: nextId++, role: 'user', text, ...empty() })
-  const reply = reactive<Message>({ id: nextId++, role: 'assistant', text: '', ...empty() })
-  messages.value.push(reply)
-  void scrollToEnd()
-
-  const abort = (running = new AbortController())
-  busy.value = true
-  const result = await api.call((client) =>
-    client.POST('/api/v1/conversation/turns', {
-      body: { conversationId, text, inputMode: 'text', language: null, deviceId: null, satelliteId: null, areaId: null, haUserId: null, followupRef: null },
-      parseAs: 'stream',
-      signal: abort.signal,
-    }),
-  )
-  try {
-    if (result.error || !result.data) {
-      // Nothing reached Marshal: take the turn back and return the text to the composer.
-      if (abort.signal.aborted) return
-      messages.value.splice(-2, 2)
-      draft.value = text
-      error.value = result.error ?? { kind: 'unexpected', cause: 'empty stream' }
-      return
-    }
-    let afterTool = false
-    for await (const { event, data: payload } of readEvents(result.data as unknown as ReadableStream<Uint8Array>)) {
-      if (event === 'delta') {
-        // The reasoning folds away when the reply text starts; the user can open it again.
-        if (!reply.text) reply.reasoningOpen = false
-        reply.text += (JSON.parse(payload) as TurnDelta).text
-      } else if (event === 'reasoning') {
-        if (!reply.reasoning && !reply.text) reply.reasoningOpen = true
-        // A tool call ends one model call's reasoning; the next one starts a new paragraph, like reopened chats.
-        if (afterTool && reply.reasoning) reply.reasoning += '\n\n'
-        afterTool = false
-        reply.reasoning += (JSON.parse(payload) as TurnReasoning).text
-      } else if (event === 'tool') {
-        afterTool = true
-        applyTool(reply.steps, JSON.parse(payload) as TurnTool)
-      }
-      else if (event === 'status') {
-        const text = (JSON.parse(payload) as TurnStatus).text
-        live.value = text
-        reply.steps.push({ kind: 'status', text })
-      } else if (event === 'artifact') reply.artifacts.push(JSON.parse(payload) as TurnArtifact)
-      else if (event === 'widget') reply.widgets.push(JSON.parse(payload) as TurnWidget)
-      else if (event === 'app') reply.apps.push(JSON.parse(payload) as TurnApp)
-      else if (event === 'input_request') reply.inputs.push((JSON.parse(payload) as TurnInputRequest).id)
-      else if (event === 'error') {
-        const failed = JSON.parse(payload) as TurnError
-        error.value = { kind: 'problem', status: 500, code: failed.code, detail: failed.message, ...(failed.traceId ? { traceId: failed.traceId } : {}) }
-        break
-      } else if (event === 'final') {
-        const final = JSON.parse(payload) as TurnFinal
-        reply.text = final.speech
-        reply.cutOff = final.cutOff === true
-        conversationId = final.conversationId
-        awaitingAnswer.value = final.continueConversation
-        // The conversation gets its own URL with its first turn; the history shows it first.
-        if (routeId.value !== final.conversationId) void router.replace(`/chat/${final.conversationId}`)
-        list.value?.refresh()
-        void attachRun(reply, final.conversationId)
-      }
-      void scrollToEnd()
-    }
-  } catch (cause) {
-    if (!abort.signal.aborted) {
-      console.error(cause)
-      interrupted.value = true
-    }
-  } finally {
-    if (running === abort) {
-      running = null
-      busy.value = false
-      live.value = null
-    }
-  }
-}
-
-/** The final event carries no run id: the stored conversation's newest turn is the reply just finished. */
-async function attachRun(reply: Message, id: string) {
-  const result = await fetchDetail(id)
-  const last = result.data?.entries.filter((entry) => entry.kind === 'turn').at(-1)
-  if (last?.kind === 'turn' && conversationId === id) reply.runId = last.runId
-}
-
-function onKeydown(event: KeyboardEvent) {
-  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
-    event.preventDefault()
-    void send()
-  }
-}
-
-onBeforeUnmount(() => running?.abort())
 </script>
 
 <template>
   <div class="layout" :class="{ split: desktop }">
     <aside v-if="desktop" class="side" :aria-label="t('chat.history.title')">
       <h2 class="t-title-3 side-title">{{ t('chat.history.title') }}</h2>
-      <ConversationList ref="list" :active-id="conversation?.id ?? routeId" />
+      <ConversationList ref="list" :active-id="thread.conversation?.id ?? routeId" />
     </aside>
 
     <Page width="narrow" class="chat">
+      <div ref="chat" class="chat-body">
       <PageHeader :title="t('chat.title')" :subtitle="desktop ? t('chat.subtitle') : undefined">
         <template #actions>
           <AppButton v-if="!desktop" :icon="History" icon-only :label="t('chat.history.open')" to="/chat/history" data-test="history" />
@@ -321,9 +231,9 @@ onBeforeUnmount(() => running?.abort())
         </template>
       </PageHeader>
 
-      <LoadState v-if="opening === 'loading'" state="loading" />
+      <LoadState v-if="thread.opening === 'loading'" state="loading" />
       <LoadState
-        v-else-if="opening === 'notFound'"
+        v-else-if="thread.opening === 'notFound'"
         state="empty"
         :icon="SearchX"
         :title="t('chat.notFound.title')"
@@ -332,10 +242,10 @@ onBeforeUnmount(() => running?.abort())
       >
         <AppButton :icon="Plus" data-test="not-found-new-chat" @click="newChat">{{ t('chat.newChat') }}</AppButton>
       </LoadState>
-      <LoadState v-else-if="opening === 'error'" state="error" :title="t('chat.loadFailed')" :error="openError" @retry="routeId && open(routeId)" />
-      <LoadState v-else-if="messages.length === 0" state="empty" :icon="MessageSquare" :title="t('chat.empty.title')" :body="t('chat.empty.body')" />
-      <ol ref="log" class="thread" aria-live="polite">
-        <li v-for="message in messages" :key="message.id" class="message" :class="message.role" :data-role="message.role">
+      <LoadState v-else-if="thread.opening === 'error'" state="error" :title="t('chat.loadFailed')" :error="thread.openError" @retry="routeId && open(thread, routeId)" />
+      <LoadState v-else-if="thread.messages.length === 0" state="empty" :icon="MessageSquare" :title="t('chat.empty.title')" :body="t('chat.empty.body')" />
+      <ol class="thread">
+        <li v-for="message in thread.messages" :key="message.id" class="message" :class="message.role" :data-role="message.role">
           <template v-if="message.role === 'user'">
             <span v-if="message.spoken !== undefined" class="spoken" data-test="spoken">
               <AppIcon :icon="Mic" :size="14" />{{ [t('chat.spoken'), message.spoken].filter(Boolean).join(' · ') }}
@@ -350,46 +260,54 @@ onBeforeUnmount(() => running?.abort())
                 v-if="message.reasoning || message.reasoningWithheld"
                 v-model:open="message.reasoningOpen"
                 :text="message.reasoning"
-                :streaming="busy && message.reasoningOpen && !message.text && message === messages[messages.length - 1]"
+                :streaming="streaming(message) && message.reasoningOpen && !message.text"
                 :withheld="message.reasoningWithheld"
               />
               <ToolTimeline v-if="message.steps.length" :steps="message.steps" />
               <!-- eslint-disable-next-line vue/no-v-html -- rendered with HTML disabled and same-origin images only -->
               <div v-if="message.text" class="markdown" v-html="renderMarkdown(message.text)"></div>
-              <span v-else-if="busy && message === messages[messages.length - 1] && waiting(message)" class="thinking">{{ t('chat.thinking') }}</span>
+              <span v-else-if="streaming(message) && waiting(message)" class="thinking">{{ t('chat.thinking') }}</span>
+              <span v-else-if="message.stopped" class="thinking">{{ t('chat.stopped') }}</span>
               <span v-else-if="message.noReply" class="thinking">{{ t('chat.noReply') }}</span>
               <p v-if="message.cutOff" class="cut-off" data-test="cut-off">{{ t('chat.cutOff') }}</p>
               <ArtifactCard v-for="artifact in message.artifacts" :key="artifact.id" :artifact="artifact" />
               <ChatWidget v-for="widget in message.widgets" :key="widget.toolCallId" :widget="widget" />
               <AppHost v-for="app in message.apps" :key="app.appId" :app="app" />
               <InputRequestCard v-for="input in message.inputs" :key="input" :id="input" />
-              <RatingButtons v-if="message.runId && !(busy && message === messages[messages.length - 1])" :key="message.runId" :run-id="message.runId" :rating="message.rating" />
+              <p v-if="message.stopped && message.text" class="cut-off" data-test="stopped">{{ t('chat.stopped') }}</p>
+              <div v-if="!streaming(message) && (message.text || message.runId)" class="actions">
+                <AppButton v-if="message.text" size="sm" variant="ghost" :icon="Copy" icon-only :label="t('chat.copy')" data-test="copy" @click="copy(message)" />
+                <RatingButtons v-if="message.runId" :key="message.runId" :run-id="message.runId" :rating="message.rating" />
+              </div>
             </div>
           </template>
         </li>
       </ol>
 
-      <p v-if="live" role="status" class="sr-only">{{ live }}</p>
-      <Banner v-if="interrupted" tone="warning" :title="t('chat.interrupted')" />
-      <ErrorBanner v-if="error" :error="error" :title="t('chat.failed')" />
+      <p v-if="thread.live" role="status" class="sr-only">{{ thread.live }}</p>
+      <p class="sr-only" aria-live="polite" data-test="announce">{{ thread.announcement }}</p>
+      <Banner v-if="thread.interrupted" tone="warning" :title="t('chat.interrupted')" />
+      <ErrorBanner v-if="thread.error" :error="thread.error" :title="t('chat.failed')" />
 
-      <div v-if="opening === 'idle' && readOnly" class="dock read-only" data-test="read-only">
+      <div v-if="thread.opening === 'idle' && readOnly" class="dock read-only" data-test="read-only">
         <span>{{ readOnlyNote }}</span>
         <AppButton size="sm" variant="primary" :icon="Plus" data-test="read-only-new-chat" @click="newChat">{{ t('chat.newChat') }}</AppButton>
       </div>
-      <div v-else-if="opening === 'idle'" class="dock">
-        <div v-if="awaitingAnswer" class="answer" data-test="awaiting-answer">
+      <div v-else-if="thread.opening === 'idle'" class="dock">
+        <div v-if="thread.awaitingAnswer" class="answer" data-test="awaiting-answer">
           <span>{{ t('chat.awaiting') }}</span>
           <span class="quick">
-            <AppButton size="sm" data-test="no" :disabled="busy" @click="send(t('chat.no'))">{{ t('chat.no') }}</AppButton>
-            <AppButton size="sm" variant="primary" data-test="yes" :disabled="busy" @click="send(t('chat.yes'))">{{ t('chat.yes') }}</AppButton>
+            <AppButton size="sm" data-test="no" :disabled="thread.busy" @click="send(t('chat.no'))">{{ t('chat.no') }}</AppButton>
+            <AppButton size="sm" variant="primary" data-test="yes" :disabled="thread.busy" @click="send(t('chat.yes'))">{{ t('chat.yes') }}</AppButton>
           </span>
         </div>
         <form class="composer" @submit.prevent="send()">
           <label class="sr-only" for="chat-message">{{ t('chat.message') }}</label>
           <textarea id="chat-message" v-model="draft" rows="1" :placeholder="t('chat.placeholder')" @keydown="onKeydown"></textarea>
-          <AppButton type="submit" variant="primary" :icon="ArrowUp" icon-only :label="t('chat.send')" :loading="busy" :disabled="!draft.trim()" />
+          <AppButton v-if="thread.busy" :icon="Square" icon-only :label="t('chat.stop')" data-test="stop" @click="store.stop(thread)" />
+          <AppButton v-else type="submit" variant="primary" :icon="ArrowUp" icon-only :label="t('chat.send')" :disabled="!draft.trim()" />
         </form>
+      </div>
       </div>
     </Page>
   </div>
@@ -425,6 +343,18 @@ onBeforeUnmount(() => running?.abort())
   .chat {
     min-height: 100dvh;
   }
+}
+/* The page's own column, wrapped so its size can be watched. */
+.chat-body {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  gap: inherit;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
 }
 .thread {
   display: flex;
@@ -510,11 +440,17 @@ onBeforeUnmount(() => running?.abort())
 }
 .dock {
   position: sticky;
-  bottom: var(--space-4);
+  /* On phones the tab bar covers the bottom edge. */
+  bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom) + var(--space-2));
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
   margin-top: auto;
+}
+@media (min-width: 900px) {
+  .dock {
+    bottom: var(--space-4);
+  }
 }
 .answer {
   display: flex;

@@ -18,6 +18,8 @@ When a background run calls a confirm-tier tool, Marshal freezes the call (tool,
 
 On approval the server executes exactly the frozen action and resumes the task with a payload that contains the decision and the result. On rejection or expiry the task resumes with `rejected` (expiry adds `reason: expired`). The model never executes an approved action itself.
 
+The action runs with the [tool policy](scheduled-tasks.md) of the task that asked. Once your decision is stored, you can close the browser: the action finishes and the task resumes. If the action fails unexpectedly, the task resumes with `failed`. If Marshal stops before the task got the outcome, the task resumes after the start with a note that the result is unknown; the action is never run again. Answers to input requests behave the same way.
+
 Why you are asked appears verbatim in the push and in the queue, for example:
 
 - `This needs your confirmation: <action>.` (a rule in `risk.yaml`, see [risk rules](../risk-rules.md))

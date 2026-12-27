@@ -63,7 +63,7 @@ public sealed class EfMcpToolPinsTests
         var pins = new EfMcpToolPins(database.Factory);
         await pins.SaveAsync([Pin("search") with { Fingerprint = "f2", State = ToolPinState.Pending, PreviousDefinitionJson = "{}" }], Ct);
 
-        Result<McpToolPin> decided = await pins.DecideAsync("paperless", "search", approve: true, TestExecutionContext.OwnerA, _now, Ct);
+        Result<McpToolPin> decided = await pins.DecideAsync("paperless", "search", approve: true, fingerprint: null, TestExecutionContext.OwnerA, _now, Ct);
 
         Assert.Equal((ToolPinState.Approved, "f2", null, TestExecutionContext.OwnerA, _now), (decided.Value.State, decided.Value.ApprovedFingerprint, decided.Value.PreviousDefinitionJson, decided.Value.DecidedBy, decided.Value.DecidedAt));
         Assert.Empty(await pins.ListPendingAsync(Ct));
@@ -76,7 +76,7 @@ public sealed class EfMcpToolPinsTests
         var pins = new EfMcpToolPins(database.Factory);
         await pins.SaveAsync([Pin("search") with { Fingerprint = "f2", State = ToolPinState.Pending }], Ct);
 
-        Result<McpToolPin> decided = await pins.DecideAsync("paperless", "search", approve: false, TestExecutionContext.OwnerA, _now, Ct);
+        Result<McpToolPin> decided = await pins.DecideAsync("paperless", "search", approve: false, fingerprint: null, TestExecutionContext.OwnerA, _now, Ct);
 
         Assert.Equal((ToolPinState.Rejected, "f1"), (decided.Value.State, decided.Value.ApprovedFingerprint));
     }
@@ -88,8 +88,23 @@ public sealed class EfMcpToolPinsTests
         var pins = new EfMcpToolPins(database.Factory);
         await pins.SaveAsync([Pin("search")], Ct);
 
-        Assert.Equal("mcp.pin_not_pending", (await pins.DecideAsync("paperless", "search", true, TestExecutionContext.OwnerA, _now, Ct)).Error.Code);
-        Assert.Equal("mcp.pin_not_found", (await pins.DecideAsync("paperless", "nothing", true, TestExecutionContext.OwnerA, _now, Ct)).Error.Code);
+        Assert.Equal("mcp.pin_not_pending", (await pins.DecideAsync("paperless", "search", true, null, TestExecutionContext.OwnerA, _now, Ct)).Error.Code);
+        Assert.Equal("mcp.pin_not_found", (await pins.DecideAsync("paperless", "nothing", true, null, TestExecutionContext.OwnerA, _now, Ct)).Error.Code);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Decide_AnotherDefinitionWaitsByNow_FailsAndStaysPending(bool approve)
+    {
+        await using TestDatabase database = await TestDatabase.CreateAsync();
+        var pins = new EfMcpToolPins(database.Factory);
+        await pins.SaveAsync([Pin("search") with { Fingerprint = "f3", State = ToolPinState.Pending }], Ct);
+
+        Result<McpToolPin> decided = await pins.DecideAsync("paperless", "search", approve, fingerprint: "f2", TestExecutionContext.OwnerA, _now, Ct);
+
+        Assert.Equal(("mcp.tool_changed", ErrorType.Conflict), (decided.Error.Code, decided.Error.Type));
+        Assert.Equal(ToolPinState.Pending, Assert.Single(await pins.ListPendingAsync(Ct)).State);
     }
 
     [Fact]

@@ -5,9 +5,11 @@ import { useI18n } from 'vue-i18n'
 import { useApi } from '../api/inject'
 import { useLoad } from '../api/useLoad'
 import { useFormat } from '../i18n/locale'
-import ApprovalTicket, { type TicketResult } from '../inbox/ApprovalTicket.vue'
+import ApprovalTicket from '../inbox/ApprovalTicket.vue'
+import { ticketMessages, type TicketResult } from '../inbox/ticketResult'
 import NotificationRow from '../inbox/NotificationRow.vue'
-import { useLiveEvent } from '../live/liveEvents'
+import { useInboxUpdates } from '../inbox/useInboxUpdates'
+import { useLiveEvent, useLiveReconnect } from '../live/liveEvents'
 import PrinterCard from '../printers/PrinterCard.vue'
 import { needsAttention, printerStatus } from '../printers/printerStatus'
 import { usePrinters } from '../printers/usePrinters'
@@ -40,10 +42,13 @@ const maintenance = useLoad(() => api.call((client) => client.GET('/api/v1/maint
 const cost = useLoad(() => api.call((client) => client.GET('/api/v1/cost')), { isEmpty: () => false })
 
 useLiveEvent('tasks', 'task.changed', () => tasks.refresh())
-useLiveEvent('notifications', 'notification.created', () => notifications.refresh())
 useLiveEvent('runs', 'run.completed', () => {
   runs.refresh()
   cost.refresh()
+})
+useInboxUpdates({ waiting: () => approvals.refresh(), proposed: () => {}, notifications: () => notifications.refresh() })
+useLiveReconnect(() => {
+  for (const load of [tasks, runs, cost, maintenance]) load.refresh()
 })
 
 const sortedPrinters = computed(() => [...printers.value].sort((a, b) => Number(needsAttention(printerStatus(b))) - Number(needsAttention(printerStatus(a)))))
@@ -59,7 +64,7 @@ const optional: Partial<Record<Block, { state: { value: string } }>> = { approva
 const visible = (block: Block) => optional[block]?.state.value !== 'empty'
 
 function decided(result: TicketResult) {
-  toasts.show(t(result === 'approved' ? 'inbox.ticket.approved' : result === 'rejected' ? 'inbox.ticket.rejected' : 'inbox.ticket.expiredResult'))
+  toasts.show(t(ticketMessages[result]))
   approvals.refresh()
 }
 </script>

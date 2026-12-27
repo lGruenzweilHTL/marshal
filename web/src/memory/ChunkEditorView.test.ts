@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import ChunkEditorView from './ChunkEditorView.vue'
 import { chunk, project, projectId } from './fixtures'
-import { FakeServer } from '../testing/fakeServer'
+import { FakeServer, json } from '../testing/fakeServer'
 import { me, mountOptions } from '../testing/mountApp'
 
 const id = 'AAAAAAAAAAAAAAAAAAAAAAAAAA'
@@ -249,5 +249,70 @@ describe('ChunkEditorView', () => {
     const { wrapper } = await mountEditor(fake)
 
     expect(wrapper.text()).toContain('This memory chunk does not exist.')
+  })
+})
+
+describe('ChunkEditorView unsaved changes', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    document.body.innerHTML = ''
+  })
+
+  const content = (wrapper: Awaited<ReturnType<typeof mountEditor>>['wrapper']) => wrapper.get<HTMLTextAreaElement>('textarea[name="content"]')
+
+  it('keeps an unsaved edit when Pin is toggled', async () => {
+    let pinned = false
+    const fake = server()
+      .handle('GET', `/api/v1/memory/chunks/${id}`, () => json(200, { ...detail, chunk: chunk({ pinned }) }))
+      .handle('PUT', `/api/v1/memory/chunks/${id}/pin`, () => {
+        pinned = true
+        return json(204)
+      })
+    const { wrapper } = await mountEditor(fake)
+    await content(wrapper).setValue('My edit.')
+
+    await wrapper.get('[data-test="pin"] input').setValue(true)
+    await settle()
+
+    expect(content(wrapper).element.value).toBe('My edit.')
+    expect((wrapper.get('[data-test="pin"] input').element as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('asks before leaving with an edit, and stays when cancelled', async () => {
+    const { wrapper, router } = await mountEditor(server())
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await content(wrapper).setValue('My edit.')
+
+    await router.push('/memory')
+
+    expect(confirm).toHaveBeenCalled()
+    expect(router.currentRoute.value.path).toBe(`/memory/chunks/${id}`)
+  })
+
+  it('does not ask without an edit, or after creating', async () => {
+    const fake = server().on('POST', '/api/v1/memory/chunks', 201, { id, outcome: 'created' })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const { wrapper, router } = await mountEditor(fake, '/memory/new')
+    await wrapper.get('input[name="title"]').setValue('New')
+    await content(wrapper).setValue('Text.')
+
+    await wrapper.get('[data-test="chunk"]').trigger('submit')
+    await settle()
+
+    expect(router.currentRoute.value.path).toBe(`/memory/chunks/${id}`)
+    await router.push('/memory')
+    expect(confirm).not.toHaveBeenCalled()
+  })
+})
+
+describe('ChunkEditorView links', () => {
+  afterEach(() => (document.body.innerHTML = ''))
+
+  it('shows the title of a linked chunk, not its id', async () => {
+    const { wrapper } = await mountEditor(server())
+
+    const edge = wrapper.get('[data-test="edge"]')
+    expect(edge.text()).toContain('Neighbour 1')
+    expect(edge.text()).not.toContain('PPPPPPPPPPPPPPPPPPPPPPPPPP')
   })
 })

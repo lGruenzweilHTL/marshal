@@ -23,11 +23,11 @@ public sealed partial class McpToolPinner(
     IUserProfileProvider? profiles,
     ILogger<McpToolPinner> logger)
 {
-    private readonly ConcurrentDictionary<(string Server, string Tool), ToolPinState> _states = new();
+    private readonly ConcurrentDictionary<(string Server, string Tool), (ToolPinState State, string Fingerprint)> _states = new();
 
     /// <summary>Current decision for a tool; tools this pinner has not seen are pending.</summary>
     public ToolPinState StateOf(string serverId, string toolName) =>
-        _states.GetValueOrDefault((serverId, toolName), ToolPinState.Pending);
+        _states.TryGetValue((serverId, toolName), out (ToolPinState State, string Fingerprint) known) ? known.State : ToolPinState.Pending;
 
     /// <summary>Compares a discovery with the pins, stores changes and notifies the owner about newly waiting tools.</summary>
     public async Task ApplyAsync(string serverId, IReadOnlyList<Tool> tools, CancellationToken cancellationToken)
@@ -49,7 +49,7 @@ public sealed partial class McpToolPinner(
                     waiting++;
             }
 
-            _states[(serverId, tool.Name)] = (next ?? pin)!.State;
+            _states[(serverId, tool.Name)] = ((next ?? pin)!.State, definition.Fingerprint);
         }
 
         await pins.SaveAsync(changed, cancellationToken);
@@ -58,11 +58,15 @@ public sealed partial class McpToolPinner(
     }
 
     /// <summary>Approves or rejects a waiting tool; effective for the next turn.</summary>
-    public async Task<Result<McpToolPin>> DecideAsync(string serverId, string toolName, bool approve, OwnerId actor, CancellationToken cancellationToken)
+    public async Task<Result<McpToolPin>> DecideAsync(string serverId, string toolName, bool approve, string? fingerprint, OwnerId actor, CancellationToken cancellationToken)
     {
-        Result<McpToolPin> decided = await pins.DecideAsync(serverId, toolName, approve, actor, time.GetUtcNow(), cancellationToken);
+        Result<McpToolPin> decided = await pins.DecideAsync(serverId, toolName, approve, fingerprint, actor, time.GetUtcNow(), cancellationToken);
         if (decided.IsSuccess)
-            _states[(serverId, toolName)] = decided.Value.State;
+        {
+            (ToolPinState State, string Fingerprint) stored = (decided.Value.State, decided.Value.Fingerprint);
+            // A listing that already saw a newer definition keeps its state.
+            _states.AddOrUpdate((serverId, toolName), stored, (_, seen) => seen.Fingerprint == stored.Fingerprint ? stored : seen);
+        }
 
         return decided;
     }

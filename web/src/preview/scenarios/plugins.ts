@@ -1,5 +1,5 @@
 import type { Schemas } from '../../api/client'
-import { json, type FakeServer } from '../../testing/fakeServer'
+import { json, type FakeServer } from '../../testing/fakeServer.ts'
 import type { ScenarioName } from './index'
 
 type Plugin = Schemas['PluginInfo']

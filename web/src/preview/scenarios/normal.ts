@@ -1,6 +1,6 @@
 import type { Schemas } from '../../api/client'
 import type { Fixtures, GetData } from './fixtures'
-import { detailOf, plugins } from './plugins'
+import { detailOf, plugins } from './plugins.ts'
 
 /** The instant the sample data is written around; the preview moves every timestamp by `now - anchor`. */
 export const anchor = Date.parse('2026-10-01T09:00:00Z')
@@ -942,6 +942,7 @@ export const normal = {
     { name: 'authentik', type: 'oidc', displayName: 'Authentik' },
   ],
   '/api/v1/auth/local/setup': { available: false },
+  '/api/v1/auth/local/passkeys': [{ id: 'preview-passkey', name: 'Phone', createdAt: at(-60 * 24 * 30) }],
   '/api/v1/approvals': approvals,
   '/api/v1/approvals/inputs': inputRequests,
   '/api/v1/approvals/inputs/{id}': inputRequests[0]!,
@@ -958,6 +959,7 @@ export const normal = {
         inputSchema: { type: 'object', properties: { name: { type: 'string' } } },
       },
       firstSeen: at(-20),
+      fingerprint: 'preview-hass-turn-off',
     },
   ],
   '/api/v1/proposals': proposals,

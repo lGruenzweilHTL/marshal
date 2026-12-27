@@ -66,7 +66,7 @@ The error names the file and key but never the value. Secret values are write-on
 
 ### Sandboxed executor host
 
-Coding sessions run on `Marshal.ExecutorHost`, a separate service on another host, VM, rootless Docker or Sysbox. Marshal calls it over HTTP with a scoped token and never accesses a Docker socket. The host runs Claude Code in a throwaway container with a git worktree per task and a network you limit. Code changes come back as proposals that you merge in the web UI only; voice can only announce that a review is ready. Merging happens on the host, without pushing. Files the session uploads become tainted artifacts. See [executor host](../installation/executor-host.md).
+Coding sessions run on `Marshal.ExecutorHost`, a separate service on another host, VM, rootless Docker or Sysbox. Marshal calls it over HTTP with a scoped token and never accesses a Docker socket. The host runs Claude Code in a throwaway container with its own clone per task (never your repository or its git directory), no privileges, memory and process limits and a network you limit. The host never runs git with anything the container wrote as configuration. Code changes come back as proposals that you merge in the web UI only; voice can only announce that a review is ready. Merging happens on the host, without pushing. Files the session uploads become tainted artifacts. See [executor host](../installation/executor-host.md).
 
 ### Plugins are approved and sandboxed
 

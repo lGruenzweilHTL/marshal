@@ -66,6 +66,8 @@ const create = useSubmit(async () => {
 }
 .grid {
   display: grid;
+  /* Without the zero minimum, one long alias chip widens the column past the phone. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
 }
 .grid.two {

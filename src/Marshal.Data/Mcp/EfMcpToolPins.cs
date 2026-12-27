@@ -50,7 +50,7 @@ public sealed class EfMcpToolPins(IDbContextFactory<MarshalDbContext> contexts) 
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task<Result<McpToolPin>> DecideAsync(string serverId, string toolName, bool approve, OwnerId actor, DateTimeOffset at, CancellationToken cancellationToken)
+    public async Task<Result<McpToolPin>> DecideAsync(string serverId, string toolName, bool approve, string? fingerprint, OwnerId actor, DateTimeOffset at, CancellationToken cancellationToken)
     {
         await using MarshalDbContext db = await contexts.CreateDbContextAsync(cancellationToken);
         McpToolPinRow? row = await db.McpToolPins.SingleOrDefaultAsync(row => row.ServerId == serverId && row.ToolName == toolName, cancellationToken);
@@ -59,6 +59,10 @@ public sealed class EfMcpToolPins(IDbContextFactory<MarshalDbContext> contexts) 
 
         if (row.State != ToolPinState.Pending)
             return new Error("mcp.pin_not_pending", $"Tool {toolName} of MCP server {serverId} is not waiting for approval.", ErrorType.Conflict);
+
+        Error changed = new("mcp.tool_changed", $"Tool {toolName} of MCP server {serverId} changed after it was reviewed. Look at it again.", ErrorType.Conflict);
+        if (fingerprint is not null && row.Fingerprint != fingerprint)
+            return changed;
 
         row.State = approve ? ToolPinState.Approved : ToolPinState.Rejected;
         if (approve)
@@ -69,7 +73,16 @@ public sealed class EfMcpToolPins(IDbContextFactory<MarshalDbContext> contexts) 
 
         row.DecidedAt = at;
         row.DecidedBy = actor;
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // A re-listing stored another definition between the read and this write.
+            return changed;
+        }
+
         return ToPin(row);
     }
 

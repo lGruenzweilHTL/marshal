@@ -18,6 +18,8 @@ Ruft ein Durchlauf im Hintergrund ein Werkzeug der Bestätigungsstufe auf, frier
 
 Bei einer Freigabe führt der Server genau die eingefrorene Aktion aus und setzt die Aufgabe mit Nutzdaten fort, die Entscheidung und Ergebnis enthalten. Bei Ablehnung oder Ablauf geht die Aufgabe mit `rejected` weiter (ein Ablauf ergänzt `reason: expired`). Das Modell führt eine freigegebene Aktion nie selbst aus.
 
+Die Aktion läuft mit der [Werkzeugrichtlinie](scheduled-tasks.md) der Aufgabe, die gefragt hat. Ist deine Entscheidung gespeichert, kannst du den Browser schließen: Die Aktion läuft zu Ende, und die Aufgabe geht weiter. Scheitert die Aktion unerwartet, geht die Aufgabe mit `failed` weiter. Stoppt Marshal, bevor die Aufgabe das Ergebnis bekommen hat, geht sie nach dem Start mit dem Hinweis weiter, dass das Ergebnis unbekannt ist; die Aktion wird nie noch einmal ausgeführt. Antworten auf Eingabeanfragen verhalten sich genauso.
+
 Warum du gefragt wirst, steht wörtlich im Push und in der Warteschlange, zum Beispiel:
 
 - `This needs your confirmation: <action>.` (eine Regel in `risk.yaml`, siehe [Risikoregeln](../risk-rules.md))

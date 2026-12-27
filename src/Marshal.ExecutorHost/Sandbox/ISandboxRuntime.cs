@@ -11,7 +11,6 @@ public interface ISandboxRuntime
 
 /// <summary>One sandbox run.</summary>
 /// <param name="Name">Container name.</param>
-/// <param name="WorkDirectory">The session's worktree (mounted at the same path).</param>
-/// <param name="GitDirectory">The repository's <c>.git</c> directory the worktree points to (mounted at the same path).</param>
+/// <param name="WorkDirectory">The session's clone, the only directory the sandbox sees (mounted at the same path).</param>
 /// <param name="Prompt">The task for Claude Code.</param>
-public sealed record SandboxRun(string Name, string WorkDirectory, string GitDirectory, string Prompt);
+public sealed record SandboxRun(string Name, string WorkDirectory, string Prompt);

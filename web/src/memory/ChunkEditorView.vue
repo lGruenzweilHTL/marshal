@@ -7,6 +7,7 @@ import type { Schemas } from '../api/client'
 import { useApi } from '../api/inject'
 import { useLoad } from '../api/useLoad'
 import { useSubmit } from '../api/useSubmit'
+import { useUnsavedChanges } from '../layout/useUnsavedChanges'
 import { useFormat } from '../i18n/locale'
 import {
   AppButton,
@@ -83,9 +84,24 @@ const chunk = computed(() => detail.data.value?.chunk ?? null)
 const deleted = computed(() => chunk.value?.deletedAt != null)
 const closed = computed(() => isClosed(chunk.value?.validTo))
 
+// What each form showed before the user touched it. A reload (Pin, save) only replaces the fields left as they were.
+const formBase = emptyDraft()
+const replacementBase = emptyDraft()
+function adopt(draft: Draft, base: Draft, next: Draft) {
+  for (const key of Object.keys(next) as (keyof Draft)[]) if (draft[key] === base[key]) Object.assign(draft, { [key]: next[key] })
+  Object.assign(base, next)
+}
+const changed = (draft: Draft, base: Draft) => (Object.keys(base) as (keyof Draft)[]).some((key) => draft[key] !== base[key])
+/** Takes the forms as they are as saved, so leaving does not ask. */
+const settle = () => {
+  Object.assign(formBase, form)
+  Object.assign(replacementBase, replacement)
+}
+useUnsavedChanges(() => changed(form, formBase) || changed(replacement, replacementBase))
+
 watch(chunk, (value) => {
   if (!value) return
-  Object.assign(form, {
+  const next: Draft = {
     scope: value.scope,
     projectId: value.projectId ?? '',
     type: value.type,
@@ -95,14 +111,15 @@ watch(chunk, (value) => {
     sourceRef: value.sourceRef ?? '',
     validFrom: toLocalInput(value.validFrom),
     validTo: toLocalInput(value.validTo),
-  })
+  }
+  adopt(form, formBase, next)
   // A replacement starts its own valid time.
-  Object.assign(replacement, form, { validFrom: '', validTo: '' })
+  adopt(replacement, replacementBase, { ...next, validFrom: '', validTo: '' })
 })
 watch(id, () => {
   saved.value = null
   superseding.value = false
-  if (!id.value) Object.assign(form, emptyDraft())
+  for (const draft of [form, formBase, replacement, replacementBase]) Object.assign(draft, emptyDraft())
   detail.retry()
   history.retry()
 })
@@ -135,9 +152,13 @@ function validTimeEdit(): Pick<Schemas['ChunkEditRequest'], 'validFrom' | 'valid
 
 const save = useSubmit(async () => {
   saved.value = null
+  const sent: Draft = { ...form }
   if (!id.value) {
     const result = await api.call((client) => client.POST('/api/v1/memory/chunks', { body: body(form) }))
-    if (result.data) await router.push(`/memory/chunks/${result.data.id}`)
+    if (result.data) {
+      Object.assign(formBase, sent)
+      await router.push(`/memory/chunks/${result.data.id}`)
+    }
     return result
   }
   const result = await api.call((client) =>
@@ -145,6 +166,7 @@ const save = useSubmit(async () => {
   )
   if (result.data) {
     saved.value = result.data.outcome === 'unchanged' ? t('memory.editor.unchanged') : t('states.saved')
+    Object.assign(formBase, sent)
     detail.refresh()
     history.refresh()
   }
@@ -160,15 +182,30 @@ const pinned = computed({ get: () => chunk.value?.pinned ?? false, set: (value: 
 
 const supersede = useSubmit(async () => {
   const result = await api.call((client) => client.POST('/api/v1/memory/chunks/{id}/supersede', { ...path(), body: body(replacement) }))
-  if (result.data) await router.push(`/memory/chunks/${result.data.id}`)
+  if (result.data) {
+    // Only the replacement is stored; unsaved edits of the old chunk would be lost, so leaving still asks about them.
+    Object.assign(replacementBase, replacement)
+    await router.push(`/memory/chunks/${result.data.id}`)
+  }
   return result
 })
 
 const remove = useSubmit(async () => {
   const result = await api.call((client) => client.DELETE('/api/v1/memory/chunks/{id}', path()))
-  if (!result.error) await router.push('/memory')
+  if (!result.error) {
+    settle()
+    await router.push('/memory')
+  }
   return result
 })
+
+// Links name chunks by id; titles come from the graph beside them and, for predecessors, from the history.
+const graphTitles = shallowRef<Record<string, string>>({})
+const titles = computed<Record<string, string>>(() => ({
+  ...Object.fromEntries((history.data.value ?? []).map((entry) => [entry.chunkId, entry.title])),
+  ...graphTitles.value,
+}))
+const linked = (edge: Schemas['MemoryEdge']) => (edge.from === id.value ? edge.to : edge.from)
 
 const projectOptions = computed(() => projects.data.value ?? [])
 </script>
@@ -288,14 +325,14 @@ const projectOptions = computed(() => projects.data.value ?? [])
             </LoadBoundary>
           </Section>
           <Section v-if="detail.data.value?.edges.length" :title="t('memory.editor.links')">
-            <LocalGraph v-if="id" :chunk-id="id" />
+            <LocalGraph v-if="id" :chunk-id="id" @titles="graphTitles = $event" />
             <ListCard>
               <ListRow
                 v-for="edge in detail.data.value.edges"
                 :key="`${edge.from}/${edge.kind}/${edge.to}`"
                 data-test="edge"
-                :to="`/memory/chunks/${edge.from === id ? edge.to : edge.from}`"
-                :title="edge.from === id ? edge.to : edge.from"
+                :to="`/memory/chunks/${linked(edge)}`"
+                :title="titles[linked(edge)] ?? linked(edge)"
                 :subtitle="edge.from === id ? t(`memory.editor.edge.${edge.kind}`) : t('memory.editor.incoming', { kind: t(`memory.editor.edge.${edge.kind}`) })"
               >
                 <template #lead><IconTile :icon="Link2" /></template>

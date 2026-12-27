@@ -316,6 +316,10 @@ namespace Marshal.Data.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("reasons");
 
+                    b.Property<bool>("ResumePending")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("resume_pending");
+
                     b.Property<Guid?>("RunId")
                         .HasColumnType("TEXT")
                         .HasColumnName("run_id");
@@ -351,6 +355,10 @@ namespace Marshal.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT")
                         .HasColumnName("tool");
+
+                    b.Property<string>("ToolFingerprint")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("tool_fingerprint");
 
                     b.HasKey("Id")
                         .HasName("pk_pending_actions");
@@ -1123,6 +1131,10 @@ namespace Marshal.Data.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("requested_schema");
 
+                    b.Property<bool>("ResumePending")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("resume_pending");
+
                     b.Property<Guid?>("RunId")
                         .HasColumnType("TEXT")
                         .HasColumnName("run_id");
@@ -1162,6 +1174,10 @@ namespace Marshal.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT")
                         .HasColumnName("tool");
+
+                    b.Property<string>("ToolFingerprint")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("tool_fingerprint");
 
                     b.Property<string>("Url")
                         .HasColumnType("TEXT")
@@ -1407,6 +1423,7 @@ namespace Marshal.Data.Migrations
                         .HasColumnName("decided_by");
 
                     b.Property<string>("Fingerprint")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasColumnType("TEXT")
                         .HasColumnName("fingerprint");
@@ -2266,6 +2283,10 @@ namespace Marshal.Data.Migrations
                     b.Property<int>("Depth")
                         .HasColumnType("INTEGER")
                         .HasColumnName("depth");
+
+                    b.Property<bool>("Failing")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("failing");
 
                     b.Property<string>("Goal")
                         .IsRequired()

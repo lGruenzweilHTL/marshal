@@ -23,7 +23,6 @@ export const en = {
   line: 'Line {line}',
   restart: 'Saved. This change applies after a restart of Marshal.',
   reloadError: 'Saved, but the file did not load: {message}',
-  discard: 'Discard your unsaved changes?',
   blocked: {
     demo: 'Demo mode: the configuration cannot be changed. You can read and check files, but not save.',
     readOnly: 'The configuration directory is read-only. You can read and check files, but not save. Mount it writable to edit.',
@@ -147,7 +146,6 @@ export const de: Catalog<typeof en> = {
   line: 'Zeile {line}',
   restart: 'Gespeichert. Die Änderung gilt nach einem Neustart von Marshal.',
   reloadError: 'Gespeichert, aber die Datei wurde nicht geladen: {message}',
-  discard: 'Ungespeicherte Änderungen verwerfen?',
   blocked: {
     demo: 'Demo-Modus: Die Konfiguration lässt sich nicht ändern. Du kannst Dateien lesen und prüfen, aber nicht speichern.',
     readOnly: 'Das Konfigurationsverzeichnis ist schreibgeschützt. Du kannst Dateien lesen und prüfen, aber nicht speichern. Binde es beschreibbar ein, um zu bearbeiten.',

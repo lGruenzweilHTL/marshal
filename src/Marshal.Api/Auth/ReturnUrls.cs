@@ -8,5 +8,6 @@ internal static class ReturnUrls
     public const string Default = "/";
 
     public static bool IsLocal(string url) =>
-        url.StartsWith('/') && !url.StartsWith("//", StringComparison.Ordinal) && !url.StartsWith("/\\", StringComparison.Ordinal);
+        // Browsers drop tabs and line breaks and read a backslash as a slash, so either could turn a path into another host.
+        url.StartsWith('/') && !url.StartsWith("//", StringComparison.Ordinal) && !url.Contains('\\') && !url.Any(char.IsControl);
 }

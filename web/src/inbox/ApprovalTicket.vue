@@ -8,8 +8,8 @@ import { useApi } from '../api/inject'
 import { useSubmit } from '../api/useSubmit'
 import { AppButton, AppIcon, CodeBlock, ErrorBanner, useNow } from '../ui'
 import { useInboxCountOptional } from '../layout/inboxCount'
+import { ticketMessages, type TicketResult } from './ticketResult'
 
-export type TicketResult = 'approved' | 'rejected' | 'expired'
 
 /**
  * A background approval as a ticket: tool, summary, countdown to expiry, frozen arguments, the reasons and the taint
@@ -19,6 +19,8 @@ export type TicketResult = 'approved' | 'rejected' | 'expired'
 const props = withDefaults(defineProps<{ approval: Schemas['ApprovalItem']; density?: 'full' | 'compact' }>(), { density: 'full' })
 const emit = defineEmits<{ decided: [result: TicketResult] }>()
 
+/** Error codes after which the approval can no longer be decided. */
+const closedCodes = ['approval.decided', 'approval.not_found', 'approval.task_ended']
 const api = useApi()
 const inbox = useInboxCountOptional()
 const { t } = useI18n()
@@ -50,7 +52,13 @@ async function decide(approve: boolean) {
   const outcome = await decision.submit(approve)
   if (outcome.error) {
     // Decided elsewhere or expired meanwhile: show the outcome instead of an action that can no longer work.
-    if (outcome.error.kind === 'problem' && outcome.error.code === 'approval.expired') result.value = 'expired'
+    const code = outcome.error.kind === 'problem' ? outcome.error.code : undefined
+    if (code === 'approval.expired') result.value = 'expired'
+    else if (code && closedCodes.includes(code)) {
+      result.value = 'gone'
+      void inbox?.refresh()
+      emit('decided', 'gone')
+    }
     return
   }
   result.value = approve ? 'approved' : 'rejected'
@@ -97,7 +105,7 @@ async function decide(approve: boolean) {
           <span><strong>{{ t('inbox.ticket.why') }}:</strong> <span data-test="reason">{{ why }}</span></span>
         </p>
       </template>
-      <ErrorBanner v-if="decision.error.value" :error="decision.error.value" />
+      <ErrorBanner v-if="decision.error.value && state !== 'gone'" :error="decision.error.value" />
       <div v-if="state === 'pending'" class="actions">
         <AppButton
           :size="density === 'full' ? 'lg' : 'md'"
@@ -121,7 +129,7 @@ async function decide(approve: boolean) {
       </div>
       <div v-else class="result" role="status" data-test="result">
         <AppIcon :icon="state === 'approved' ? Check : state === 'rejected' ? X : Clock" :size="18" />
-        <span>{{ state === 'approved' ? t('inbox.ticket.approved') : state === 'rejected' ? t('inbox.ticket.rejected') : t('inbox.ticket.expiredResult') }}</span>
+        <span>{{ t(ticketMessages[state]) }}</span>
       </div>
     </div>
   </article>

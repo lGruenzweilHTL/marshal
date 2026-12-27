@@ -52,6 +52,9 @@ public sealed class AgentTask : IOwned, IVersioned
     /// <summary>Why the task is in its status (e.g. <c>budget_exceeded</c>).</summary>
     public string? StatusReason { get; set; }
 
+    /// <summary>The last run failed (a recurring task keeps its schedule then).</summary>
+    public bool Failing { get; set; }
+
     public DateTimeOffset? NextRunAt { get; set; }
 
     /// <summary>The task's notes, kept between runs (written by the model and the server).</summary>

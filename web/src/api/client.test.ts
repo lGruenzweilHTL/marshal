@@ -213,3 +213,47 @@ describe('xhrUpload', () => {
     expect(instance.timeout).toBeGreaterThan(0)
   })
 })
+
+describe('stale antiforgery token', () => {
+  function server(accepted: string[]) {
+    const tokens = ['old', 'new', 'newer']
+    return new FakeServer()
+      .handle('GET', '/api/v1/auth/antiforgery', () => json(200, { token: tokens.shift() }))
+      .handle('POST', '/api/v1/approvals/{id}/approve', (request) =>
+        accepted.includes(request.headers.get('X-XSRF-TOKEN')!) ? json(200, { id: 'a-1', status: 'approved' }) : json(400, { code: 'auth.antiforgery_invalid' }),
+      )
+  }
+  const approve = (api: ReturnType<typeof createApiSession>) => api.call((client) => client.POST('/api/v1/approvals/{id}/approve', { params: { path: { id: 'a-1' } } }))
+
+  it('fetches a new token and repeats the request once', async () => {
+    const fake = server(['new'])
+    const api = createApiSession({ baseUrl: 'https://marshal.test', fetch: fake.fetch })
+
+    const result = await approve(api)
+
+    expect(result.data).toEqual({ id: 'a-1', status: 'approved' })
+    expect(fake.count('POST', '/api/v1/approvals/a-1/approve')).toBe(2)
+  })
+
+  it('gives up when the new token is refused too', async () => {
+    const fake = server([])
+    const api = createApiSession({ baseUrl: 'https://marshal.test', fetch: fake.fetch })
+
+    const result = await approve(api)
+
+    expect(result.error).toMatchObject({ code: 'auth.antiforgery_invalid' })
+    expect(fake.count('POST', '/api/v1/approvals/a-1/approve')).toBe(2)
+  })
+
+  it('repeats an upload once too', async () => {
+    const tokens = ['old', 'new']
+    const fake = new FakeServer()
+      .handle('GET', '/api/v1/auth/antiforgery', () => json(200, { token: tokens.shift() }))
+      .handle('POST', '/api/v1/artifacts', (request) => (request.headers.get('X-XSRF-TOKEN') === 'new' ? json(200, { id: 'x' }) : json(400, { code: 'auth.antiforgery_invalid' })))
+    const api = createApiSession({ baseUrl: 'https://marshal.test', fetch: fake.fetch, upload: fake.upload })
+
+    const result = await api.upload('/api/v1/artifacts', new FormData())
+
+    expect(result.data).toEqual({ id: 'x' })
+  })
+})

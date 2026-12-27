@@ -33,7 +33,7 @@ internal static class TaskEndpoints
         tasks.MapGet("/kill-switch", async (IKillSwitch killSwitch, CancellationToken ct) => TypedResults.Ok(new KillSwitchState(await killSwitch.IsActiveAsync(ct))))
             .WithName("GetKillSwitch").WithDescription("Whether background work is stopped.");
         tasks.MapPost("/kill-switch/activate", async (IKillSwitch killSwitch, CancellationToken ct) => TypedResults.Ok(new KillSwitchState(true, await killSwitch.ActivateAsync(ct))))
-            .WithName("ActivateKillSwitch").WithDescription("Stops every unfinished agent task and pauses new ones until released.");
+            .WithName("ActivateKillSwitch").WithDescription("Stops running agent tasks, cancels due one-time tasks and pauses new starts until released. Recurring, future and waiting tasks are kept.");
         tasks.MapPost("/kill-switch/release", async (IKillSwitch killSwitch, CancellationToken ct) =>
             {
                 await killSwitch.ReleaseAsync(ct);

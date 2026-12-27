@@ -10,6 +10,7 @@ import { passkeyError, type PasskeyErrorKind } from '../auth/passkeyError'
 import { usePasskeys } from '../auth/passkeys'
 import { useFormat } from '../i18n/locale'
 import { AppButton, AppIcon, Badge, Banner, Card, Checkbox, CodeBlock, Dialog, ErrorBanner, Field, IconTile, ListCard, ListRow, LoadBoundary, Page, PageHeader, Section, useDesktop, type Tone } from '../ui'
+import PasskeyList from './PasskeyList.vue'
 import SecurityTabs from './SecurityTabs.vue'
 
 /** API tokens (the plaintext is shown once, right after creating) and, with local sign-in, passkeys. */
@@ -23,7 +24,8 @@ const { t } = useI18n()
 
 const tokens = useLoad(() => api.call((client) => client.GET('/api/v1/me/tokens')), { isEmpty: () => false })
 const providers = useLoad(() => api.call((client) => client.GET('/api/v1/auth/providers')))
-const localLogin = computed(() => providers.data.value?.some((provider) => provider.type === 'local') === true && passkeys.supported())
+const localLogin = computed(() => providers.data.value?.some((provider) => provider.type === 'local') === true)
+const added = shallowRef(0)
 const scopes = useLoad(() => api.call((client) => client.GET('/api/v1/me/tokens/scopes')), { isEmpty: () => false })
 const { te } = useI18n()
 /** The explanation of a scope; a scope without one (a newer server) is shown by its name only. */
@@ -88,6 +90,7 @@ function status(token: Token): { tone: Tone; label: string } {
   if (token.revokedAt) return { tone: 'neutral', label: t('security.tokens.status.revoked') }
   if (token.readOnly) return { tone: 'neutral', label: t('security.tokens.status.readOnly') }
   const left = token.expiresAt ? Math.ceil((new Date(token.expiresAt).getTime() - Date.now()) / day) : null
+  if (token.expiresAt && new Date(token.expiresAt).getTime() <= Date.now()) return { tone: 'danger', label: t('security.tokens.status.expired') }
   if (left !== null && left <= 14) return { tone: 'warning', label: t('security.tokens.status.expiresSoon', { days: left }, left) }
   return { tone: 'success', label: t('security.tokens.status.active') }
 }
@@ -111,6 +114,7 @@ const addPasskey = useSubmit(async () => {
   }
   const result = await api.call((client) => client.POST('/api/v1/auth/local/passkeys', { body: { credentialJson, name: passkeyName.value || null } }))
   if (!result.error) {
+    added.value++
     passkeyAdded.value = true
     passkeyName.value = ''
   }
@@ -225,7 +229,8 @@ const addPasskey = useSubmit(async () => {
           <IconTile :icon="Fingerprint" />
           <p class="t-body-s ink-2">{{ t('security.passkeys.intro') }}</p>
         </div>
-        <form class="add-passkey" data-test="add-passkey" @submit.prevent="addPasskey.submit()">
+        <PasskeyList :added="added" />
+        <form v-if="passkeys.supported()" class="add-passkey" data-test="add-passkey" @submit.prevent="addPasskey.submit()">
           <Field v-model="passkeyName" name="passkeyName" :label="t('security.passkeys.name')" :placeholder="t('security.passkeys.namePlaceholder')" />
           <AppButton type="submit" :icon="Plus" :loading="addPasskey.busy.value">{{ t('security.passkeys.add') }}</AppButton>
         </form>

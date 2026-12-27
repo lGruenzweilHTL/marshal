@@ -33,6 +33,15 @@ describe('ApprovalView', () => {
     expect(wrapper.find('a[href="/runs/r-1"]').exists()).toBe(true)
   })
 
+  it('names the task instead of showing its id', async () => {
+    const fake = server()
+      .on('GET', '/api/v1/approvals', 200, [approvalItem({ expiresAt: future })])
+      .on('GET', '/api/v1/tasks/t-1', 200, { task: { id: 't-1', name: 'Nightly briefing', goal: 'Summarise the night.' } })
+    const { wrapper } = await mountView(ApprovalView, fake, '/inbox/approvals/a-1')
+
+    expect(wrapper.get('a[href="/tasks/t-1"]').text()).toContain('Nightly briefing')
+  })
+
   it('says so when the approval is no longer pending', async () => {
     const fake = server().on('GET', '/api/v1/approvals', 200, [])
     const { wrapper } = await mountView(ApprovalView, fake, '/inbox/approvals/a-1')

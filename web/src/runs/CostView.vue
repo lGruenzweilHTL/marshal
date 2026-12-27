@@ -51,8 +51,9 @@ function showCustom() {
   report.retry()
 }
 
-const presets = computed(() => (['14', '30', '90'] as const).map((value) => ({ value, label: t(`runs.cost.presets.${value}`) })))
-const presetModel = computed({ get: () => (preset.value === 'custom' ? '14' : preset.value), set: (value: Exclude<Preset, 'custom'>) => choose(value) })
+const presets = computed(() => (['14', '30', '90'] as const).map((value): { value: Preset; label: string } => ({ value, label: t(`runs.cost.presets.${value}`) })))
+// A custom range highlights no preset, so every one of them is a change again.
+const presetModel = computed({ get: () => preset.value, set: choose })
 
 const tiers = computed(() => Object.keys(report.data.value?.byTier ?? {}).sort())
 const days = computed(() => report.data.value?.days ?? [])
@@ -86,7 +87,7 @@ const columns = computed(() => [
 
     <LoadBoundary :load="report" size="page">
       <template v-if="report.data.value">
-        <p class="zone">{{ t('runs.cost.zone', { zone: report.data.value.timeZone }) }}</p>
+        <p class="zone">{{ t('runs.cost.zone', { zone: report.data.value.timeZone }) }} {{ t('runs.cost.unit') }}</p>
         <div class="summary" data-test="summary">
           <div class="tile">
             <span class="t-overline">{{ t('runs.cost.today') }}</span>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import type { Schemas } from '../api/client'
 import { useApi } from '../api/inject'
 import { useLoad } from '../api/useLoad'
@@ -21,6 +21,7 @@ type Summary = Schemas['ConfigSummary']
 const api = useApi()
 const desktop = useDesktop()
 const router = useRouter()
+const route = useRoute()
 const { t } = useI18n()
 
 const summary = useLoad<Summary>(() => api.call((client) => client.GET('/api/v1/config')), { isEmpty: () => false })
@@ -42,6 +43,10 @@ function counts(data: Summary): Record<(typeof sections)[number], number | undef
     satellites: data.satellites.length,
   }
 }
+
+// A bare "#models" resolves against <base href> and leads to Home, so the link carries the path, and a plain click only scrolls.
+const sectionHref = (section: string) => router.resolve({ path: route.path, hash: `#${section}` }).href
+const scrollToSection = (section: string) => document.getElementById(section)?.scrollIntoView()
 
 const column = (key: string, label: string, align?: 'left' | 'right') => ({ key, label: t(`system.config.columns.${label}`), align })
 const columns = computed(() => ({
@@ -85,7 +90,7 @@ const serverSecrets = (server: Schemas['McpServerSummary']) => list([...(server.
       <template #default="{ data }">
         <div class="layout" :class="{ two: desktop }">
           <nav v-if="desktop" class="sections" :aria-label="t('system.config.sections')">
-            <a v-for="section in sections" :key="section" :href="`#${section}`" class="section-link">
+            <a v-for="section in sections" :key="section" :href="sectionHref(section)" class="section-link" @click.exact.prevent="scrollToSection(section)">
               <span>{{ section === 'plugins' ? t('plugins.title') : t(`system.config.${section}`) }}</span>
               <span class="num ink-3">{{ counts(data)[section] }}</span>
             </a>

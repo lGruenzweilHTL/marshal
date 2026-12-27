@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import ChatView from './ChatView.vue'
 import { eventStream, FakeServer, json, type RecordedRequest } from '../testing/fakeServer'
 import { conversationSummary, printerState } from '../testing/fixtures'
@@ -49,6 +49,40 @@ function turn(overrides: Partial<Extract<Entry, { kind?: 'turn' }>> = {}): Entry
 
 function detail(id: string, entries: Entry[], overrides: Partial<Schemas['ConversationSummary']> = {}): Schemas['ConversationDetail'] {
   return { conversation: conversationSummary({ id, turns: entries.length, ...overrides }), entries }
+}
+
+/** A turn whose stream stays open after its first chunk until the test releases it. */
+function held(first: string[], rest: string[] = [], server = new FakeServer()) {
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  const encoder = new TextEncoder()
+  server.handle('POST', turns, () => {
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        controller.enqueue(encoder.encode(first.join('')))
+        await gate
+        try {
+          controller.enqueue(encoder.encode(rest.join('')))
+          controller.close()
+        } catch {
+          // The client cancelled the stream.
+        }
+      },
+    })
+    return new Response(stream, { headers: { 'Content-Type': 'text/event-stream' } })
+  })
+  return { server, release }
+}
+
+/** Mounts the chat so that leaving it and coming back keeps the app (API, router, live stream). */
+async function mountApp(server: FakeServer, path = '/chat') {
+  const mounted = await mountOptions(server.on('GET', '/api/v1/me', 200, me).antiforgery('t'), path)
+  const open = async () => {
+    const wrapper = mount(ChatView, { ...mounted.options, attachTo: document.body })
+    await flushPromises()
+    return Object.assign(wrapper, { router: mounted.router, live: mounted.live })
+  }
+  return { open, router: mounted.router }
 }
 
 async function send(wrapper: Awaited<ReturnType<typeof mountChat>>, text: string) {
@@ -672,5 +706,178 @@ describe('ChatView input requests', () => {
       expect(wrapper.get('[data-test="rate-down"]').attributes('aria-pressed')).toBe('true')
       expect(wrapper.get('[data-test="rating-note"]').text()).toBe('wrong light')
     })
+  })
+})
+
+describe('ChatView: control over a reply', () => {
+  afterEach(() => sessionStorage.clear())
+
+  it('stops a streaming reply, keeps its text and takes the next message', async () => {
+    const { server } = held([sse('delta', { text: 'Half an ans' })])
+    const wrapper = await mountChat(server)
+    await send(wrapper, 'question')
+    await flushPromises()
+
+    await wrapper.get('[data-test="stop"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.findAll('[data-role="assistant"]').at(-1)!.text()).toContain('Half an ans')
+    expect(wrapper.find('[data-test="stop"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('interrupted')
+    await wrapper.get('textarea').setValue('again')
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('continues the conversation the server created when the first turn was stopped', async () => {
+    const { server } = held([sse('delta', { text: 'Part' })])
+    server.handle('GET', '/api/v1/conversations', () =>
+      json(200, [conversationSummary({ id: 's-new', title: 'first question', turns: 1, createdAt: new Date().toISOString() })]),
+    )
+    const wrapper = await mountChat(server)
+    await send(wrapper, 'first question')
+    await flushPromises()
+    await wrapper.get('[data-test="stop"]').trigger('click')
+    await flushPromises()
+
+    server.handle('POST', turns, () => eventStream([final('ok', 's-new')]))
+    await send(wrapper, 'second')
+    await flushPromises()
+
+    expect(body(server.request('POST', turns))).toMatchObject({ text: 'second', conversationId: 's-new' })
+  })
+
+  it('goes on with the reply while the user is elsewhere and shows it on return', async () => {
+    const { server, release } = held([sse('delta', { text: 'Still ' })], [sse('delta', { text: 'here.' }), final('Still here.', 's-1')])
+    server.on('GET', '/api/v1/conversations/s-1', 200, detail('s-1', [turn({ input: 'q', reply: 'Still here.' })]))
+    const app = await mountApp(server)
+    const first = await app.open()
+    await send(first, 'q')
+    await flushPromises()
+    first.unmount()
+
+    const second = await app.open()
+    expect(second.text()).toContain('Still')
+    expect(second.find('[data-test="stop"]').exists()).toBe(true)
+    release()
+    await flushPromises()
+
+    expect(second.findAll('[data-role="assistant"]').at(-1)!.text()).toContain('Still here.')
+    expect(app.router.currentRoute.value.path).toBe('/chat/s-1')
+  })
+
+  it('copies a finished reply', async () => {
+    const write = vi.fn(() => Promise.resolve())
+    vi.stubGlobal('navigator', { clipboard: { writeText: write }, onLine: true })
+    const server = new FakeServer().handle('POST', turns, () => eventStream([final('**Bold** reply', 's-1')]))
+    const wrapper = await mountChat(server)
+    await send(wrapper, 'hi')
+    await flushPromises()
+
+    await wrapper.get('[data-test="copy"]').trigger('click')
+
+    expect(write).toHaveBeenCalledWith('**Bold** reply')
+    vi.unstubAllGlobals()
+  })
+
+  it('keeps the unsent text per conversation when the user leaves and returns', async () => {
+    const server = new FakeServer().on('GET', '/api/v1/conversations/s-9', 200, detail('s-9', [turn()]))
+    const app = await mountApp(server)
+    const first = await app.open()
+    await first.get('textarea').setValue('half typed')
+    first.unmount()
+
+    await app.router.push('/chat/s-9')
+    const other = await app.open()
+    expect((other.get('textarea').element as HTMLTextAreaElement).value).toBe('')
+    other.unmount()
+
+    await app.router.push('/chat')
+    const back = await app.open()
+    expect((back.get('textarea').element as HTMLTextAreaElement).value).toBe('half typed')
+  })
+
+  it('adds a line with Enter on a touch device and sends with Enter elsewhere', async () => {
+    const server = new FakeServer().handle('POST', turns, () => eventStream([final('ok')]))
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)', media: query, addEventListener() {}, removeEventListener() {} }))
+    const touch = await mountChat(server)
+    await touch.get('textarea').setValue('line')
+    await touch.get('textarea').trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(server.count('POST', turns)).toBe(0)
+    touch.unmount()
+    vi.unstubAllGlobals()
+
+    sessionStorage.clear()
+    const desk = await mountChat(server)
+    await desk.get('textarea').setValue('line')
+    await desk.get('textarea').trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(server.count('POST', turns)).toBe(1)
+  })
+
+  it('announces the finished reply only, not the streaming thread', async () => {
+    const { server, release } = held([sse('delta', { text: 'It is ' })], [final('It is sunny.')])
+    const wrapper = await mountChat(server)
+    await send(wrapper, 'weather?')
+    await flushPromises()
+    expect(wrapper.get('.thread').attributes('aria-live')).toBeUndefined()
+    expect(wrapper.get('[data-test="announce"]').text()).toBe('')
+
+    release()
+    await flushPromises()
+    expect(wrapper.get('[data-test="announce"]').text()).toBe('It is sunny.')
+  })
+})
+
+describe('ChatView: scrolling', () => {
+  function page(position: { top: number }) {
+    const root = document.documentElement
+    const moved = vi.fn()
+    Object.defineProperty(root, 'scrollHeight', { configurable: true, get: () => 2000 })
+    Object.defineProperty(root, 'clientHeight', { configurable: true, get: () => 600 })
+    Object.defineProperty(root, 'scrollTop', { configurable: true, get: () => position.top, set: moved })
+    return { moved, scrolled: () => window.dispatchEvent(new Event('scroll')) }
+  }
+  afterEach(() => {
+    for (const name of ['scrollHeight', 'clientHeight', 'scrollTop']) Reflect.deleteProperty(document.documentElement, name)
+  })
+
+  it('scrolls to the end of the page when a conversation opens, so nothing stays behind the confirm bar', async () => {
+    const { moved } = page({ top: 0 })
+    const server = new FakeServer().on('GET', '/api/v1/conversations/s-9', 200, detail('s-9', [turn({ continueConversation: true })]))
+    await mountChat(server, '/chat/s-9')
+
+    expect(moved).toHaveBeenLastCalledWith(2000)
+  })
+
+  it('follows a streaming reply only while the user is at the end', async () => {
+    const position = { top: 1400 }
+    const { moved, scrolled } = page(position)
+    let next!: (chunk: string) => void
+    const server = new FakeServer().handle('POST', turns, () => {
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          next = (chunk) => controller.enqueue(new TextEncoder().encode(chunk))
+        },
+      })
+      return new Response(stream, { headers: { 'Content-Type': 'text/event-stream' } })
+    })
+    const wrapper = await mountChat(server)
+    await send(wrapper, 'long')
+    await flushPromises()
+    scrolled()
+
+    position.top = 300
+    scrolled()
+    moved.mockClear()
+    next(sse('delta', { text: 'more' }))
+    await flushPromises()
+    expect(moved).not.toHaveBeenCalled()
+
+    position.top = 1400
+    scrolled()
+    next(sse('delta', { text: ' text' }))
+    await flushPromises()
+    expect(moved).toHaveBeenCalledWith(2000)
   })
 })

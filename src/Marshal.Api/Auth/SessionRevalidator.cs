@@ -8,9 +8,10 @@ using Microsoft.AspNetCore.Identity;
 namespace Marshal.Api.Auth;
 
 /// <summary>
-/// Re-checks a session cookie's user against the user store (still there, not locked out, same roles) at most every
-/// <see cref="Interval"/>, so demoting, locking out or deleting a user ends their running sessions. A session that no
-/// longer matches is rejected and its ticket removed; the user signs in again.
+/// Re-checks a session cookie's user against the user store (still there, same roles) at most every
+/// <see cref="Interval"/>, so demoting or deleting a user ends their running sessions. A session that no longer matches
+/// is rejected and its ticket removed; the user signs in again. The password lockout does not end sessions: anyone who
+/// knows a user name could trigger it.
 /// </summary>
 internal sealed class SessionRevalidator(TimeProvider time)
 {
@@ -33,7 +34,7 @@ internal sealed class SessionRevalidator(TimeProvider time)
 
         UserManager<User> users = context.HttpContext.RequestServices.GetRequiredService<UserManager<User>>();
         User? user = owner is null ? null : await users.FindByIdAsync(owner);
-        if (user is null || await users.IsLockedOutAsync(user) || !roles.SequenceEqual((await users.GetRolesAsync(user)).Order(StringComparer.Ordinal), StringComparer.Ordinal))
+        if (user is null || !roles.SequenceEqual((await users.GetRolesAsync(user)).Order(StringComparer.Ordinal), StringComparer.Ordinal))
         {
             _checked.TryRemove(key, out _);
             context.RejectPrincipal();

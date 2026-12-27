@@ -6,7 +6,7 @@ namespace Marshal.ExecutorHost.Sandbox;
 
 /// <summary>
 /// <see cref="ISandboxRuntime"/> through the <c>docker</c> CLI of this host (rootless Docker or Sysbox): a throwaway
-/// container on the allowlist network with only the worktree and the repository's git directory mounted, running
+/// container on the allowlist network with only the session's clone mounted, no capabilities, and memory and process limits, running
 /// <c>claude --bare -p</c> with stream-json output. Arguments are passed as a list, never through a shell.
 /// </summary>
 public sealed class DockerCliRuntime(IOptions<ExecutorHostOptions> options) : ISandboxRuntime
@@ -18,11 +18,14 @@ public sealed class DockerCliRuntime(IOptions<ExecutorHostOptions> options) : IS
             start.ArgumentList.Add(argument);
 
         using Process process = Process.Start(start) ?? throw new InvalidOperationException("docker could not be started.");
+        // Read all along and dropped: docker blocks once the pipe is full.
+        Task errors = process.StandardError.BaseStream.CopyToAsync(Stream.Null, CancellationToken.None);
         try
         {
             while (await process.StandardOutput.ReadLineAsync(cancellationToken) is { } line)
                 await onLine(line, cancellationToken);
             await process.WaitForExitAsync(cancellationToken);
+            await errors;
             return process.ExitCode;
         }
         catch (OperationCanceledException)
@@ -36,7 +39,10 @@ public sealed class DockerCliRuntime(IOptions<ExecutorHostOptions> options) : IS
     public static IReadOnlyList<string> Arguments(SandboxRun run, ExecutorHostOptions options) =>
     [
         "run", "--rm", "--name", run.Name, "--network", options.Network, "--env-file", options.EnvFile,
-        "-v", $"{run.WorkDirectory}:{run.WorkDirectory}", "-v", $"{run.GitDirectory}:{run.GitDirectory}", "-w", run.WorkDirectory, options.Image,
+        "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+        "--memory", $"{options.MemoryLimitMb.ToString(CultureInfo.InvariantCulture)}m",
+        "--pids-limit", options.PidsLimit.ToString(CultureInfo.InvariantCulture),
+        "-v", $"{run.WorkDirectory}:{run.WorkDirectory}", "-w", run.WorkDirectory, options.Image,
         "claude", "--bare", "-p", run.Prompt, "--output-format", "stream-json", "--verbose",
         "--permission-mode", "bypassPermissions",
         "--max-turns", options.MaxTurns.ToString(CultureInfo.InvariantCulture),

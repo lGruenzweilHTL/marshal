@@ -5,6 +5,7 @@ using Marshal.Abstractions.Identity;
 using Marshal.Abstractions.Tasks;
 using Marshal.Data;
 using Marshal.Data.Identity;
+using Marshal.Tasks.Scheduling;
 using Microsoft.EntityFrameworkCore;
 
 namespace Marshal.Tasks.KillSwitch;
@@ -19,12 +20,15 @@ public sealed class EfKillSwitch(
     ITaskScheduler scheduler,
     IAuditLog audit,
     IExecutionContextAccessor executionContext,
+    IUserProfileProvider profiles,
     TimeProvider time) : IKillSwitch
 {
     /// <summary>Status reason of tasks that became due while the switch was active.</summary>
     public const string PausedReason = "paused";
 
     private const int UpdateAttempts = 3;
+
+    private const string StoppedReason = "stop_all";
 
     private static readonly AgentTaskStatus[] _unfinished = [AgentTaskStatus.Pending, AgentTaskStatus.Running, AgentTaskStatus.Waiting];
 
@@ -38,8 +42,9 @@ public sealed class EfKillSwitch(
         {
             if (task.Kind != TaskKind.Agent)
                 continue;
-            if (await CancelAsync(task.Id, cancellationToken))
+            if (await StopAsync(task.Id, cancellationToken))
                 cancelled++;
+            // Also stops the preparation run of a task that keeps waiting.
             scheduler.CancelRun(task.Id);
         }
 
@@ -63,14 +68,35 @@ public sealed class EfKillSwitch(
     private MarshalExecutionContext Context =>
         executionContext.Current ?? throw new InvalidOperationException("Kill switch used without an execution context.");
 
-    private async Task<bool> CancelAsync(TaskId id, CancellationToken cancellationToken)
+    // Cancels running and due one-time tasks and takes a running recurring task back to its schedule. Everything
+    // else (a recurring or future trigger, a wait for an approval or input) stays; the scheduler starts nothing while
+    // the switch is active. True when the task was stopped.
+    private async Task<bool> StopAsync(TaskId id, CancellationToken cancellationToken)
     {
         for (int attempt = 0; attempt < UpdateAttempts; attempt++)
         {
-            Result<TaskRecord> task = await store.GetAsync(id, cancellationToken);
-            if (task.IsFailure || task.Value.Status is not (AgentTaskStatus.Pending or AgentTaskStatus.Running or AgentTaskStatus.Waiting))
+            Result<TaskRecord> loaded = await store.GetAsync(id, cancellationToken);
+            if (loaded.IsFailure)
                 return false;
-            if ((await store.UpdateAsync(task.Value with { Status = AgentTaskStatus.Cancelled, StatusReason = "stop_all", NextRunAt = null }, cancellationToken)).IsSuccess)
+            TaskRecord task = loaded.Value;
+            DateTimeOffset now = time.GetUtcNow();
+            bool running = task.Status == AgentTaskStatus.Running;
+            TaskRecord stopped;
+            if (TaskTriggers.Recurs(task.Trigger) && running)
+            {
+                TimeZoneInfo zone = await profiles.TimeZoneAsync(task.OwnerId, cancellationToken);
+                stopped = TaskTriggers.NextActivation(task, now, zone) with { StatusReason = StoppedReason, TriggerPayload = null, Prepared = null };
+            }
+            else if (!TaskTriggers.Recurs(task.Trigger) && (running || (task.Status == AgentTaskStatus.Pending && task.NextRunAt <= now)))
+            {
+                stopped = task with { Status = AgentTaskStatus.Cancelled, StatusReason = StoppedReason, NextRunAt = null };
+            }
+            else
+            {
+                return false;
+            }
+
+            if ((await store.UpdateAsync(stopped, cancellationToken)).IsSuccess)
                 return true;
         }
 

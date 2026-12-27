@@ -111,10 +111,9 @@ public sealed class AntiforgeryValidationTests : IAsyncLifetime
         "/api/v1/auth/local/passkey",
     };
 
+    // The passkey endpoints are not in this list: they refuse every token before the checks here run.
     public static TheoryData<string> AuthEndpointsWithLogin => new()
     {
-        "/api/v1/auth/local/passkeys/creation-options",
-        "/api/v1/auth/local/passkeys",
         "/api/v1/auth/logout",
     };
 
@@ -161,6 +160,20 @@ public sealed class AntiforgeryValidationTests : IAsyncLifetime
         client.DefaultRequestHeaders.Authorization = new("Bearer", await _factory.CreateTokenAsync(ApiScopes.Admin));
 
         HttpResponseMessage response = await client.PostAsJsonAsync(path, new { }, Ct);
+
+        await AssertProblemAsync(response, "auth.antiforgery_token_missing");
+    }
+
+    [Theory]
+    [InlineData("/api/v1/auth/local/passkeys/creation-options")]
+    [InlineData("/api/v1/auth/local/passkeys")]
+    public async Task PasskeyEndpoint_SessionWithoutHeader_NeedsTheAntiforgeryToken(string path)
+    {
+        (HttpClient client, _) = await Browser.SignInAsync(_factory, "user");
+        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(new { }) };
+        request.Headers.Add(Browser.SkipAntiforgery, "1");
+
+        HttpResponseMessage response = await client.SendAsync(request, Ct);
 
         await AssertProblemAsync(response, "auth.antiforgery_token_missing");
     }

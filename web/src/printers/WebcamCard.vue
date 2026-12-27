@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Bookmark, Camera, VideoOff } from 'lucide-vue-next'
-import { computed, shallowRef } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useApi } from '../api/inject'
 import { useSubmit } from '../api/useSubmit'
@@ -13,12 +13,22 @@ import { AppButton, AppIcon, Card, ErrorBanner, useToasts } from '../ui'
 const props = defineProps<{ printer: string }>()
 const api = useApi()
 const { t } = useI18n()
-const stream = computed(() => `${api.baseUrl}/api/v1/printers/${encodeURIComponent(props.printer)}/webcam/stream`)
+// A retry asks under another URL, so the browser does not answer from the failed load.
+const retries = shallowRef(0)
+const stream = computed(() => `${api.baseUrl}/api/v1/printers/${encodeURIComponent(props.printer)}/webcam/stream${retries.value ? `?retry=${retries.value}` : ''}`)
 const snapshotUrl = shallowRef<string | null>(null)
 const snapshotId = shallowRef<string | null>(null)
 const keptId = shallowRef<string | null>(null)
 const toasts = useToasts()
 const broken = shallowRef(false)
+function retry() {
+  retries.value++
+  broken.value = false
+}
+watch(
+  () => props.printer,
+  () => (broken.value = false),
+)
 
 const snapshot = useSubmit(async () => {
   const result = await api.call((client) => client.POST('/api/v1/printers/{printer}/snapshots', { params: { path: { printer: props.printer } } }))
@@ -44,9 +54,10 @@ const keep = useSubmit(async () => {
 
 <template>
   <Card flush>
-    <div v-if="broken" class="frame off" role="img" :aria-label="t('printers.webcamOff')">
+    <div v-if="broken" class="frame off">
       <AppIcon :icon="VideoOff" :size="28" />
-      <span>{{ t('printers.webcamOff') }}</span>
+      <span role="status">{{ t('printers.webcamOff') }}</span>
+      <AppButton size="sm" :label="t('actions.retry')" data-test="webcam-retry" @click="retry">{{ t('actions.retry') }}</AppButton>
     </div>
     <img v-else data-test="webcam" class="frame" :src="stream" :alt="t('printers.webcamAlt', { printer })" @error="broken = true" />
     <div class="foot">

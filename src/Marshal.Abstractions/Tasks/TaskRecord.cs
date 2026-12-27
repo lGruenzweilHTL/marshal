@@ -49,6 +49,9 @@ public sealed record TaskRecord
 
     public string? StatusReason { get; init; }
 
+    /// <summary>The last run failed, so the owner has been told; cleared by the next successful run.</summary>
+    public bool Failing { get; init; }
+
     public DateTimeOffset? NextRunAt { get; init; }
 
     /// <summary>The task's preparation run, if any (cron tasks only).</summary>

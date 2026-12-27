@@ -94,9 +94,11 @@ Das Modell kann Aufgaben anlegen, also setzt der Server Grenzen durch, die das M
 | Unfertige Kindaufgaben pro Aufgabe (Fan-out) | 5 |
 | Kleinstes Weckintervall und kleinste cron-Periode (Templates können eigene setzen) | 5 Minuten |
 
-Ein Durchlauf, der sein Budget überschreitet, stoppt, und die Aufgabe scheitert mit `budget_exceeded`. Die Kosten nutzen dieselbe Preistabelle wie die Kostenansicht. Siehe [`tasks`](../configuration/marshal-yaml/tasks.md).
+Ein Durchlauf, der sein Budget überschreitet, stoppt mit `budget_exceeded`. Die Kosten nutzen dieselbe Preistabelle wie die Kostenansicht. Siehe [`tasks`](../configuration/marshal-yaml/tasks.md).
 
-Der **Not-Aus** bricht alle laufenden und ausstehenden Hintergrundaufgaben des Eigentümers ab und pausiert neue Aufgabenstarts, bis du sie wieder einschaltest. Er ist ein Knopf in der Weboberfläche und das Werkzeug `tasks.stop_all` („stopp alle Hintergrundaufgaben“), und jede Nutzung wird protokolliert.
+Ein gescheiterter Durchlauf beendet eine einmalige Aufgabe mit `failed`. Eine `cron`-Aufgabe oder ein `watch` ohne `once` behält den Zeitplan: Die Aufgabe wartet auf den nächsten Termin und zeigt den Grund. Für den ersten Fehler nach einem Erfolg bekommst du eine Benachrichtigung.
+
+Der **Not-Aus** stoppt alle laufenden Hintergrundaufgaben des Eigentümers, bricht laufende und fällige einmalige Aufgaben ab und pausiert neue Aufgabenstarts, bis du sie wieder einschaltest. Wiederkehrende Aufgaben, Aufgaben mit späterem Start und Aufgaben, die auf eine Freigabe oder eine Angabe von dir warten, bleiben erhalten und laufen nach dem Fortsetzen. Er ist ein Knopf in der Weboberfläche und das Werkzeug `tasks.stop_all` („stopp alle Hintergrundaufgaben“), und jede Nutzung wird protokolliert.
 
 ## Aufgabenwerkzeuge
 

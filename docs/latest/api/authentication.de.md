@@ -98,18 +98,26 @@ Browser-Sitzungen brauchen HTTPS. Eine Sitzungsanfrage über einfaches HTTP sche
 
 ### Anmeldegrenzen und Sperre
 
-Die Endpunkte des `local`-Anbieters (`/api/v1/auth/local/*`) antworten in zwei Fällen mit `429` und einem Problem-Body. Beide tragen den Header `Retry-After` (Sekunden):
+Die Endpunkte des `local`-Anbieters für Anmeldung, Einrichtung und Passkey-Registrierung antworten mit `429`, `auth.rate_limited` und dem Header `Retry-After` (Sekunden), wenn eine Client-Adresse mehr als `auth.loginAttemptsPerMinute` Anfragen (Standard 10) in einer Minute an sie sendet.
 
-| Code | Ursache |
+Fünf falsche Passwörter sperren das Passwort des Kontos eine Zeit lang. Die Sperre gilt nur für die Anmeldung mit Passwort: Passkeys funktionieren weiter, und laufende Sitzungen bleiben bestehen. Ein gesperrtes Konto, ein falsches Passwort und ein unbekannter Benutzername antworten alle mit `401` `auth.invalid_credentials`, demselben Text und brauchen ungefähr gleich lang.
+
+### Passkeys
+
+Passkeys hinzufügen, auflisten und entfernen geht nur in einer angemeldeten Browser-Sitzung. Ein Token bekommt `403`, egal mit welchen Scopes.
+
+| Endpunkt | Zweck |
 |---|---|
-| `auth.rate_limited` | Die Client-Adresse hat mehr als `auth.loginAttemptsPerMinute` Anfragen (Standard 10) in einer Minute an diese Endpunkte gesendet. |
-| `auth.locked_out` | Das Konto ist nach fünf falschen Passwörtern gesperrt. Auch das richtige Passwort wird abgelehnt, bis die Sperre endet. Anders als ein falsches Passwort (`401`, `auth.invalid_credentials`) nennt diese Antwort die Sperre. |
+| `GET /api/v1/auth/local/passkeys` | Die Passkeys des angemeldeten Benutzers: `id`, `name`, `createdAt`. |
+| `POST /api/v1/auth/local/passkeys/creation-options` | Optionen, um einen Passkey zu erstellen. |
+| `POST /api/v1/auth/local/passkeys` | Speichert den neuen Passkey. |
+| `DELETE /api/v1/auth/local/passkeys/{id}` | Entfernt einen. `404` `auth.passkey_not_found`; `409` `auth.last_credential`, wenn er der einzige Weg zur Anmeldung ist (kein Passwort, keine externe Anmeldung, kein weiterer Passkey). |
 
-Ein unbekannter Benutzername und ein falsches Passwort antworten beide mit `401` `auth.invalid_credentials` und brauchen gleich lang.
+Eine `returnUrl` muss ein Pfad auf dem Ursprung von Marshal sein. Eine mit Schema, Host, Backslash oder Steuerzeichen wird abgelehnt.
 
 ### Neuprüfung der Sitzung
 
-Marshal prüft den Benutzer eines Sitzungs-Cookies höchstens alle 30 Sekunden gegen den Benutzerspeicher: Der Benutzer muss existieren, darf nicht gesperrt sein und muss dieselben Rollen wie die Sitzung haben. Sonst scheitert die Anfrage mit `401`, und das Sitzungs-Cookie wird gelöscht. Ein herabgestufter, gesperrter oder gelöschter Benutzer verliert den Zugriff also innerhalb von 30 Sekunden und meldet sich neu an. Bearer-Tokens sind nicht betroffen.
+Marshal prüft den Benutzer eines Sitzungs-Cookies höchstens alle 30 Sekunden gegen den Benutzerspeicher: Der Benutzer muss existieren und dieselben Rollen wie die Sitzung haben. Sonst scheitert die Anfrage mit `401`, und das Sitzungs-Cookie wird gelöscht. Ein herabgestufter oder gelöschter Benutzer verliert den Zugriff also innerhalb von 30 Sekunden und meldet sich neu an. Bearer-Tokens sind nicht betroffen.
 
 ### Antiforgery
 

@@ -6,7 +6,7 @@ import { useRoute } from 'vue-router'
 import { useApi } from '../api/inject'
 import { useLoad } from '../api/useLoad'
 import { useFormat } from '../i18n/locale'
-import { AppButton, Badge, Banner, Card, KeyValueList, LoadBoundary, Page, PageHeader, Spinner } from '../ui'
+import { AppButton, Badge, Banner, Card, KeyValueList, LoadBoundary, LoadState, Page, PageHeader, Spinner } from '../ui'
 import type { Artifact } from './artifactKinds'
 
 // three.js and the highlighter load only when an artifact needs them.
@@ -30,16 +30,17 @@ const contentUrl = computed(() => `${api.baseUrl}${contentPath.value}`)
 
 const textKinds = new Set(['code', 'diff', 'markdown'])
 const text = shallowRef<string | null>(null)
-watch(
-  () => artifact.data.value,
-  async (loaded) => {
-    text.value = null
-    if (!loaded || !textKinds.has(loaded.kind)) return
-    const result = await api.fetch(contentPath.value)
-    if (result.data?.ok) text.value = await result.data.text()
-  },
-  { immediate: true },
-)
+const textFailed = shallowRef(false)
+async function loadText() {
+  text.value = null
+  textFailed.value = false
+  const loaded = artifact.data.value
+  if (!loaded || !textKinds.has(loaded.kind)) return
+  const result = await api.fetch(contentPath.value)
+  if (result.data?.ok) text.value = await result.data.text()
+  else textFailed.value = true
+}
+watch(() => artifact.data.value, loadText, { immediate: true })
 
 const details = (item: Artifact) => [
   { key: 'source', label: t('artifacts.from'), value: item.sourceReference ? `${t(`artifacts.source.${item.source}`)} · ${item.sourceReference}` : t(`artifacts.source.${item.source}`) },
@@ -76,7 +77,8 @@ const details = (item: Artifact) => [
             <AppButton :icon="ExternalLink" :href="contentUrl" target="_blank" rel="noopener noreferrer" data-test="pdf">{{ t('artifacts.openPdf') }}</AppButton>
           </Card>
           <template v-else-if="textKinds.has(data.kind)">
-            <Spinner v-if="text === null" />
+            <LoadState v-if="textFailed" state="error" data-test="text-error" @retry="loadText" />
+            <Spinner v-else-if="text === null" />
             <CodeViewer v-else-if="data.kind === 'code'" :name="data.name" :text="text" />
             <DiffViewer v-else-if="data.kind === 'diff'" :diff="text" />
             <Card v-else><MarkdownViewer :text="text" /></Card>

@@ -9,12 +9,13 @@ using Microsoft.Extensions.Options;
 namespace Marshal.ExecutorHost.Sessions;
 
 /// <summary>
-/// Coding sessions: each gets its own worktree on branch <c>marshal/&lt;id&gt;</c>, runs Claude Code in the sandbox and
+/// Coding sessions: each gets its own clone on branch <c>marshal/&lt;id&gt;</c>, runs Claude Code in the sandbox and
 /// reports to Marshal's callback URL (only below <see cref="ExecutorHostOptions.MarshalUrl"/>) with the session's
 /// token: <c>progress</c> for the model's text, then <c>completed</c> (branch, diff, summary; the branch stays for
 /// review), <c>failed</c> or <c>cancelled</c> (branch deleted). Before <c>completed</c> or <c>failed</c>, each regular
 /// file under <c>.marshal/artifacts/</c> is uploaded to Marshal; symbolic links, paths leaving the folder and refused
-/// uploads are named in the callback's message. The worktree is removed at the end.
+/// uploads are named in the callback's message, as are nested repositories left out of the result. The clone is removed at
+/// the end.
 /// </summary>
 public sealed partial class SessionManager(
     ISandboxRuntime sandbox,
@@ -38,7 +39,6 @@ public sealed partial class SessionManager(
             return (null, "prompt and callbackToken are required.");
         if (Repository(request.Repository) is not { } repository)
             return (null, "Unknown repository.");
-        string gitDirectory = Path.Combine(repository, ".git");
         if (request.BaseBranch is { } baseBranch && (!BranchName().IsMatch(baseBranch) || baseBranch.Contains("..", StringComparison.Ordinal)))
             return (null, "Invalid base branch.");
         if (!Uri.TryCreate(request.CallbackUrl, UriKind.Absolute, out Uri? callback) || !IsBelowMarshal(callback))
@@ -52,7 +52,7 @@ public sealed partial class SessionManager(
         var cancel = new CancellationTokenSource();
         _running[id] = cancel;
         var session = new Session(id, repository, path, branch, baseCommit, callback, request.CallbackToken!);
-        var run = Task.Run(() => RunAsync(session, new SandboxRun($"marshal-exec-{id}", path, gitDirectory, request.Prompt!), cancel), CancellationToken.None);
+        var run = Task.Run(() => RunAsync(session, new SandboxRun($"marshal-exec-{id}", path, request.Prompt!), cancel), CancellationToken.None);
         _runs[id] = run;
         _ = run.ContinueWith(_ => _runs.TryRemove(id, out Task? _), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         LogStarted(id, request.Repository!);
@@ -105,7 +105,7 @@ public sealed partial class SessionManager(
         return await worktrees.DeleteBranchAsync(repository, $"marshal/{id}", cancellationToken) ? BranchResult.Done : BranchResult.NotFound;
     }
 
-    /// <summary>Cancels running sessions and waits for their cleanup (worktree removal, the cancelled callback).</summary>
+    /// <summary>Cancels running sessions and waits for their cleanup (clone removal, the cancelled callback).</summary>
     public async ValueTask DisposeAsync()
     {
         foreach (CancellationTokenSource cancel in _running.Values)
@@ -125,8 +125,10 @@ public sealed partial class SessionManager(
                 return;
             }
 
-            string diff = await worktrees.CommitAndDiffAsync(session.Path, session.BaseCommit, $"Marshal session {session.Id}", CancellationToken.None);
-            await FinishAsync(session, new ExecutorCallback("completed", Branch: session.Branch, Diff: diff, Summary: result.Summary, CostUsd: result.CostUsd), keepBranch: true);
+            CollectedChanges changes = await worktrees.CommitAndDiffAsync(
+                session.Repository, session.Path, session.Branch, session.BaseCommit, $"Marshal session {session.Id}", CancellationToken.None);
+            string? notes = changes.NestedRepositories.Count > 0 ? $"Nested repositories left out: {string.Join(", ", changes.NestedRepositories)}" : null;
+            await FinishAsync(session, new ExecutorCallback("completed", notes, Branch: session.Branch, Diff: changes.Diff, Summary: result.Summary, CostUsd: result.CostUsd), keepBranch: true);
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested)
         {
@@ -204,7 +206,7 @@ public sealed partial class SessionManager(
         {
             await worktrees.RemoveAsync(session.Repository, session.Path, session.Branch, deleteBranch: !keepBranch, CancellationToken.None);
         }
-        catch (InvalidOperationException exception)
+        catch (Exception exception) when (exception is InvalidOperationException or IOException or UnauthorizedAccessException)
         {
             LogCleanupFailed(session.Id, exception);
         }
@@ -222,7 +224,7 @@ public sealed partial class SessionManager(
         var folder = new DirectoryInfo(Path.Combine(session.Path, ArtifactFolder));
         if (!folder.Exists)
             return skipped;
-        if (folder.LinkTarget is not null)
+        if (folder.LinkTarget is not null || folder.Parent!.LinkTarget is not null)
         {
             skipped.Add($"{ArtifactFolder}: symbolic link");
             return skipped;
@@ -313,7 +315,7 @@ public sealed partial class SessionManager(
     [LoggerMessage(Level = LogLevel.Error, Message = "Session {SessionId} failed")]
     private partial void LogFailed(string sessionId, Exception exception);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Removing the worktree of session {SessionId} failed")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Removing the clone of session {SessionId} failed")]
     private partial void LogCleanupFailed(string sessionId, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Posting the {Type} callback of session {SessionId} failed")]

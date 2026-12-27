@@ -5,7 +5,8 @@ using Microsoft.Extensions.Logging;
 namespace Marshal.Tasks.Approvals;
 
 /// <summary>
-/// Expires overdue background approvals and input requests and resumes their tasks with a rejection.
+/// Expires overdue background approvals and input requests and resumes their tasks with a rejection. At the start it
+/// resumes the tasks whose decided approval or input request never did.
 /// </summary>
 public sealed partial class ApprovalExpiryLoop(ApprovalQueue approvals, InputRequestQueue inputs, TimeProvider time, ILogger<ApprovalExpiryLoop> logger) : BackgroundService
 {
@@ -16,6 +17,16 @@ public sealed partial class ApprovalExpiryLoop(ApprovalQueue approvals, InputReq
     {
         try
         {
+            try
+            {
+                await approvals.ResumeInterruptedAsync(stoppingToken);
+                await inputs.ResumeInterruptedAsync(stoppingToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                LogResumeInterruptedFailed(exception);
+            }
+
             while (!stoppingToken.IsCancellationRequested)
             {
                 await Task.Delay(CheckInterval, time, stoppingToken);
@@ -35,6 +46,9 @@ public sealed partial class ApprovalExpiryLoop(ApprovalQueue approvals, InputReq
             // Shutting down.
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Resuming the tasks of interrupted decisions failed")]
+    private partial void LogResumeInterruptedFailed(Exception exception);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Expiring overdue approvals failed")]
     private partial void LogExpiryFailed(Exception exception);

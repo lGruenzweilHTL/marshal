@@ -21,6 +21,7 @@ erDiagram
         json trigger_payload "null, handed to the next run"
         enum status "pending | running | waiting | done | failed | cancelled"
         string status_reason "null, e.g. budget_exceeded"
+        bool failing "the last run failed"
         DateTimeOffset next_run_at "null"
         string notes "null"
         json budget

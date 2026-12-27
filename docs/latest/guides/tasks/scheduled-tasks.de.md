@@ -85,7 +85,7 @@ Leg Aufgaben an, die jetzt, zu einer Uhrzeit, nach einem Cron-Zeitplan oder nach
    | `tasks.update` | Ziel, Auslöser, Zustellungen, Template oder Name ändern. Eigentümer, Budget und Ursprungssatellit lassen sich nicht ändern. |
    | `tasks.run_now` | Eine vorhandene Aufgabe jetzt mit ihrem normalen Budget und ihren Zustellungen ausführen. |
    | `tasks.cancel` | Eine Aufgabe und ihre unfertigen Kindaufgaben abbrechen. |
-   | `tasks.stop_all` | Not-Aus: alles abbrechen und neue Starts pausieren. |
+   | `tasks.stop_all` | Not-Aus: laufende Arbeit stoppen und neue Starts pausieren. |
 
    Aufgabennamen bestehen aus Kleinbuchstaben, Ziffern, `-` und `_`, höchstens 64 Zeichen, eindeutig pro Eigentümer (`A task named 'briefing' already exists.`).
 :::
@@ -106,7 +106,7 @@ Ein Schritt eines Durchlaufs, den die Richtlinie blockiert hat, zeigt den Fehler
 
 ## Budgets und Grenzen
 
-Jede Aufgabe hat ein Budget für eine Aktivierung (Tokens, Kosten, Schritte, Laufzeit, Durchläufe), und Kindaufgaben zehren vom Budget ihrer Eltern. Die Standardwerte und die tägliche Kostengrenze stehen in [`tasks`](../../configuration/marshal-yaml/tasks.md). Eine Aufgabe, die ihr Budget überschreitet, endet mit `failed` und `The task's budget (or its parent's) is used up.` Ist die Tagesgrenze erreicht, startet kein neuer Durchlauf: `Today's cost cap for background tasks is reached.`
+Jede Aufgabe hat ein Budget für eine Aktivierung (Tokens, Kosten, Schritte, Laufzeit, Durchläufe), und Kindaufgaben zehren vom Budget ihrer Eltern. Die Standardwerte und die tägliche Kostengrenze stehen in [`tasks`](../../configuration/marshal-yaml/tasks.md). Ein Durchlauf, der das Budget überschreitet, scheitert (eine wiederkehrende Aufgabe wartet auf den nächsten Termin) mit `The task's budget (or its parent's) is used up.` Ist die Tagesgrenze erreicht, startet kein neuer Durchlauf: `Today's cost cap for background tasks is reached.`
 
 Eine Aufgabe aus einem Durchlauf anzulegen oder zu ändern, der nicht vertrauenswürdige Inhalte gelesen hat (Mail, RSS, Webseiten), braucht deine Bestätigung, siehe [Freigaben](approvals.md).
 
@@ -116,7 +116,7 @@ Eine Aufgabe aus einem Durchlauf anzulegen oder zu ändern, der nicht vertrauens
 
 ## Alles stoppen
 
-Drück auf der Seite Aufgaben **Alle stoppen** oder sag „stopp alle Hintergrundaufgaben“. Laufende Aufgaben werden abgebrochen, und nichts startet, bis du **Fortsetzen** drückst. Die Aktion wird protokolliert.
+Drück auf der Seite Aufgaben **Alle stoppen** oder sag „stopp alle Hintergrundaufgaben“. Laufende und fällige einmalige Aufgaben werden abgebrochen, wiederkehrende behalten ihren Zeitplan, und nichts startet, bis du **Fortsetzen** drückst. Die Aktion wird protokolliert.
 
 ## Verwandte Seiten
 

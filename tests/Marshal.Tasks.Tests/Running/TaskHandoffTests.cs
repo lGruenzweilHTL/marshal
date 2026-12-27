@@ -90,7 +90,7 @@ public sealed class TaskHandoffTests : IAsyncLifetime
     private async Task PauseAsync()
     {
         var preferences = new Marshal.Data.Identity.EfUserPreferencesStore(_database.Factory, new FixedInstanceTimeZone());
-        var killSwitch = new EfKillSwitch(_database.Factory, Store(), preferences, _scheduler, new FakeAuditLog(), _database.Accessor, _time);
+        var killSwitch = new EfKillSwitch(_database.Factory, Store(), preferences, _scheduler, new FakeAuditLog(), _database.Accessor, new ViennaProfiles(), _time);
         await killSwitch.ActivateAsync(Ct);
     }
 
