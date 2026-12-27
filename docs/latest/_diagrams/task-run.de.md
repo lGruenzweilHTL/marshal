@@ -21,7 +21,8 @@ stateDiagram-v2
     Approval --> Waiting: Durchlauf endet, Worker frei<br/>(Auslöser = Entscheidung)
     Loop --> Waiting: neuer Auslöser (wakeup)<br/>nächster Durchlauf bekommt Ziel, Notizen,<br/>Nutzdaten, kein Transkript
     Loop --> Result: letzte Antwort
-    Loop --> Failed: Budget / Grenzen
+    Loop --> Failed: Budget / Grenzen, einmalig
+    Loop --> Waiting: Fehler, cron oder watch ohne once
     Result --> Deliveries
     Deliveries --> Waiting: cron oder watch ohne once
     Deliveries --> Done: once-watch und andere Auslöser

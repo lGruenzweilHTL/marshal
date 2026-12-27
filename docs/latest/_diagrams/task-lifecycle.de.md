@@ -14,9 +14,9 @@ stateDiagram-v2
     Running: Durchlauf ohne Anfrage, siehe unten
     state "done" as Done
     state "failed" as Failed
-    Failed: budget_exceeded, Fehler
+    Failed: budget_exceeded, Fehler<br/>(einmalige Aufgaben)
     state "cancelled" as Cancelled
-    Cancelled: tasks.cancel, Not-Aus
+    Cancelled: tasks.cancel, Not-Aus<br/>(einmalig, fällig oder laufend)
 
     [*] --> Pending: tasks.create / tasks.watch /<br/>Datei / System / Turn im Hintergrund
     Pending --> Waiting: künftiger Auslöser
@@ -26,6 +26,7 @@ stateDiagram-v2
     Queued --> Running: Worker frei
     Running --> Waiting: Freigabe eingereiht, wakeup,<br/>cron oder watch ohne once
     Running --> Done: zugestellt, kein weiterer Auslöser
+    Running --> Waiting: cron oder watch gescheitert oder gestoppt,<br/>Zeitplan bleibt
     Running --> Failed
     Running --> Cancelled
     Waiting --> Cancelled

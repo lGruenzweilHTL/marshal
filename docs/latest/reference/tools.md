@@ -83,7 +83,7 @@ All task tools are safe. Tools that store work for later are `persists`, and an 
 | `tasks.list` | :badge[safe]{tip} | `status?` | Up to 50 tasks. `status` is `active`, `pending`, `running`, `waiting`, `done`, `failed` or `cancelled`. | Never. |
 | `tasks.status` | :badge[safe]{tip} | `task` | The task's status and its latest result with its age. | Never. |
 | `tasks.cancel` | :badge[safe]{tip} | `task` | The number of cancelled tasks. Cancels unfinished child tasks too. | Never. |
-| `tasks.stop_all` | :badge[safe]{tip} | none | Kill switch: cancels all background tasks and pauses new ones until you resume them in the web UI. | Never. |
+| `tasks.stop_all` | :badge[safe]{tip} | none | Kill switch: stops running background tasks, cancels due one-time ones and pauses new starts until you resume in the web UI. Schedules are kept. | Never. |
 | `tasks.run_executor` | :badge[confirm]{warning}, persists | `executor`, `spec`, `onDoneGoal`, `deliver?` | Starts long external work in an [executor](../installation/executor-host.md) and runs `onDoneGoal` when it finishes. `executor` is one of the configured executor names (currently `claude_code`). | No executor is configured; kill switch active; inside a task run, the depth or child limit is reached. |
 
 ## Notifications (`notifications`)

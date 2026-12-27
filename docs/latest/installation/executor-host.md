@@ -16,7 +16,7 @@ Run the separate executor host so Marshal can start coding sessions with Claude 
 
 ## How it works
 
-Marshal calls the host over HTTP with a bearer token. For each session the host creates a git worktree and a branch `marshal/<id>`, and runs `claude -p` in a throwaway container on a Docker network. The host reports back to Marshal with a per-session callback token. A finished session becomes a code proposal you review in the web interface. Merging happens on the host, without pushing. Rejecting deletes the branch. Files written to `.marshal/artifacts/` in the worktree are uploaded as artifacts.
+Marshal calls the host over HTTP with a bearer token. For each session the host creates a branch `marshal/<id>` and a clone of only that branch, and runs `claude -p` in a throwaway container on a Docker network. The container sees nothing but the clone: not your repository, not its git directory and not the address of its remote. It has no capabilities, cannot gain privileges, and has a memory and a process limit. When the session ends, the host copies the clone's files to the branch and never runs git, hooks or filters with the clone's own settings. Commits the agent made become one commit, and repositories inside the clone are left out and named in the notes. The host reports back to Marshal with a per-session callback token. A finished session becomes a code proposal you review in the web interface. Merging happens on the host, without pushing. Rejecting deletes the branch. Files written to `.marshal/artifacts/` in the clone are uploaded as artifacts.
 
 ## Steps
 
@@ -52,19 +52,23 @@ Marshal calls the host over HTTP with a bearer token. For each session the host 
          - ./secrets:/run/secrets:ro
    ```
 
-   The paths of `/repos` and `/worktrees` must be identical on the Docker host and in the container, because sandboxes mount them by path. Set the options to those paths:
+   The path of `/worktrees` must be identical on the Docker host and in the container, because sandboxes mount the clones by path. Set the options to those paths:
 
    | Option (`ExecutorHost__...`) | Default | Description |
    |---|---|---|
    | `MarshalUrl` | none, required | Marshal's absolute URL as seen from the host |
    | `TokenFile` | `/run/secrets/executor_host_token` | File with Marshal's token; re-read on each request |
    | `RepositoriesRoot` | `/repos` | Subdirectories are the repositories |
-   | `WorktreesRoot` | `/worktrees` | Per-session worktrees |
+   | `WorktreesRoot` | `/worktrees` | Per-session clones |
    | `Image` | `marshal-claude-sandbox` | Sandbox image |
    | `Network` | `marshal-sandbox` | Sandbox network |
    | `EnvFile` | `/run/secrets/sandbox.env` | Sandbox environment file |
    | `MaxTurns` | `50` | Claude Code turn limit |
    | `MaxBudgetUsd` | `5` | Budget per session |
+   | `MemoryLimitMb` | `4096` | Memory limit of a sandbox, in MiB |
+   | `PidsLimit` | `512` | Limit of processes and threads in a sandbox |
+
+   The two limits need a Docker daemon that can enforce them (with rootless Docker: cgroup v2 delegated to the user).
 
    The host answers `GET /health` without authentication.
 

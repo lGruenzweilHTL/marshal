@@ -21,7 +21,8 @@ stateDiagram-v2
     Approval --> Waiting: run ends, worker freed<br/>(trigger = decision)
     Loop --> Waiting: new trigger (wakeup)<br/>next run gets goal, notes,<br/>payload, no transcript
     Loop --> Result: final reply
-    Loop --> Failed: budget / limits
+    Loop --> Failed: budget / limits, one-time
+    Loop --> Waiting: failure, cron or watch without once
     Result --> Deliveries
     Deliveries --> Waiting: cron, or watch without once
     Deliveries --> Done: once-watch and other triggers

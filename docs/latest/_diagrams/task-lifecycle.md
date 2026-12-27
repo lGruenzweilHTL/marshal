@@ -14,9 +14,9 @@ stateDiagram-v2
     Running: headless run, see below
     state "done" as Done
     state "failed" as Failed
-    Failed: budget_exceeded, errors
+    Failed: budget_exceeded, errors<br/>(one-time tasks)
     state "cancelled" as Cancelled
-    Cancelled: tasks.cancel, kill switch
+    Cancelled: tasks.cancel, kill switch<br/>(one-time, due or running)
 
     [*] --> Pending: tasks.create / tasks.watch /<br/>file / system / backgrounded turn
     Pending --> Waiting: future trigger
@@ -26,6 +26,7 @@ stateDiagram-v2
     Queued --> Running: worker free
     Running --> Waiting: approval queued, wakeup,<br/>cron or watch without once
     Running --> Done: delivered, no further trigger
+    Running --> Waiting: cron or watch failed or stopped,<br/>keeps its schedule
     Running --> Failed
     Running --> Cancelled
     Waiting --> Cancelled

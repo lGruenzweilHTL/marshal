@@ -95,7 +95,7 @@ The terms Marshal's documentation and specifications use, each with one meaning.
 
 **Keyword.** A configured phrase such as "confirm". An exact match of your whole reply confirms a pending action without a model call.
 
-**Kill switch.** `tasks.stop_all`. It stops all background tasks and pauses new ones until you resume them in the web UI.
+**Kill switch.** `tasks.stop_all`. It stops all running background tasks and pauses new starts until you resume them in the web UI; schedules are kept.
 
 ## M
 

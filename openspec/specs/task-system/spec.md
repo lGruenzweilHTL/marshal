@@ -17,7 +17,7 @@ Tasks SHALL be stored in SQLite with owner, parent, `created_by` (`user` | `task
 - **THEN** creation fails with a validation error
 
 ### Requirement: Triggers and scheduler
-Triggers SHALL be `now`, `at(time)`, `cron(expression)`, `event(filter, once?)` and `after(task)`. Cron and `at` times SHALL be evaluated in the owner's time zone (Cronos, DST-aware) and stored in UTC. The scheduler SHALL be a `BackgroundService` using `TimeProvider`, waking for the earliest `next_run_at`. After a run ends `done`, a `cron` task and an `event` task without `once` SHALL wait for their next occurrence; an `event` task with `once` and every other trigger SHALL end `done`.
+Triggers SHALL be `now`, `at(time)`, `cron(expression)`, `event(filter, once?)` and `after(task)`. Cron and `at` times SHALL be evaluated in the owner's time zone (Cronos, DST-aware) and stored in UTC. The scheduler SHALL be a `BackgroundService` using `TimeProvider`, waking for the earliest `next_run_at`. After a run ends `done`, a `cron` task and an `event` task without `once` SHALL wait for their next occurrence; an `event` task with `once` and every other trigger SHALL end `done`. After a run ends `failed`, a `cron` task and an `event` task without `once` SHALL also wait for their next occurrence and keep the failure reason, and the owner SHALL get one `normal` notification for the first failure after a success.
 
 #### Scenario: Cron in local time
 - **WHEN** a task has `cron(0 6 * * *)` and the owner's time zone is `Europe/Vienna`
@@ -38,6 +38,10 @@ Triggers SHALL be `now`, `at(time)`, `cron(expression)`, `event(filter, once?)` 
 #### Scenario: Once survives a restart
 - **WHEN** Marshal restarts while a once-watch is `waiting`
 - **THEN** the watch is still a once-watch and ends `done` after its first run
+
+#### Scenario: Failed scheduled run
+- **WHEN** a `cron` task's run fails two times in a row
+- **THEN** it is `waiting` for its next occurrence with the failure shown, and the owner got one notification
 
 ### Requirement: Headless runs and wakeups
 Each run SHALL execute the agent loop headless as the task's owner, with the task's template, project and origin satellite policy, and background tool rules (advisor visible, confirm-tier → approval queue). A run that ends with a new trigger SHALL set status `waiting`; the resumed run SHALL get goal, notes and trigger payload, not the previous transcript.
@@ -69,11 +73,15 @@ Each task SHALL have a budget (tokens, cost, steps, wall time, runs); child task
 - **THEN** the call fails with a validation error
 
 ### Requirement: Kill switch
-The kill switch SHALL cancel all running and pending background tasks of the owner and pause new task starts until re-enabled. It SHALL be available as a web UI button and as the tool `tasks.stop_all` (safe). Its use SHALL be audited.
+The kill switch SHALL stop all running tasks and cancel pending one-time tasks of the owner, and pause new task starts until re-enabled. Recurring tasks and tasks with a future start SHALL keep their trigger and SHALL run again after the switch is released. It SHALL be available as a web UI button and as the tool `tasks.stop_all` (safe). Its use SHALL be audited.
 
 #### Scenario: Voice kill switch
 - **WHEN** the user says "stop all background tasks" and the model calls `tasks_stop_all`
-- **THEN** all running tasks are cancelled and an audit event is written
+- **THEN** all running tasks are stopped and an audit event is written
+
+#### Scenario: Schedules survive
+- **WHEN** the user activates and later releases the kill switch while a daily `cron` task is `waiting` and another one is running
+- **THEN** both are `waiting` for their next occurrence
 
 ### Requirement: Task tools
 The system SHALL provide:

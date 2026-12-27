@@ -85,7 +85,7 @@ Create tasks that run now, at a time, on a cron schedule or after another task, 
    | `tasks.update` | Change goal, trigger, deliveries, template or name. Owner, budget and origin satellite cannot change. |
    | `tasks.run_now` | Run an existing task now with its normal budget and deliveries. |
    | `tasks.cancel` | Cancel a task and its unfinished child tasks. |
-   | `tasks.stop_all` | Kill switch: cancel everything and pause new starts. |
+   | `tasks.stop_all` | Kill switch: stop running work and pause new starts. |
 
    Task names are lowercase letters, digits, `-` and `_`, at most 64 characters, unique per owner (`A task named 'briefing' already exists.`).
 :::
@@ -106,7 +106,7 @@ A run step that the policy blocked shows the error `tool.outside_policy` with a 
 
 ## Budgets and limits
 
-Each task has a budget for one activation (tokens, cost, steps, wall time, runs), and child tasks draw from their parent. Defaults and the daily cost cap are in [`tasks`](../../configuration/marshal-yaml/tasks.md). A task that exceeds its budget ends `failed` with `The task's budget (or its parent's) is used up.` When the daily cap is reached no new run starts: `Today's cost cap for background tasks is reached.`
+Each task has a budget for one activation (tokens, cost, steps, wall time, runs), and child tasks draw from their parent. Defaults and the daily cost cap are in [`tasks`](../../configuration/marshal-yaml/tasks.md). A run that exceeds its budget fails (a recurring task waits for its next occurrence) with `The task's budget (or its parent's) is used up.` When the daily cap is reached no new run starts: `Today's cost cap for background tasks is reached.`
 
 Creating or changing a task from a run that has read untrusted content (mail, RSS, web pages) needs your confirmation, see [approvals](approvals.md).
 
@@ -116,7 +116,7 @@ Open **Tasks** in the web UI: the task shows its trigger, next run time, spend a
 
 ## Stop everything
 
-Press **Stop all** on the Tasks page, or say "stop all background tasks". Running tasks are cancelled and nothing starts until you press **Resume**. The action is audited.
+Press **Stop all** on the Tasks page, or say "stop all background tasks". Running and due one-time tasks are cancelled, recurring tasks keep their schedule, and nothing starts until you press **Resume**. The action is audited.
 
 ## Related
 

@@ -66,16 +66,18 @@ Marshal clears the default ASP.NET configuration sources and builds its own, so 
 | `executorHost__MarshalUrl` | required | Marshal's absolute base URL as seen from the host. Callbacks go only below it. |
 | `executorHost__TokenFile` | `/run/secrets/executor_host_token` | File with the token Marshal authenticates with. Read on every request, so you can rotate it without a restart. |
 | `executorHost__RepositoriesRoot` | `/repos` | Directory whose subdirectories are the repositories sessions may use. |
-| `executorHost__WorktreesRoot` | `/worktrees` | Directory for per-session git worktrees. |
+| `executorHost__WorktreesRoot` | `/worktrees` | Directory for the per-session clones. |
 | `executorHost__Image` | `marshal-claude-sandbox` | Sandbox image with Claude Code. |
 | `executorHost__Network` | `marshal-sandbox` | Docker network of the sandbox. |
 | `executorHost__EnvFile` | `/run/secrets/sandbox.env` | Environment file passed to the sandbox (for example `ANTHROPIC_API_KEY`). Passed to Docker, never read by the host. |
 | `executorHost__MaxTurns` | `50` | Turn limit of a session. |
 | `executorHost__MaxBudgetUsd` | `5` | Cost limit of a session in USD. |
+| `executorHost__MemoryLimitMb` | `4096` | Memory limit of a sandbox container, in MiB. |
+| `executorHost__PidsLimit` | `512` | Limit of processes and threads in a sandbox container. |
 | `DOCKER_HOST` | Docker default | Address of the rootless or Sysbox Docker daemon the host's `docker` CLI uses. Marshal itself never touches a Docker socket. |
 | `ASPNETCORE_URLS` / `ASPNETCORE_HTTP_PORTS` | image default `8080` | Listen address of the host. |
 
-`/repos` and `/worktrees` must be bind mounts with identical paths on the Docker host and in the host container.
+`/worktrees` must be a bind mount with the same path on the Docker host and in the host container.
 
 ## Related
 

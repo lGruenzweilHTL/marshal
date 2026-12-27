@@ -53,6 +53,8 @@ Only the keys below are accepted. The file name is free; the `id` must be unique
 | `pinTools` | boolean | `true` | Pins every tool definition at first discovery. A new or changed tool later stays hidden until an admin approves it. See [tool pinning](#tool-pinning). |
 | `apps` | boolean | `false` | Shows the server's MCP Apps UIs in the web chat, in a sandbox. See [MCP apps](#mcp-apps). |
 
+The error text of an untrusted tool is wrapped as untrusted data and taints the run like its results.
+
 `untrusted: true` together with a non-empty `untrustedTools` is an error. `untrusted: true` together with `apps: true` is an error too.
 
 ## Tool names
@@ -78,7 +80,8 @@ Marshal stores a fingerprint of each tool's name, title, description, input sche
 - A tool that is new after the first discovery, or whose definition changed, waits for approval. It is hidden from the model and the guard denies calls to it. The server's other tools stay available.
 - A tool that changes back to its approved definition is approved again without a decision.
 - The owner gets one notification per waiting tool. The health warning `mcp.tool_pending` shows until the tool is decided.
-- Admins approve or reject in the web UI under System > Configuration, with the previous and the current definition side by side. Each decision is audited and applies from the next turn.
+- Admins approve or reject in the web UI under System > Configuration, with the previous and the current definition side by side. Each decision is audited and applies from the next turn. A decision names the reviewed definition (`fingerprint`); when the tool changed again in between, it fails with `409` `mcp.tool_changed`.
+- A call that waits for your confirmation or for an answer to the server's question runs only if the tool is still approved and has the definition it had when the call was prepared. Otherwise it does not run and the failure is reported.
 
 With `pinTools: false` the server's tools are never pinned. Use it for servers whose tool list changes often by design, such as Home Assistant when you expose entities. Pinning protects against later changes only: a server that is malicious at first discovery is pinned as it is.
 

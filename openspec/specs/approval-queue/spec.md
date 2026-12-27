@@ -2,7 +2,9 @@
 
 ## Purpose
 How confirm-tier actions of background runs wait for the user: frozen server-side, decided in the web UI, by push or by voice, and executed by the server, never by the model.
+
 ## Requirements
+
 ### Requirement: Background confirmations go to the approval queue
 In background runs, a confirm-tier call SHALL create a frozen pending action (tool, args, task, owner, nonce, reasons) with a 10-minute TTL (configurable) and SHALL notify the owner with priority `normal` through push (actionable) and the web UI review queue.
 
@@ -60,3 +62,18 @@ When an MCP server answers a tool call with an input request, the system SHALL c
 #### Scenario: Expired request
 - **WHEN** nobody answers within the TTL
 - **THEN** the request expires, nothing is sent to the server, and a suspended task resumes with `rejected: expired`
+
+### Requirement: Decided actions always finish
+After a decision is stored, executing the action and resuming the task SHALL NOT depend on the client's connection. A failing action SHALL resume the task with a `failed` payload. After a restart, a task whose decided action never resumed it SHALL be resumed with a payload saying the result is unknown; the action SHALL NOT run again. The action SHALL run with the tool policy of the task that asked for it.
+
+#### Scenario: Browser closed
+- **WHEN** the user approves and closes the browser while the action runs
+- **THEN** the action finishes and the task resumes with its result
+
+#### Scenario: Action throws
+- **WHEN** the approved tool throws
+- **THEN** the task resumes with `failed` and is not left `waiting`
+
+#### Scenario: Restart in between
+- **WHEN** Marshal stops after storing an approval and before resuming the task
+- **THEN** after the start the task resumes with an unknown result and the action does not run again

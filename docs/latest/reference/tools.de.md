@@ -83,7 +83,7 @@ Alle Werkzeuge für Aufgaben sind sicher. Werkzeuge, die Arbeit für später spe
 | `tasks.list` | :badge[safe]{tip} | `status?` | Bis zu 50 Aufgaben. `status` ist `active`, `pending`, `running`, `waiting`, `done`, `failed` oder `cancelled`. | Nie. |
 | `tasks.status` | :badge[safe]{tip} | `task` | Den Status der Aufgabe und ihr letztes Ergebnis mit seinem Alter. | Nie. |
 | `tasks.cancel` | :badge[safe]{tip} | `task` | Die Zahl der abgebrochenen Aufgaben. Bricht auch nicht beendete Unteraufgaben ab. | Nie. |
-| `tasks.stop_all` | :badge[safe]{tip} | keine | Not-Aus: bricht alle Hintergrundaufgaben ab und pausiert neue, bis du sie in der Weboberfläche fortsetzt. | Nie. |
+| `tasks.stop_all` | :badge[safe]{tip} | keine | Not-Aus: stoppt laufende Hintergrundaufgaben, bricht fällige einmalige ab und pausiert neue Starts, bis du in der Weboberfläche fortsetzt. Zeitpläne bleiben. | Nie. |
 | `tasks.run_executor` | :badge[confirm]{warning}, persists | `executor`, `spec`, `onDoneGoal`, `deliver?` | Startet lange externe Arbeit in einem [Executor](../installation/executor-host.md) und führt `onDoneGoal` aus, wenn sie fertig ist. `executor` ist einer der konfigurierten Executor-Namen (derzeit `claude_code`). | Kein Executor ist konfiguriert; Not-Aus aktiv; innerhalb eines Durchlaufs einer Aufgabe ist die Grenze der Tiefe oder der Unteraufgaben erreicht. |
 
 ## Benachrichtigungen (`notifications`)
