@@ -107,6 +107,20 @@ public sealed class ApprovalQueueTests : IAsyncLifetime, IDisposable
         Assert.True(_signals.WaitAsync(Ct).IsCompleted);
     }
 
+
+    [Fact]
+    public async Task Approve_ActionWithFrozenToolPolicy_RunsUnderIt()
+    {
+        TaskRecord task = await WaitingTaskAsync();
+        PendingActionRecord queued;
+        using (_database.Accessor.Use(Text(OwnerA) with { Source = SessionSource.Task, IsInteractive = false, TaskId = task.Id }))
+            queued = await Queue().EnqueueAsync(Freeze(task.Id) with { ToolPolicy = ["printer.*"] }, Ct);
+
+        await Queue().DecideAsync(queued.Id, approve: true, DecidedBy.Ui, Ct);
+
+        Assert.Equal(["printer.*"], Assert.Single(_start.Invocations).Context.ToolPolicy);
+    }
+
     [Fact]
     public async Task Approve_ToolFails_ResumesWithTheError()
     {

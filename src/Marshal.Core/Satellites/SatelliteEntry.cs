@@ -12,9 +12,9 @@ public sealed class SatelliteEntry
 
     public string? Notes { get; set; }
 
-    public List<string> DenyTools { get; set; } = [];
+    public List<string> DenyTools { get; set => field = value ?? []; } = [];
 
-    public List<string> DenyConfirm { get; set; } = [];
+    public List<string> DenyConfirm { get; set => field = value ?? []; } = [];
 
     /// <summary>Name of the display in the satellite's room (<c>displays.surfaces</c>).</summary>
     public string? Display { get; set; }

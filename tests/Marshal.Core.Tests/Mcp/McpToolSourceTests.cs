@@ -165,6 +165,22 @@ public sealed class McpToolSourceTests : IAsyncDisposable
         Assert.All(await source.GetToolsAsync(Ct), tool => Assert.True(tool.Descriptor.UntrustedOutput));
     }
 
+    [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(false, false, true)]
+    [InlineData(null, false, true)]
+    [InlineData(true, true, true)]
+    public async Task Descriptor_ActsUnlessATrustedServerMarksTheToolReadOnly(bool? readOnly, bool untrusted, bool acts)
+    {
+        Tool tool = FakeMcpServer.Tool("homeassistant__GetLiveContext");
+        if (readOnly is not null)
+            tool.Annotations = new ToolAnnotations { ReadOnlyHint = readOnly };
+        _server.Tools.Enqueue(tool);
+        McpToolSource source = await StartAsync(FakeMcpServerCatalog.Server("ha", untrusted: untrusted));
+
+        Assert.Equal(acts, Assert.Single(await source.GetToolsAsync(Ct)).Descriptor.Acts);
+    }
+
     [Fact]
     public async Task UntrustedToolsGlobMatchingNothing_ServerUpWithWarning()
     {

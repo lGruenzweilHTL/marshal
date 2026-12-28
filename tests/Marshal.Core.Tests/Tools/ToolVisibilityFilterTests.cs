@@ -101,6 +101,20 @@ public sealed class ToolVisibilityFilterTests
     }
 
     [Fact]
+    public async Task Visible_DenyConfirm_ActingToolHiddenAfterReadingMailButNotForEventTaint()
+    {
+        var profile = new SatelliteProfile("short", null, [], ["ha.*"]);
+        ToolVisibilityFilter filter = await FilterAsync("risk: []", profile, FakeTool.Acting());
+        MarshalExecutionContext fromEvent = TestExecutionContext.Voice(satelliteId: Kitchen);
+        fromEvent.Taint.Mark(TaintSource.EventKind, 0);
+        MarshalExecutionContext readMail = TestExecutionContext.Voice(satelliteId: Kitchen);
+        readMail.Taint.Mark("mail", 1);
+
+        Assert.Equal(["ha_HassTurnOn"], await NamesAsync(filter, fromEvent));
+        Assert.Empty(await NamesAsync(filter, readMail));
+    }
+
+    [Fact]
     public async Task Visible_ToolSpecificCondition_Applied()
     {
         FakeTool advisor = FakeTool.Safe("agent.ask_advisor").AvailableWhen(context => context.InputMode != InputMode.Voice);

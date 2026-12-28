@@ -36,6 +36,9 @@ public sealed class PendingAction : IOwned
     /// <summary>The tool's definition fingerprint at the frozen call (MCP tools), otherwise null.</summary>
     public string? ToolFingerprint { get; init; }
 
+    /// <summary>JSON list of the tool id globs frozen with the call (the tools a new task gets), otherwise null.</summary>
+    public string? ToolPolicy { get; init; }
+
     /// <summary>Frozen arguments (JSON object).</summary>
     public required string Args { get; init; }
 

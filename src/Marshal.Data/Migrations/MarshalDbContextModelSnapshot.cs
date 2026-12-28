@@ -360,6 +360,10 @@ namespace Marshal.Data.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("tool_fingerprint");
 
+                    b.Property<string>("ToolPolicy")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("tool_policy");
+
                     b.HasKey("Id")
                         .HasName("pk_pending_actions");
 

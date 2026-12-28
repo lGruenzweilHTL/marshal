@@ -46,6 +46,14 @@ public interface ITool
     /// </summary>
     string Summarize(JsonElement arguments, MarshalExecutionContext context) => Summarize(arguments, context.Language);
 
+    /// <summary>
+    /// The tool policy a call of this tool hands on (e.g. the tools a new task gets), derived in the asking run. A
+    /// confirmation freezes it with the call, so execution cannot derive a wider one; a failure denies the call before
+    /// it is asked. Null when the tool hands on none.
+    /// </summary>
+    Result<IReadOnlyList<string>?> FrozenToolPolicy(JsonElement arguments, MarshalExecutionContext context) =>
+        Result.Success<IReadOnlyList<string>?>(null);
+
     /// <summary>Executes the call. Expected failures are returned as a failed result.</summary>
     Task<Result<ToolOutput>> InvokeAsync(ToolInvocation invocation, CancellationToken cancellationToken);
 }

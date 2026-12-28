@@ -209,6 +209,9 @@ internal static class PrinterTools
             Description = description,
             ParametersSchema = Schema(directory, properties),
             DefaultTier = tier,
+            // Keeps confirm-tier commands confirmed after untrusted content even when a risk rule marks them safe.
+            // Pause and emergency stop stay unmarked: they must act at once.
+            Acts = tier == RiskTier.Confirm,
             Widget = widget,
         };
 

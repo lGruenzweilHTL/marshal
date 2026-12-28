@@ -3,6 +3,7 @@ using Marshal.Abstractions.Guard;
 using Marshal.Abstractions.Satellites;
 using Marshal.Abstractions.Templates;
 using Marshal.Abstractions.Tools;
+using Marshal.Core.Guard;
 
 namespace Marshal.Core.Tools;
 
@@ -41,7 +42,7 @@ public sealed class ToolVisibilityFilter(IToolRegistry registry, IRiskEngine ris
             return VisibilityVerdict.Hidden("pin_pending");
 
         HashSet<RiskTier> tiers = [.. riskEngine.GetProfile(tool).PossibleTiers];
-        if (context.Taint.IsTainted && tool.Descriptor.Persists && tiers.Remove(RiskTier.Safe))
+        if (TaintEscalation.Applies(tool.Descriptor, context.Taint) && tiers.Remove(RiskTier.Safe))
             tiers.Add(RiskTier.Confirm);
 
         if (tiers.All(tier => tier == RiskTier.Forbidden))

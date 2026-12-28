@@ -26,6 +26,16 @@ public sealed class ConfirmationReasonTextTests
     [InlineData("notifications", "de", "Benachrichtigungen")]
     [InlineData("web", "de", "Webseiten")]
     [InlineData("mcp:search", "de", "dem Tool-Server search")]
+    [InlineData("music", "en", "your music library")]
+    [InlineData("music", "de", "deiner Musikbibliothek")]
+    [InlineData("artifact", "en", "stored files")]
+    [InlineData("artifact", "de", "gespeicherten Dateien")]
+    [InlineData("task_result", "en", "task results")]
+    [InlineData("task_result", "de", "Aufgabenergebnissen")]
+    [InlineData("executor", "en", "coding agent output")]
+    [InlineData("executor", "de", "Ausgaben eines Coding-Agenten")]
+    [InlineData("github", "en", "GitHub repositories")]
+    [InlineData("github", "de", "GitHub-Repositorys")]
     public void Taint_NamesSource(string kind, string language, string expected)
     {
         ConfirmationReason reason = ConfirmationReasonText.Taint([new TaintSource(kind, 1)], language);

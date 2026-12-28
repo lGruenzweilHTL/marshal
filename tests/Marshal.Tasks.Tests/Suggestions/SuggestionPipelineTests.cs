@@ -128,6 +128,32 @@ public sealed class SuggestionPipelineTests : IAsyncLifetime
         Assert.Equal("Schließ das Schlafzimmerfenster, es regnet bald.", stored.Text);
     }
 
+
+    [Fact]
+    public async Task ModelTimeout_LoggedNotThrown()
+    {
+        _detector.Returns(Candidate("bedroom"));
+        _model.ThenThrow(new TaskCanceledException("The request timed out."));
+
+        int sent = await Pipeline().EvaluateAsync(_detector, null, Ct);
+
+        Assert.Equal(0, sent);
+    }
+
+
+    [Fact]
+    public async Task ExpiryCheckTimeout_LoggedNotThrown()
+    {
+        _detector.Returns(Candidate("bedroom"));
+        _model.ThenText("""{"text":"Close the bedroom window."}""");
+        await Pipeline().EvaluateAsync(_detector, null, Ct);
+        _detector.StillHoldsThrows = new TaskCanceledException("The request timed out.");
+
+        await Pipeline().ExpireAsync([_detector], Ct);
+
+        Assert.Single(await AsAsync(OwnerA, store => store.ListOpenAsync(Ct)));
+    }
+
     [Fact]
     public async Task InvalidWording_NothingSent()
     {
@@ -418,6 +444,8 @@ public sealed class SuggestionPipelineTests : IAsyncLifetime
 
         public HashSet<string> NoLongerHolds { get; } = [];
 
+        public Exception? StillHoldsThrows { get; set; }
+
         public void Returns(params SuggestionCandidate[] candidates) => _candidates = candidates;
 
         public Task<IReadOnlyList<SuggestionCandidate>> EvaluateAsync(SuggestionContext context, CancellationToken cancellationToken)
@@ -427,7 +455,7 @@ public sealed class SuggestionPipelineTests : IAsyncLifetime
         }
 
         public Task<bool> StillHoldsAsync(OwnerId owner, string dedupeKey, CancellationToken cancellationToken) =>
-            Task.FromResult(!NoLongerHolds.Contains(dedupeKey));
+            StillHoldsThrows is { } failure ? Task.FromException<bool>(failure) : Task.FromResult(!NoLongerHolds.Contains(dedupeKey));
     }
 
     private sealed class Directory : IUserDirectory

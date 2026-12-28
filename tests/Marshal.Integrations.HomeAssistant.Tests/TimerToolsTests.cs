@@ -32,6 +32,12 @@ public sealed class TimerToolsTests : IAsyncLifetime
     }
 
     [Fact]
+    public void Descriptors_StartAndCancelActOnDevices_StatusDoesNot()
+    {
+        Assert.Equal(["timers.start", "timers.cancel"], _tools.Where(tool => tool.Descriptor.Acts).Select(tool => tool.Descriptor.Id.ToString()));
+    }
+
+    [Fact]
     public async Task Visibility_HiddenWithoutDevice()
     {
         foreach (ITool tool in _tools)

@@ -34,6 +34,14 @@ public sealed class MusicToolsTests
     }
 
     [Fact]
+    public async Task Tools_ThoseThatChangePlaybackActOnDevices()
+    {
+        IReadOnlyList<ITool> tools = await Source().GetToolsAsync(Ct);
+
+        Assert.Equal(["control", "group", "play", "transfer", "ungroup"], tools.Where(tool => tool.Descriptor.Acts).Select(tool => tool.Descriptor.Id.Name).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public async Task Tools_WithoutHomeAssistantOrSpeakers_None()
     {
         Assert.Empty(await new MusicToolSource(_player, _speakers, Options.Create(new HomeAssistantOptions())).GetToolsAsync(Ct));

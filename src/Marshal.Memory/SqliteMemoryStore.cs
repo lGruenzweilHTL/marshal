@@ -210,20 +210,30 @@ public sealed class SqliteMemoryStore(
         Chunk? existing = await db.Chunks.SingleOrDefaultAsync(chunk => chunk.Id == id, cancellationToken);
         bool sameContent = existing is { DeletedAt: null }
             && existing.Title == title && existing.Content == content && existing.Importance == draft.Importance && existing.SourceRef == sourceRef;
-        DateTimeOffset validFrom = draft.ValidFrom ?? (sameContent ? existing!.ValidFrom : timeProvider.GetUtcNow());
-        DateTimeOffset? validTo = draft.ValidTo ?? (sameContent ? existing!.ValidTo : null);
+        DateTimeOffset now = timeProvider.GetUtcNow();
+        // A write that leaves a closed or superseded chunk open says it holds again: it gets no old valid time back,
+        // and nothing replaces it any more.
+        bool superseded = existing is not null
+            && await db.ChunkEdges.AnyAsync(edge => edge.ToId == id && edge.Kind == ChunkEdgeKind.Supersedes, cancellationToken);
+        bool leftOpen = draft.ValidTo is null || draft.ValidTo > now;
+        bool revives = leftOpen && (superseded || existing?.ValidTo <= now);
+        bool keepsValidTime = sameContent && !revives;
+        DateTimeOffset validFrom = draft.ValidFrom ?? (keepsValidTime ? existing!.ValidFrom : now);
+        DateTimeOffset? validTo = draft.ValidTo ?? (keepsValidTime ? existing!.ValidTo : null);
         if (validTo is { } end && end <= validFrom)
             return Invalid("validTo must be after validFrom.");
 
         bool sameValidTime = sameContent && existing!.ValidFrom == validFrom && existing.ValidTo == validTo;
         float[]? vector = sameContent ? null : (await embeddings.GenerateAsync([MemoryIndexes.EmbeddingText(title, content)], cancellationToken: cancellationToken)).Single().Vector.ToArray();
-        return new Prepared(id, draft with { Title = title, Content = content, SourceRef = sourceRef, ValidFrom = validFrom, ValidTo = validTo }, existing, vector, sameContent && sameValidTime);
+        return new Prepared(id, draft with { Title = title, Content = content, SourceRef = sourceRef, ValidFrom = validFrom, ValidTo = validTo }, existing, vector, sameContent && sameValidTime && !(superseded && leftOpen), superseded && leftOpen);
     }
 
     private async Task<ChunkWriteResult> WriteCoreAsync(MarshalDbContext db, Prepared prepared, ChunkAuthor author, CancellationToken cancellationToken)
     {
         if (prepared.Unchanged)
             return new ChunkWriteResult(prepared.Id, ChunkWriteOutcome.Unchanged);
+        if (prepared.DropsSuccessors)
+            db.ChunkEdges.RemoveRange(await db.ChunkEdges.Where(edge => edge.ToId == prepared.Id && edge.Kind == ChunkEdgeKind.Supersedes).ToListAsync(cancellationToken));
 
         DateTimeOffset validFrom = prepared.Draft.ValidFrom!.Value;
         if (prepared.Vector is null)
@@ -305,6 +315,9 @@ public sealed class SqliteMemoryStore(
 
     private async Task AddEdgeAsync(MarshalDbContext db, ChunkId from, ChunkId to, ChunkEdgeKind kind, CancellationToken cancellationToken)
     {
+        // The newer statement wins: A supersedes B ends B supersedes A.
+        if (kind == ChunkEdgeKind.Supersedes)
+            await db.ChunkEdges.Where(edge => edge.FromId == to && edge.ToId == from && edge.Kind == kind).ExecuteDeleteAsync(cancellationToken);
         if (await db.ChunkEdges.AnyAsync(edge => edge.FromId == from && edge.ToId == to && edge.Kind == kind, cancellationToken))
             return;
 
@@ -323,5 +336,5 @@ public sealed class SqliteMemoryStore(
         (to > from ? from : to.AddSeconds(-1), to);
 
     /// <summary>A validated write; <see cref="Vector"/> is null when the content is unchanged.</summary>
-    private sealed record Prepared(ChunkId Id, ChunkDraft Draft, Chunk? Existing, float[]? Vector, bool Unchanged);
+    private sealed record Prepared(ChunkId Id, ChunkDraft Draft, Chunk? Existing, float[]? Vector, bool Unchanged, bool DropsSuccessors);
 }

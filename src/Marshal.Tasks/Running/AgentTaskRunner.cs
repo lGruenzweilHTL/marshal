@@ -37,7 +37,7 @@ public sealed class AgentTaskRunner(
     public const string PrepareTrigger = "prepare";
 
     /// <summary>Taint kind of runs started by an event payload (events can carry third-party text, e.g. mail subjects).</summary>
-    public const string EventTaint = "event";
+    public const string EventTaint = TaintSource.EventKind;
 
     /// <summary>Taint kind of runs resumed by an executor's outcome (a model's report about external content).</summary>
     public const string ExecutorTaint = "executor";

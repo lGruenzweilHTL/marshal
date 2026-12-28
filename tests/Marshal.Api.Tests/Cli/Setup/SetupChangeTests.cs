@@ -25,7 +25,9 @@ public sealed class SetupChangeTests : IDisposable
 
     private int Rerun(params string[] args) => Run([.. args.Contains("--used-ports") ? [] : _running, .. args]);
 
-    private int Run(params string[] args)
+    private int Run(params string[] args) => Command(["--out", _out, "--non-interactive", .. _host, .. args]);
+
+    private int Command(string[] args)
     {
         _terminal = new FakeTerminal { IsInteractive = false };
         var command = new InitCommand(
@@ -33,7 +35,7 @@ public sealed class SetupChangeTests : IDisposable
             new StringReader(""),
             new InitEnvironment(_example, null, "1.2.3", (_, _, _) => true, ImageUser.Fallback, Path.Combine(AppContext.BaseDirectory, "templates", "plugins")),
             SetupProbes.None);
-        return command.Run(["--out", _out, "--non-interactive", .. _host, .. args]);
+        return command.Run(args);
     }
 
     private string Secret(string name, string value)
@@ -77,6 +79,24 @@ public sealed class SetupChangeTests : IDisposable
         Assert.True(exit == 0, _terminal.Output);
         Assert.Equal(before, Snapshot());
         Assert.Contains("Nothing changed", _terminal.Output, StringComparison.Ordinal);
+    }
+
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Rerun_OrUpgrade_KeepsAHandWrittenTokenName(bool upgrade)
+    {
+        Install("--services", "searxng", "--searxng-url", "http://searx.lan:8080");
+        Directory.CreateDirectory(Path.Combine(_out, "config", "mcp"));
+        const string Server = "id: search\ntransport: http\nurl: http://search.lan/mcp\nauthTokenSecret: search_token\nuntrusted: true\n";
+        File.WriteAllText(Path.Combine(_out, "config", "mcp", "search.yaml"), Server);
+
+        // --upgrade is what update.sh runs: it takes no answers.
+        int exit = upgrade ? Command(["--upgrade", "--out", _out, .. _host, .. _running]) : Rerun("--services", "searxng,mcp", "--searxng-url", "http://searx2.lan:8080");
+
+        Assert.True(exit == 0, _terminal.Output);
+        Assert.Equal(Server, File_("config/mcp/search.yaml"));
     }
 
     public static TheoryData<string, string[]> Installs => new()

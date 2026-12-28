@@ -45,6 +45,13 @@ public sealed class ArtifactToolsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Show_ActsOnDevices_ListDoesNot()
+    {
+        Assert.True((await ToolAsync("show")).Descriptor.Acts);
+        Assert.False((await ToolAsync("list")).Descriptor.Acts);
+    }
+
+    [Fact]
     public async Task List_FiltersAndLimitsToFifty()
     {
         for (int i = 0; i < 55; i++)

@@ -79,7 +79,7 @@ public sealed partial class SkillProposalJob(
             {
                 drafted += await RunForOwnerAsync(owner, prefs.Language, cancellationToken);
             }
-            catch (Exception exception) when (exception is not OperationCanceledException)
+            catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 LogOwnerFailed(exception, owner);
                 failed++;

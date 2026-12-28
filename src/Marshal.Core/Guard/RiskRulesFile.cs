@@ -13,7 +13,8 @@ public sealed class RiskRulesFile
     private const string ToolKey = "tool";
     private const string ArgumentsKey = "args";
 
-    public List<RiskRuleEntry> Risk { get; set; } = [];
+    // A key without a value (every rule commented out or removed) deserializes to null: read it as empty.
+    public List<RiskRuleEntry> Risk { get; set => field = value ?? []; } = [];
 
     /// <summary>Validates every rule; used on load and on every reload.</summary>
     public static Result Validate(RiskRulesFile file)
@@ -30,6 +31,8 @@ public sealed class RiskRulesFile
         {
             RiskRuleEntry entry = file.Risk[index];
             string at = $"risk[{index}]";
+            if (entry is null)
+                return Invalid($"{at} is empty.");
             if (!entry.Match.TryGetValue(ToolKey, out object? toolValue) || toolValue is not string tool || tool.Length == 0)
                 return Invalid($"{at}.match.tool is required and must be a glob string.");
 
