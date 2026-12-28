@@ -101,6 +101,9 @@ internal sealed class FakeSandbox : ISandboxRuntime
 
     public bool IsError { get; set; }
 
+    /// <summary>Further output lines before the result line, as any process in the sandbox can write them.</summary>
+    public string[] Lines { get; set; } = [];
+
     public async Task<int> RunAsync(SandboxRun run, Func<string, CancellationToken, Task> onLine, CancellationToken cancellationToken)
     {
         Runs.Enqueue(run);
@@ -108,6 +111,8 @@ internal sealed class FakeSandbox : ISandboxRuntime
         await File.WriteAllTextAsync(Path.Combine(run.WorkDirectory, "feature.txt"), $"change for {run.Name}\n", cancellationToken);
         await onLine(JsonSerializer.Serialize(new { type = "assistant", message = new { content = new[] { new { type = "text", text = "Added feature.txt." } } } }), cancellationToken);
         Work?.Invoke(run.WorkDirectory);
+        foreach (string line in Lines)
+            await onLine(line, cancellationToken);
         if (Gate is { } gate)
             await gate.Task.WaitAsync(cancellationToken);
         await onLine(JsonSerializer.Serialize(new { type = "result", subtype = IsError ? "error_during_execution" : "success", is_error = IsError, result = "Added feature.txt with a note.", total_cost_usd = 0.12 }), cancellationToken);

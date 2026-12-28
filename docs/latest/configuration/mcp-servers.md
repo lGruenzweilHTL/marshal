@@ -53,6 +53,8 @@ Only the keys below are accepted. The file name is free; the `id` must be unique
 | `pinTools` | boolean | `true` | Pins every tool definition at first discovery. A new or changed tool later stays hidden until an admin approves it. See [tool pinning](#tool-pinning). |
 | `apps` | boolean | `false` | Shows the server's MCP Apps UIs in the web chat, in a sandbox. See [MCP apps](#mcp-apps). |
 
+In a run that read untrusted content, a tool needs confirmation unless the server annotates it as read-only (`readOnlyHint`) and is not `untrusted: true`. See [actions on devices](../concepts/untrusted-content.md#actions-on-devices).
+
 The error text of an untrusted tool is wrapped as untrusted data and taints the run like its results.
 
 `untrusted: true` together with a non-empty `untrustedTools` is an error. `untrusted: true` together with `apps: true` is an error too.

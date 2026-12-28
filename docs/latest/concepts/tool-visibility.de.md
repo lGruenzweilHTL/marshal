@@ -43,7 +43,7 @@ Vor jedem Modellaufruf entfernt Marshal ein Werkzeug aus der Liste, wenn eine di
 | Das MCP-Werkzeug wartet auf Freigabe | Ein Werkzeug, das nach der ersten Erkennung seines Servers neu ist oder sich geändert hat, bis ein Admin es freigibt ([Werkzeug-Pinning](../configuration/mcp-servers.md#werkzeug-pinning)). Der Guard verweigert Aufrufe daran ebenfalls. |
 | Das Plugin ist nicht aktiv | Ein [Plugin](../guides/integrations/plugins.md), das auf Freigabe wartet, ausgeschaltet ist, Fehler hat oder dem eine Einstellung fehlt. Ein schon geplanter Aufruf wird abgelehnt, wenn sich das Plugin dazwischen ändert. |
 
-„Nur mit Bestätigung“ schließt die Anhebung durch Belastung ein. In einem belasteten Durchlauf zählt ein Werkzeug mit `persists`, das `safe` wäre, als `confirm`, es verschwindet also in Subagenten und auf Satelliten, die Bestätigungen dafür verweigern.
+„Nur mit Bestätigung“ schließt die Anhebung durch Belastung ein. In einem belasteten Durchlauf zählt ein Werkzeug mit `persists` oder eines, das auf Geräte wirkt (nicht bei bloßer Belastung durch ein Ereignis), das `safe` wäre, als `confirm`, es verschwindet also in Subagenten und auf Satelliten, die Bestätigungen dafür verweigern.
 
 ### Argumentabhängige Werkzeuge bleiben sichtbar
 

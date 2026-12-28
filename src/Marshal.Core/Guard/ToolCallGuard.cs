@@ -48,7 +48,7 @@ public sealed class ToolCallGuard(IToolRegistry registry, IToolVisibilityFilter 
         string language = request.Context.Language;
         var reasons = new List<ConfirmationReason>();
         bool escalated = false;
-        if (request.Context.Taint.IsTainted && tool.Descriptor.Persists)
+        if (TaintEscalation.Applies(tool.Descriptor, request.Context.Taint))
         {
             escalated = tier == RiskTier.Safe;
             tier = RiskTier.Confirm;
@@ -75,9 +75,15 @@ public sealed class ToolCallGuard(IToolRegistry registry, IToolVisibilityFilter 
         if (profile.DenyConfirm.Any(pattern => ToolGlob.Matches(pattern, tool.Id)))
             return Deny(tool, tier, _notFromDevice);
 
+        // What the call hands on is derived here, in the asking run, and frozen with it.
+        Result<IReadOnlyList<string>?> policy = tool.Tool.FrozenToolPolicy(request.Arguments, request.Context);
+        if (policy.IsFailure)
+            return Deny(tool, tier, policy.Error);
+
         return new GuardVerdict
         {
             Outcome = GuardOutcome.RequireConfirmation,
+            ToolPolicy = policy.Value,
             Decision = escalated ? GuardDecision.EscalatedByTaint : GuardDecision.Pending,
             Tool = tool,
             Tier = tier,

@@ -18,7 +18,7 @@ Every tool call has one tier: `safe` (runs), `confirm` (runs only after a user a
 
 Tools the model cannot use are not shown to it: `forbidden` tools are filtered out of the tool list, and the guard enforces the same rules server-side as a second line. Capabilities that must never exist (sending mail, raw G-code) are not tools at all, so no rule can enable them.
 
-The guard can only raise a tier, never lower it. Tainted runs (that read mail, RSS, notes, web pages or event data) raise `persists` tools such as `memory.remember` and `tasks.create` from `safe` to `confirm`, whatever your rules say.
+The guard can only raise a tier, never lower it. Tainted runs (that read mail, RSS, notes, web pages or event data) raise `persists` tools such as `memory.remember` and `tasks.create` from `safe` to `confirm`, whatever your rules say. The same holds for tools that act on devices, such as switching a light, unless the only untrusted content is the event that started the run. See [actions on devices](../concepts/untrusted-content.md#actions-on-devices).
 
 ## The example file
 

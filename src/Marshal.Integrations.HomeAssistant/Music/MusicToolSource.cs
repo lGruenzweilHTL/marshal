@@ -56,12 +56,13 @@ public sealed partial class MusicToolSource(IMusicPlayer player, ISpeakerDirecto
         return MusicUri().IsMatch(item) && !_webSchemes.Contains(item[..item.IndexOf("://", StringComparison.Ordinal)]);
     }
 
-    private static ToolDescriptor Descriptor(string name, string description, string schema, bool untrusted = false, string? widget = null) => new()
+    private static ToolDescriptor Descriptor(string name, string description, string schema, bool untrusted = false, bool acts = false, string? widget = null) => new()
     {
         Id = new ToolId("music", name),
         Description = description,
         ParametersSchema = JsonDocument.Parse(schema).RootElement.Clone(),
         DefaultTier = RiskTier.Safe,
+        Acts = acts,
         UntrustedOutput = untrusted,
         TaintKind = untrusted ? "music" : null,
         Fillers = name == "search" ? ToolFillers.Lines("Ich suche die Musik.", "Let me find that music.") : ToolFillers.None,
@@ -177,6 +178,7 @@ public sealed partial class MusicToolSource(IMusicPlayer player, ISpeakerDirecto
               "radio":{"type":"boolean"}},
              "required":["item"]}
             """,
+            acts: true,
             widget: MusicWidgetData.WidgetKind);
 
         public Result Validate(JsonElement arguments) => Parse(arguments) is { IsFailure: true } parsed ? parsed.Error : Result.Success();
@@ -284,7 +286,8 @@ public sealed partial class MusicToolSource(IMusicPlayer player, ISpeakerDirecto
               {{{SpeakerProperty}}},
               "volume":{"type":"integer","minimum":0,"maximum":100}},
              "required":["action"]}
-            """);
+            """,
+            acts: true);
 
         public Result Validate(JsonElement arguments) => Parse(arguments) is { IsFailure: true } parsed ? parsed.Error : Result.Success();
 
@@ -346,7 +349,8 @@ public sealed partial class MusicToolSource(IMusicPlayer player, ISpeakerDirecto
               "to":{"type":"string","description":"Configured speaker name to continue on."},
               "from":{"type":"string","description":"Configured speaker name that plays now; omit for the asking room's speaker."}},
              "required":["to"]}
-            """);
+            """,
+            acts: true);
 
         public Result Validate(JsonElement arguments) =>
             Text(arguments, "to") is { Length: > 0 } ? Result.Success() : Invalid("to is required.");
@@ -377,7 +381,8 @@ public sealed partial class MusicToolSource(IMusicPlayer player, ISpeakerDirecto
             {"type":"object","properties":{
               "speakers":{"type":"array","items":{"type":"string"},"minItems":2,"description":"Configured speaker names, leader first."}},
              "required":["speakers"]}
-            """);
+            """,
+            acts: true);
 
         public Result Validate(JsonElement arguments) => Parse(arguments) is { IsFailure: true } parsed ? parsed.Error : Result.Success();
 
@@ -417,7 +422,8 @@ public sealed partial class MusicToolSource(IMusicPlayer player, ISpeakerDirecto
             {"type":"object","properties":{
               "speaker":{"type":"string","description":"Configured speaker name."}},
              "required":["speaker"]}
-            """);
+            """,
+            acts: true);
 
         public Result Validate(JsonElement arguments) =>
             Text(arguments, "speaker") is { Length: > 0 } ? Result.Success() : Invalid("speaker is required.");

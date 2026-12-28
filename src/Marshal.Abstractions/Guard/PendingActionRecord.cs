@@ -37,6 +37,9 @@ public sealed record PendingActionRecord
     /// <summary>The tool's <see cref="ITool.DefinitionFingerprint"/> when the call was frozen.</summary>
     public string? ToolFingerprint { get; init; }
 
+    /// <summary>The tool policy frozen with the call (<see cref="ITool.FrozenToolPolicy"/>); execution runs under it.</summary>
+    public IReadOnlyList<string>? ToolPolicy { get; init; }
+
     /// <summary>Frozen arguments object, as JSON text.</summary>
     public required string ArgumentsJson { get; init; }
 

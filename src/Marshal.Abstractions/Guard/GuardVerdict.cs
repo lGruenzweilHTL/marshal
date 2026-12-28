@@ -21,6 +21,9 @@ public sealed record GuardVerdict
     /// <summary>Reasons for confirmation, the spoken one first.</summary>
     public IReadOnlyList<ConfirmationReason> Reasons { get; init; } = [];
 
+    /// <summary>The tool policy to freeze with a call that needs confirmation.</summary>
+    public IReadOnlyList<string>? ToolPolicy { get; init; }
+
     /// <summary>Error given to the model when denied.</summary>
     public Error? Denial { get; init; }
 }

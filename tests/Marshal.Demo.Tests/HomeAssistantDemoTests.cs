@@ -61,6 +61,19 @@ public sealed class HomeAssistantDemoTests
     }
 
     [Fact]
+    public async Task HaTools_ControlToolsActOnDevices_ReadToolsDoNot()
+    {
+        await using var demo = DemoServices.Create();
+
+        Dictionary<string, ITool> tools = await demo.ToolsAsync();
+
+        foreach (string id in new[] { "ha.intent__HassTurnOn", "ha.intent__HassTurnOff", "ha.intent__HassLightSet", "ha.intent__HassClimateSetTemperature", "music.play", "timers.start" })
+            Assert.True(tools[id].Descriptor.Acts, id);
+        foreach (string id in new[] { "ha.homeassistant__GetLiveContext", "music.queue", "timers.status" })
+            Assert.False(tools[id].Descriptor.Acts, id);
+    }
+
+    [Fact]
     public async Task ServiceCall_ChangesStateAndPublishesStateChanged()
     {
         await using var demo = DemoServices.Create();

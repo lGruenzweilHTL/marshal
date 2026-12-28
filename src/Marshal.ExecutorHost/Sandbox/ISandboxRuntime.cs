@@ -5,7 +5,7 @@ namespace Marshal.ExecutorHost.Sandbox;
 /// </summary>
 public interface ISandboxRuntime
 {
-    /// <summary>Runs <paramref name="run"/>, handing each stdout line to <paramref name="onLine"/>; returns the exit code. Cancelling stops the container.</summary>
+    /// <summary>Runs <paramref name="run"/>, handing each stdout line to <paramref name="onLine"/>; returns the exit code. No container is left when it returns or throws, also not after a cancel.</summary>
     Task<int> RunAsync(SandboxRun run, Func<string, CancellationToken, Task> onLine, CancellationToken cancellationToken);
 }
 

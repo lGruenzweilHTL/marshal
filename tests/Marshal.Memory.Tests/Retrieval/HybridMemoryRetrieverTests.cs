@@ -187,6 +187,46 @@ public sealed class HybridMemoryRetrieverTests : IAsyncLifetime
         Assert.Equal((contoso, (DateTimeOffset?)june), (hit.Chunk.Id, hit.Chunk.ValidTo));
     }
 
+    [Theory]
+    [InlineData("Soy milk for now.")]
+    [InlineData("Likes oat milk.")]
+    public async Task Retrieve_SupersededAndClosedChunkWrittenAgainWithAFutureEnd_ReturnedNotItsSuccessor(string content)
+    {
+        ChunkId old = await WriteAsync("Coffee milk", "Likes oat milk.", Vec(0, 1), ChunkType.Preference);
+        _time.Advance(TimeSpan.FromDays(1));
+        _embeddings.Pin("Coffee\nBlack.", Vec(0, 1, 1, 0.1f));
+        await _store.SupersedeAsync(old, new ChunkDraft(ChunkScope.General, null, ChunkType.Preference, "Coffee", "Black."), ChunkAuthor.User, Ct);
+        _time.Advance(TimeSpan.FromDays(1));
+
+        await WriteAsync("Coffee milk", content, Vec(0, 1), ChunkType.Preference, validTo: _time.GetUtcNow().AddDays(30));
+        _embeddings.Pin("coffee milk", Vec(0, 1));
+
+        RetrievedChunk hit = Assert.Single(await RetrieveAsync("coffee milk"), chunk => chunk.Chunk.Id == old);
+        Assert.Equal(content, hit.Chunk.Content);
+    }
+
+    [Theory]
+    [InlineData("Soy milk for now.", false)]
+    [InlineData("Likes oat milk.", false)]
+    [InlineData("Likes oat milk.", true)]
+    public async Task Retrieve_ChunkSupersededBeforeItsEndWrittenAgain_ReturnedNotItsSuccessor(string content, bool restateTheEnd)
+    {
+        DateTimeOffset end = _time.GetUtcNow().AddDays(60);
+        DateTimeOffset start = _time.GetUtcNow();
+        ChunkId old = await WriteAsync("Coffee milk", "Likes oat milk.", Vec(0, 1), ChunkType.Preference, validTo: end);
+        _time.Advance(TimeSpan.FromDays(1));
+        _embeddings.Pin("Coffee\nBlack.", Vec(0, 1, 1, 0.1f));
+        await _store.SupersedeAsync(old, new ChunkDraft(ChunkScope.General, null, ChunkType.Preference, "Coffee", "Black."), ChunkAuthor.User, Ct);
+        _time.Advance(TimeSpan.FromDays(1));
+
+        await WriteAsync("Coffee milk", content, Vec(0, 1), ChunkType.Preference,
+            validFrom: restateTheEnd ? start : null, validTo: restateTheEnd ? end : null);
+        _embeddings.Pin("coffee milk", Vec(0, 1));
+
+        RetrievedChunk hit = Assert.Single(await RetrieveAsync("coffee milk"), chunk => chunk.Chunk.Id == old);
+        Assert.Equal((content, restateTheEnd ? end : (DateTimeOffset?)null), (hit.Chunk.Content, hit.Chunk.ValidTo));
+    }
+
     private Task<IReadOnlyList<RetrievedChunk>> RetrieveAsync(string text, DateTimeOffset? asOf) =>
         _retriever.RetrieveAsync(new MemoryQuery(text, null, new HashSet<ProjectId>(), 1000, AsOf: asOf), Ct);
 

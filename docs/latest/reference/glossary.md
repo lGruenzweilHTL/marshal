@@ -163,7 +163,7 @@ The terms Marshal's documentation and specifications use, each with one meaning.
 
 **Task.** A durable unit of background work with a goal, a trigger, deliveries and a status.
 
-**Taint.** The state of a run that has read untrusted content. It is never cleared within the run, and it raises `persists` tools to the confirm tier.
+**Taint.** The state of a run that has read untrusted content. It is never cleared within the run, and it raises `persists` tools, and tools that act on devices unless only the starting event tainted the run, to the confirm tier.
 
 **Time to first delta.** The time from a turn's request to the first streamed reply text. The runs view calls it "first words".
 

@@ -642,6 +642,9 @@ public sealed partial class McpToolSource : IToolSource, IAsyncDisposable
             DefaultTier = RiskTier.Confirm,
             UntrustedOutput = IsUntrusted(tool.Name),
             TaintKind = IsUntrusted(tool.Name) ? $"mcp:{_server.Id}" : null,
+
+            // Fail closed: only a server the user does not mark untrusted can say a tool changes nothing.
+            Acts = _server.Untrusted || tool.Annotations?.ReadOnlyHint != true,
         };
     }
 

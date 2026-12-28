@@ -17,7 +17,7 @@ public sealed class McpServerFile
 
     public string? Command { get; set; }
 
-    public List<string> Args { get; set; } = [];
+    public List<string> Args { get; set => field = value ?? []; } = [];
 
     public string? ToolPrefix { get; set; }
 
@@ -27,12 +27,12 @@ public sealed class McpServerFile
     public string? AuthTokenSecret { get; set; }
 
     /// <summary>Environment variables of a stdio server taken from secrets.</summary>
-    public List<EnvironmentSecret> EnvSecrets { get; set; } = [];
+    public List<EnvironmentSecret> EnvSecrets { get; set => field = value ?? []; } = [];
 
     public bool Untrusted { get; set; }
 
     /// <summary>Globs on reported tool names whose output is third-party content.</summary>
-    public List<string> UntrustedTools { get; set; } = [];
+    public List<string> UntrustedTools { get; set => field = value ?? []; } = [];
 
     /// <summary>New or changed tools wait for approval after the first discovery (default true).</summary>
     public bool PinTools { get; set; } = true;

@@ -246,6 +246,9 @@ public sealed partial class YamlMcpServerCatalog : IMcpServerCatalog, IDisposabl
         if (raw.UntrustedTools.Any(string.IsNullOrWhiteSpace))
             return Invalid("untrustedTools", "untrustedTools entries must not be empty.");
 
+        if (raw.Args.Any(argument => argument is null))
+            return Invalid("args", "args entries must not be empty.");
+
         SecretName? authToken = null;
         if (raw.AuthTokenSecret is not null)
         {
@@ -257,7 +260,7 @@ public sealed partial class YamlMcpServerCatalog : IMcpServerCatalog, IDisposabl
         var environment = new Dictionary<string, SecretName>(StringComparer.Ordinal);
         foreach (McpServerFile.EnvironmentSecret entry in raw.EnvSecrets)
         {
-            if (string.IsNullOrEmpty(entry.Variable) || !SecretName.IsValid(entry.Secret))
+            if (entry is null || string.IsNullOrEmpty(entry.Variable) || !SecretName.IsValid(entry.Secret))
                 return Invalid("envSecrets", "every envSecrets entry needs a variable and a secret name.");
             environment[entry.Variable] = SecretName.Create(entry.Secret).Value;
         }

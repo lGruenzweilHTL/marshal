@@ -28,6 +28,16 @@ public sealed class PrinterToolsTests
     }
 
     [Fact]
+    public async Task Tools_ConfirmTierCommandsActOnDevices_SoNoRiskRuleSkipsTheTaintCheck()
+    {
+        IReadOnlyList<ITool> tools = await ToolsAsync(Voron());
+
+        Assert.Equal(
+            tools.Where(tool => tool.Descriptor.DefaultTier == RiskTier.Confirm).Select(tool => tool.Descriptor.Id.ToString()).Order(),
+            tools.Where(tool => tool.Descriptor.Acts).Select(tool => tool.Descriptor.Id.ToString()).Order());
+    }
+
+    [Fact]
     public async Task Status_DeclaresThePrinterWidget()
     {
         Assert.Equal("printer", (await ToolAsync(Voron(), "status")).Descriptor.Widget);

@@ -118,7 +118,16 @@ public sealed partial class SessionManager(
         var result = new StreamResult();
         try
         {
-            int exitCode = await sandbox.RunAsync(run, (line, ct) => OnLineAsync(session, line, result, ct), cancel.Token);
+            int exitCode;
+            try
+            {
+                exitCode = await sandbox.RunAsync(run, (line, ct) => OnLineAsync(session, line, result, ct), cancel.Token);
+            }
+            finally
+            {
+                CloneFiles.Unlock(session.Path);
+            }
+
             if (exitCode != 0 || result.IsError)
             {
                 await FinishAsync(session, new ExecutorCallback("failed", result.Summary ?? $"Claude Code exited with code {exitCode}.", CostUsd: result.CostUsd), keepBranch: false);
@@ -146,53 +155,55 @@ public sealed partial class SessionManager(
         }
     }
 
+    // Any process in the sandbox can write to the output, not only Claude Code: a line of another shape is skipped.
     private async Task OnLineAsync(Session session, string line, StreamResult result, CancellationToken cancellationToken)
     {
-        JsonDocument document;
+        List<string> texts = [];
         try
         {
-            document = JsonDocument.Parse(line);
+            using var document = JsonDocument.Parse(line);
+            JsonElement root = document.RootElement;
+            switch (Text(root, "type"))
+            {
+                case "assistant":
+                    texts.AddRange(Texts(root));
+                    break;
+                case "result":
+                    result.Summary = Text(root, "result");
+                    result.IsError = root.TryGetProperty("is_error", out JsonElement error) && error.ValueKind == JsonValueKind.True;
+                    result.CostUsd = root.TryGetProperty("total_cost_usd", out JsonElement cost) && cost.ValueKind == JsonValueKind.Number && cost.TryGetDecimal(out decimal usd) ? usd : null;
+                    break;
+            }
         }
-        catch (JsonException)
+        // InvalidOperationException: a string that is not valid UTF-16, such as a lone surrogate.
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
         {
             return;
         }
 
-        using (document)
-        {
-            JsonElement root = document.RootElement;
-            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("type", out JsonElement type))
-                return;
-
-            switch (type.GetString())
-            {
-                case "assistant":
-                    foreach (string text in Texts(root))
-                        await PostAsync(session, new ExecutorCallback("progress", text.Length <= MaxProgressLength ? text : text[..MaxProgressLength]), cancellationToken);
-                    break;
-                case "result":
-                    result.Summary = root.TryGetProperty("result", out JsonElement summary) && summary.ValueKind == JsonValueKind.String ? summary.GetString() : null;
-                    result.IsError = root.TryGetProperty("is_error", out JsonElement error) && error.ValueKind == JsonValueKind.True;
-                    result.CostUsd = root.TryGetProperty("total_cost_usd", out JsonElement cost) && cost.ValueKind == JsonValueKind.Number ? cost.GetDecimal() : null;
-                    break;
-            }
-        }
+        foreach (string text in texts)
+            await PostAsync(session, new ExecutorCallback("progress", text.Length <= MaxProgressLength ? text : text[..MaxProgressLength]), cancellationToken);
     }
 
     private static IEnumerable<string> Texts(JsonElement assistant)
     {
-        if (!assistant.TryGetProperty("message", out JsonElement message) || !message.TryGetProperty("content", out JsonElement content) || content.ValueKind != JsonValueKind.Array)
+        if (!assistant.TryGetProperty("message", out JsonElement message) || message.ValueKind != JsonValueKind.Object
+            || !message.TryGetProperty("content", out JsonElement content) || content.ValueKind != JsonValueKind.Array)
+        {
             yield break;
+        }
 
         foreach (JsonElement block in content.EnumerateArray())
         {
-            if (block.TryGetProperty("type", out JsonElement kind) && kind.GetString() == "text"
-                && block.TryGetProperty("text", out JsonElement text) && text.GetString() is { Length: > 0 } value)
-            {
+            if (Text(block, "type") == "text" && Text(block, "text") is { Length: > 0 } value)
                 yield return value;
-            }
         }
     }
+
+    private static string? Text(JsonElement element, string property) =>
+        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out JsonElement value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
 
     private async Task FinishAsync(Session session, ExecutorCallback callback, bool keepBranch)
     {
@@ -243,7 +254,7 @@ public sealed partial class SessionManager(
                     skipped.Add($"{relative}: outside {ArtifactFolder}");
                 else if (entry is DirectoryInfo child)
                     pending.Push(child);
-                else if (entry is FileInfo file && (file.Attributes & (FileAttributes.Device | FileAttributes.ReparsePoint)) == 0)
+                else if (entry is FileInfo file && CloneFiles.IsRegularFile(file.FullName))
                     await UploadAsync(session, file, relative, skipped);
                 else
                     skipped.Add($"{relative}: not a regular file");

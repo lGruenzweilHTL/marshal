@@ -6,6 +6,7 @@ using Marshal.Abstractions.Memory;
 using Marshal.Abstractions.Notifications;
 using Marshal.Abstractions.Tasks;
 using Marshal.Abstractions.Tools;
+using Marshal.Core.Guard;
 using Marshal.Data.Identity;
 using Marshal.Tasks.KillSwitch;
 using Marshal.Tasks.Limits;
@@ -440,6 +441,50 @@ public sealed class TaskToolsTests : IAsyncLifetime
         Assert.Contains("1", output.Content, StringComparison.Ordinal);
     }
 
+
+    [Fact]
+    public async Task FrozenCreate_GetsTheListedPolicy_NotOneDerivedAtExecution()
+    {
+        await UsePoliciesAsync();
+        ITool create = await ToolAsync("create");
+        JsonElement arguments = JsonSerializer.SerializeToElement(new { goal = "Watch the print.", name = "print" });
+        IReadOnlyList<string>? frozen = create.FrozenToolPolicy(arguments, Loaded(Text(OwnerA), "printer")).Value;
+        var registry = new Marshal.Core.Tools.ToolRegistry([new FakeToolSource("tasks", true, create)]);
+        await registry.RefreshAsync(Ct);
+        var action = new PendingActionRecord
+        {
+            Id = PendingActionId.New(),
+            OwnerId = OwnerA,
+            Tool = create.Descriptor.Id,
+            ArgumentsJson = arguments.GetRawText(),
+            ToolPolicy = frozen,
+            Summary = "Watch the print.",
+            Reasons = [],
+            Nonce = "nonce",
+            Language = "en",
+            CreatedAt = _time.GetUtcNow(),
+            ExpiresAt = _time.GetUtcNow().AddMinutes(2),
+        };
+
+        // The confirming turn has loaded nothing: without the frozen policy the task would get every namespace.
+        MarshalExecutionContext confirming = Text(OwnerA);
+        using (_database.Accessor.Use(confirming))
+            Assert.True((await FrozenActions.ExecuteAsync(registry, new DefaultTierRiskEngine(), action, confirming, Ct)).Result.IsSuccess);
+
+        Assert.Equal(["agent.*", "memory.*", "notifications.*", "printer.*", "tasks.*"], (await Store().FindAsync("print", Ct)).Value.ToolPolicy);
+    }
+
+    [Fact]
+    public async Task FrozenToolPolicy_ToolsOutsideTheRunsPolicy_Fails()
+    {
+        await UsePoliciesAsync();
+        JsonElement arguments = JsonSerializer.SerializeToElement(new { goal = "Read mail.", tools = new[] { "mail.*" } });
+
+        Result<IReadOnlyList<string>?> frozen = (await ToolAsync("create")).FrozenToolPolicy(arguments, Text(OwnerA) with { ToolPolicy = ["printer.status"] });
+
+        Assert.Equal("tasks.invalid_tools", frozen.Error.Code);
+    }
+
     private EfTaskStore Store() => new(_database.Factory, _database.Accessor, new ViennaProfiles(), Options.Create(_options), _time);
 
     private EfKillSwitch KillSwitch() =>
@@ -496,6 +541,14 @@ public sealed class TaskToolsTests : IAsyncLifetime
 
     private static MarshalExecutionContext TaskRun(TaskRecord task) =>
         Text(task.OwnerId) with { Source = SessionSource.Task, IsInteractive = false, TaskId = task.Id };
+
+    private sealed class DefaultTierRiskEngine : IRiskEngine
+    {
+        public Task<RiskAssessment> AssessAsync(RegisteredTool tool, JsonElement arguments, CancellationToken cancellationToken) =>
+            Task.FromResult(new RiskAssessment(tool.Descriptor.DefaultTier, []));
+
+        public RiskProfile GetProfile(RegisteredTool tool) => throw new NotSupportedException();
+    }
 
     private sealed class NoSpending : ITaskSpending
     {

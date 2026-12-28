@@ -105,6 +105,25 @@ public sealed class SessionTests : IDisposable
         Assert.Equal("Added feature.txt with a note.", failed.Message);
     }
 
+    // Any process in the sandbox can write to the output, so a line of an unexpected shape is skipped.
+    [Theory]
+    [InlineData("""{"type":5}""")]
+    [InlineData("""{"type":"\ud800"}""")]
+    [InlineData("""{"type":"assistant","message":"text"}""")]
+    [InlineData("""{"type":"assistant","message":{"content":[1]}}""")]
+    [InlineData("""{"type":"assistant","message":{"content":[{"type":1}]}}""")]
+    [InlineData("""{"type":"assistant","message":{"content":[{"type":"text","text":1}]}}""")]
+    [InlineData("""{"type":"result","total_cost_usd":1e400}""")]
+    public async Task Start_MalformedOutputLine_Skipped(string line)
+    {
+        _host.Sandbox.Lines = [line];
+
+        await _host.Authorized().PostAsJsonAsync("/sessions", Request(), Ct);
+
+        ExecutorCallback completed = await _host.Callbacks.WaitForAsync("completed");
+        Assert.Equal("Added feature.txt with a note.", completed.Summary);
+    }
+
     [Theory]
     [InlineData("../demo", "http://marshal.test/api/v1/executor/callbacks/abc")]
     [InlineData("missing", "http://marshal.test/api/v1/executor/callbacks/abc")]

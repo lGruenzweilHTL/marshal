@@ -72,7 +72,7 @@ Anheften geht nur hier (oder über die API); der Agent kann nicht anheften. Weic
 
 Ein Eintrag mit Verknüpfungen zeigt im Editor über der Liste der Verknüpfungen einen kleinen Graphen seiner Nachbarn (auch am Handy). Klicke auf einen Nachbarn, um ihn zu öffnen.
 
-Im Editor setzen **Gültig seit** und **Gültig bis** die Gültigkeitszeit. Lass **Gültig bis** leer, solange der Fakt noch gilt; wenn du das Feld leerst, öffnest du einen geschlossenen Eintrag wieder. Die Felder nutzen die Zeitzone deines Browsers.
+Im Editor setzen **Gültig seit** und **Gültig bis** die Gültigkeitszeit. Lass **Gültig bis** leer, solange der Fakt noch gilt; wenn du das Feld leerst, öffnest du einen geschlossenen Eintrag wieder. Auch wer einen geschlossenen oder ersetzten Fakt erneut speichert, etwa mit „merk dir“, macht ihn wieder aktuell: Die Kante `supersedes`, die ihn ersetzt hat, wird entfernt, außer das neue Ende liegt in der Vergangenheit. Die Felder nutzen die Zeitzone deines Browsers.
 
 ### Die Prüfung abarbeiten
 

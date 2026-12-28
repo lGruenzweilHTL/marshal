@@ -23,6 +23,7 @@ namespace Marshal.Abstractions.Guard;
 /// <param name="Queued">
 /// In the approval queue: decided only from the review queue or a push action, never by input in the session.
 /// </param>
+/// <param name="ToolPolicy">The tool policy the call hands on (<see cref="Tools.ITool.FrozenToolPolicy"/>).</param>
 /// <param name="ToolFingerprint">The tool's <see cref="Tools.ITool.DefinitionFingerprint"/> when frozen.</param>
 public sealed record FreezeRequest(
     SessionId? SessionId,
@@ -37,4 +38,5 @@ public sealed record FreezeRequest(
     RunId? RunId = null,
     IReadOnlyList<TaintSource>? Taint = null,
     bool Queued = false,
-    string? ToolFingerprint = null);
+    string? ToolFingerprint = null,
+    IReadOnlyList<string>? ToolPolicy = null);

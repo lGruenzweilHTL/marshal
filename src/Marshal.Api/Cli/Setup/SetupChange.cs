@@ -168,6 +168,10 @@ internal sealed class SetupChange(IYamlPatcher patcher, ISetupWriter writer, str
 
     private Result<bool> PlanServiceFiles(SetupDraft old, SetupDraft updated, SetupFileOwner owner, UnixFileMode mode, List<(SetupFile File, string What)> writes)
     {
+        // What the old answers would write: only a key that differs between old and new answers is touched, so what the operator wrote
+        // by hand (a token under a name of their own) stays.
+        var before = SetupServices.Selected(old).Where(service => !service.Later).SelectMany(service => service.Files(old, templatesDirectory))
+            .ToDictionary(file => file.Path, file => ConfigDocument.Parse(file.Content) ?? ConfigDocument.Empty, StringComparer.Ordinal);
         foreach (ServiceFile file in SetupServices.Selected(updated).Where(service => !service.Later).SelectMany(service => service.Files(updated, templatesDirectory)))
         {
             string relative = $"config/{file.Path}";
@@ -188,7 +192,7 @@ internal sealed class SetupChange(IYamlPatcher patcher, ISetupWriter writer, str
             var operations = new List<YamlPatchOperation>();
             foreach (string key in new[] { "id", "url", "description", "authTokenSecret" })
             {
-                if (wanted.Text(key) == existingFile.Text(key))
+                if (wanted.Text(key) == existingFile.Text(key) || (before.TryGetValue(file.Path, out ConfigDocument? answered) && answered.Text(key) == wanted.Text(key)))
                     continue;
                 operations.Add(wanted.Text(key).Length == 0 ? new YamlRemoveOperation(key) : existingFile.Has(key) ? new YamlSetOperation(key, wanted.Text(key)) : new YamlAddOperation("", key, wanted.Text(key)));
             }

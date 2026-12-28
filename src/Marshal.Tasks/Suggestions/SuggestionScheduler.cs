@@ -78,7 +78,7 @@ public sealed partial class SuggestionScheduler(
         {
             await pipeline.ExpireAsync(_detectors, cancellationToken);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             LogExpiryFailed(exception);
         }
@@ -107,7 +107,7 @@ public sealed partial class SuggestionScheduler(
         {
             await pipeline.EvaluateAsync(detector, @event, cancellationToken);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             LogDetectorFailed(exception, detector.Id);
         }

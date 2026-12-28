@@ -25,7 +25,7 @@ Capabilities that must never exist (sending mail, raw G-code) are not tools at a
 2. **Default.** If no rule matches, built-in tools use the default tier of their descriptor. External tools (MCP servers) default to `confirm`.
 3. **Targets.** For rules with target conditions, Marshal expands the call to its concrete targets and evaluates the rules per target. The highest tier wins. A call whose targets cannot be resolved, resolve to nothing, or belong to a namespace without a resolver while a target rule matches is `confirm` with reason `unresolved_target`.
 4. **Confirming arguments.** Some arguments raise a call to at least `confirm` when they are set. `overrideQuietHoursUntil` on `tasks.create`, `tasks.watch` and `tasks.update` is one: the reason is `quiet_hours_override`.
-5. **Taint.** In a tainted run, calls to tools flagged `persists` are raised from `safe` to `confirm` with reason `taint`. The guard only raises tiers, never lowers them.
+5. **Taint.** In a tainted run, calls to tools flagged `persists` are raised from `safe` to `confirm` with reason `taint`, and so are calls to tools that act on devices when the run has a taint source other than `event`. The guard only raises tiers, never lowers them.
 6. **Visibility.** Before every model call Marshal hides tools that are `forbidden`, not in the template's allowlist, denied for the satellite (`denyTools`), confirm-tier on a satellite that denies confirmation for them (`denyConfirm`), confirm-tier inside a subagent, or hidden by the tool's own condition. Tools whose tier depends on arguments stay visible. The guard repeats these checks on every call.
 
 > [!NOTE]
@@ -57,7 +57,7 @@ Each pending action carries one or more reasons, each with a code and a short se
 |---|---|
 | `rule` | A rule or the tool's default tier requires confirmation. |
 | `unresolved_target` | The call's targets could not be resolved, or resolved to nothing, while a target rule applies. |
-| `taint` | The run read untrusted content and the tool persists state. The sentence names the source, for example mail. |
+| `taint` | The run read untrusted content and the tool persists state or acts on devices. The sentence names the source, for example mail. |
 | `quiet_hours_override` | The call sets `overrideQuietHoursUntil`. |
 
 ## Guard decisions
@@ -72,7 +72,7 @@ The guard records one decision on every tool-call step of a run.
 | `judge_positive` | The judge accepted the confirmation. |
 | `judge_neutral` | The judge saw a topic change and dropped the action. |
 | `judge_negative` | The judge saw a refusal and dropped the action. |
-| `escalated_by_taint` | A `persists` tool was raised to `confirm` in a tainted run. |
+| `escalated_by_taint` | A `persists` tool or a tool that acts on devices was raised to `confirm` in a tainted run. |
 | `denied` | The guard refused the call, with the reason. The model receives an error result. |
 | `expired` | The user confirmed after the expiry. |
 | `confirmed_in_ui` | The user confirmed the action in Marshal's own dialog, for example the cancel button of the printer widget in the chat. |
@@ -101,6 +101,8 @@ A run becomes tainted when the result of a tool flagged untrusted enters its con
 | `event` | A run started by an untrusted event |
 
 Tools that persist state and are escalated in a tainted run: `memory.remember`, the `tasks.*` tools that store work (`create`, `schedule_wakeup`, `watch`, `update`, `run_executor`) and `mail.save_attachment`.
+
+Tools that act on devices and are escalated when a source other than `event` tainted the run: MCP tools not marked read-only (all tools of an `untrusted: true` server), `music.play`, `music.control`, `music.transfer`, `music.group`, `music.ungroup`, `timers.start`, `timers.cancel`, `artifacts.show` and the printer commands of the confirm tier.
 
 ## Related
 

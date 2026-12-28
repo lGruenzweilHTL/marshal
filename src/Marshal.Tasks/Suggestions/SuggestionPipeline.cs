@@ -64,7 +64,7 @@ public sealed partial class SuggestionPipeline(
             {
                 sent += await EvaluateForOwnerAsync(detector, settings, owner, prefs, @event, cancellationToken);
             }
-            catch (Exception exception) when (exception is not OperationCanceledException)
+            catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 LogDetectorFailed(exception, detector.Id, owner);
             }
@@ -91,7 +91,7 @@ public sealed partial class SuggestionPipeline(
                 {
                     expired = !await found.StillHoldsAsync(owner, dedupeKey, cancellationToken);
                 }
-                catch (Exception exception) when (exception is not OperationCanceledException)
+                catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
                 {
                     LogDetectorFailed(exception, detector, owner);
                 }

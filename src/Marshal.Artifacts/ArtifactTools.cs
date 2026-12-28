@@ -105,7 +105,7 @@ public sealed class ArtifactToolSource(IArtifactStore store, IArtifactLinks link
             {"type":"object","properties":{
               "id":{"type":"string","description":"Artifact id from artifacts_list."},
               "page":{"type":"integer","minimum":1,"description":"Page on a screen, default 1."}},"required":["id"]}
-            """);
+            """) with { Acts = true };
 
         public ValueTask<bool> IsAvailableAsync(MarshalExecutionContext context, CancellationToken cancellationToken) =>
             ValueTask.FromResult(context.Source == SessionSource.Web || displays.For(context) is not null);

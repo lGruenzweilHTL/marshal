@@ -18,7 +18,7 @@ Jeder Werkzeugaufruf hat eine Stufe: `safe` (läuft), `confirm` (läuft erst, na
 
 Werkzeuge, die das Modell nicht nutzen darf, bekommt es nicht zu sehen: `forbidden`-Werkzeuge werden aus der Werkzeugliste gefiltert, und der Guard setzt dieselben Regeln als zweite Linie auf dem Server durch. Fähigkeiten, die nie existieren dürfen (Mail senden, rohes G-Code), sind gar keine Werkzeuge, also kann keine Regel sie freischalten.
 
-Der Guard kann eine Stufe nur anheben, nie senken. Belastete Durchläufe (die Mail, RSS, Notizen, Webseiten oder Ereignisdaten gelesen haben) heben `persists`-Werkzeuge wie `memory.remember` und `tasks.create` von `safe` auf `confirm`, egal, was deine Regeln sagen.
+Der Guard kann eine Stufe nur anheben, nie senken. Belastete Durchläufe (die Mail, RSS, Notizen, Webseiten oder Ereignisdaten gelesen haben) heben `persists`-Werkzeuge wie `memory.remember` und `tasks.create` von `safe` auf `confirm`, egal, was deine Regeln sagen. Dasselbe gilt für Werkzeuge, die auf Geräte wirken, etwa um ein Licht zu schalten, außer der einzige nicht vertrauenswürdige Inhalt ist das Ereignis, das den Durchlauf gestartet hat. Siehe [Aktionen an Geräten](../concepts/untrusted-content.md#aktionen-an-geräten).
 
 ## Die Beispieldatei
 

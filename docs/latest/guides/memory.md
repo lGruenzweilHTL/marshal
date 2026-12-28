@@ -72,7 +72,7 @@ Pinning is possible only here (or through the API); the agent cannot pin. Soft-d
 
 For a chunk with links, the editor shows a small graph of its neighbours above the links list (also on a phone). Click a neighbour to open it.
 
-In the editor, **True since** and **True until** set the valid time. Leave **True until** empty while the fact still holds; clearing it reopens a closed chunk. The fields use your browser's time zone.
+In the editor, **True since** and **True until** set the valid time. Leave **True until** empty while the fact still holds; clearing it reopens a closed chunk. Writing a closed or replaced fact again, for example with "remember that", also makes it current: it removes the `supersedes` edge that replaced it, unless the new end is in the past. The fields use your browser's time zone.
 
 ### Resolve the audit
 

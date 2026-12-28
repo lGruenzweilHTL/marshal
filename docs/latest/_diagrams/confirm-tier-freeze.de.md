@@ -11,7 +11,7 @@ sequenceDiagram
     participant Queue as Freigabe-<br/>Warteschlange
 
     Model->>Guard: Werkzeugaufruf
-    Guard->>Guard: Stufe confirm
+    Guard->>Guard: Stufe confirm (Regel oder Belastung)
     alt interaktiver Turn
         Guard->>Store: einfrieren, TTL 60 s
         Store-->>Model: ausstehend, nicht erledigt

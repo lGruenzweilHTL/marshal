@@ -134,6 +134,18 @@ public sealed class SkillProposalTests : IAsyncLifetime
         Assert.Contains("printer-warmup", note.Text);
     }
 
+
+    [Fact]
+    public async Task ModelTimeout_CountedAsFailedOwner_NotThrown()
+    {
+        await SeedWarmupRunsAsync();
+        _model.ThenThrow(new TaskCanceledException("The request timed out."));
+
+        Result<string> result = await Job().RunAsync(Ct);
+
+        Assert.Contains("1 owner(s) failed", result.Value, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task CoveredWorkflow_NothingShown_NotAskedAgain()
     {

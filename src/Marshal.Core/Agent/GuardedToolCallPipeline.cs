@@ -78,7 +78,8 @@ public sealed partial class GuardedToolCallPipeline(
             context.TaskId,
             context.RunId,
             context.Taint.Sources,
-            ToolFingerprint: tool.Tool.DefinitionFingerprint);
+            ToolFingerprint: tool.Tool.DefinitionFingerprint,
+            ToolPolicy: verdict.ToolPolicy);
 
         // A non-interactive run never holds a pending action in its session; its confirmations go to the approval queue.
         bool queues = approvals is not null && !context.IsInteractive;

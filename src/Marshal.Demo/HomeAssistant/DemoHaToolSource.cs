@@ -60,7 +60,7 @@ public sealed class DemoHaToolSource(DemoWorld world, IMcpServerCatalog servers)
 
     private sealed class IntentTool(DemoWorld world, string intent, string description, string schema) : ITool
     {
-        public ToolDescriptor Descriptor { get; } = Descriptor($"intent__{intent}", description, schema);
+        public ToolDescriptor Descriptor { get; } = Descriptor($"intent__{intent}", description, schema) with { Acts = true };
 
         public ValueTask<bool> IsAvailableAsync(MarshalExecutionContext context, CancellationToken cancellationToken) => ValueTask.FromResult(true);
 

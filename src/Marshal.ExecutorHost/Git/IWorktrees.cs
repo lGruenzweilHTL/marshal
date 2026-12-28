@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using Marshal.ExecutorHost.Sessions;
 
 namespace Marshal.ExecutorHost.Git;
 
@@ -121,7 +122,8 @@ public sealed class GitWorktrees : IWorktrees
             await RunAsync(repository, cancellationToken, "branch", "-D", branch);
     }
 
-    // git starts processes in nested repositories, with their configuration. Without their .git they are plain folders,
+    // git opens .gitignore and .gitattributes by name and would block on a named pipe for good, so pipes, sockets and devices
+    // go; those in the artifact folder stay for the upload to name. git starts processes in nested repositories, with their configuration. Without their .git they are plain folders,
     // which the caller then leaves as they are in the base. Links are never followed.
     private static List<string> RemoveNestedRepositories(string workTree)
     {
@@ -146,12 +148,20 @@ public sealed class GitWorktrees : IWorktrees
                 {
                     pending.Push(child);
                 }
+                else if (entry.LinkTarget is null && !CloneFiles.IsRegularFile(entry.FullName)
+                    && (entry.Name.StartsWith(".git", StringComparison.Ordinal) || !IsArtifact(workTree, entry.FullName)))
+                {
+                    entry.Delete();
+                }
             }
         }
 
         found.Sort(StringComparer.Ordinal);
         return found;
     }
+
+    private static bool IsArtifact(string workTree, string path) =>
+        Path.GetRelativePath(workTree, path).StartsWith(Path.Combine(".marshal", "artifacts") + Path.DirectorySeparatorChar, StringComparison.Ordinal);
 
     public async Task<MergeOutcome> MergeAsync(string repository, string branch, string message, CancellationToken cancellationToken)
     {

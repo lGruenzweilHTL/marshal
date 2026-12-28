@@ -31,6 +31,19 @@ public sealed class EfPendingActionStoreTests
     }
 
     [Fact]
+    public async Task Freeze_KeepsTheToolPolicy()
+    {
+        await using TestDatabase database = await TestDatabase.CreateAsync();
+        database.Accessor.Current = TestExecutionContext.Text();
+        var store = new EfPendingActionStore(database.Factory, database.Accessor, _time);
+
+        PendingActionRecord frozen = await store.FreezeAsync(
+            new FreezeRequest(null, null, new ToolId("tasks", "create"), "{}", "x", [], "en", _time.GetUtcNow().AddMinutes(1), ToolPolicy: ["printer.*"]), Ct);
+
+        Assert.Equal(["printer.*"], (await store.GetAsync(frozen.Id, Ct))!.ToolPolicy);
+    }
+
+    [Fact]
     public async Task Freeze_StoresActionWithReasonsNonceAndExpiry()
     {
         await using TestDatabase database = await TestDatabase.CreateAsync();

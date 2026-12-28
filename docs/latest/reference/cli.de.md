@@ -103,7 +103,7 @@ In einem Ordner mit einer Installation (ein `compose.yaml` von Marshal und `conf
 
 Installer und Installation müssen dieselbe Version haben. Weichen sie ab, ändert der Assistent nichts und beendet sich mit `1`: Nach einer neueren Version zuerst `./update.sh` ausführen; bei einem Installer, der älter ist als die Installation, den Installer der passenden Version verwenden.
 
-Bevor er etwas schreibt, kopiert er `compose.yaml`, die Caddyfile und `config/` nach `backups/<Datum>-<Uhrzeit>/`, im selben Aufbau wie `update.sh`. Danach ändert er in `config/marshal.yaml` nur die Schlüssel, deren Wert abweicht; deine Kommentare und Änderungen bleiben.
+Bevor er etwas schreibt, kopiert er `compose.yaml`, die Caddyfile und `config/` nach `backups/<Datum>-<Uhrzeit>/`, im selben Aufbau wie `update.sh`. Danach ändert er in `config/marshal.yaml` nur die Schlüssel, deren Wert abweicht; deine Kommentare und Änderungen bleiben. Auch in einer MCP-Server-Datei ändert sich ein Schlüssel nur, wenn sich deine Antwort dazu geändert hat: Ein selbst gewählter Token-Name bleibt.
 
 `compose.yaml` wird nur ersetzt, wenn es noch dem entspricht, was Marshal für die alten Antworten geschrieben hat. Hast du die Datei bearbeitet, bleibt sie unverändert, die neue Fassung liegt in `compose.yaml.new`, und der Assistent gibt die abweichenden Zeilen aus (`-` alt, `+` neu), damit du sie übernehmen kannst. Eine Änderung, die `compose.yaml` nicht betrifft, lässt eine bearbeitete Datei in Ruhe und schreibt keine `compose.yaml.new`.
 

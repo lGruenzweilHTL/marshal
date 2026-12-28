@@ -477,6 +477,9 @@ internal static class TaskTools
             return german ? $"{summary}; Werkzeuge: {tools}" : $"{summary}; tools: {tools}";
         }
 
+        public Result<IReadOnlyList<string>?> FrozenToolPolicy(JsonElement arguments, MarshalExecutionContext executionContext) =>
+            name is "create" or "watch" ? Policy(context, arguments, executionContext) : Result.Success<IReadOnlyList<string>?>(null);
+
         public string Summarize(JsonElement arguments, string language)
         {
             string goal = TaskArguments.Text(arguments, "goal") ?? TaskArguments.Text(arguments, "task") ?? name;

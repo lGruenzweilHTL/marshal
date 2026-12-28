@@ -9,7 +9,8 @@ public sealed class SatellitesFile
 {
     private static readonly string[] _verbosities = ["short", "normal", "detailed"];
 
-    public Dictionary<string, SatelliteEntry> Satellites { get; set; } = new(StringComparer.Ordinal);
+    // A key without a value deserializes to null: read it as empty.
+    public Dictionary<string, SatelliteEntry> Satellites { get; set => field = value ?? new(StringComparer.Ordinal); } = new(StringComparer.Ordinal);
 
     public static Result Validate(SatellitesFile file) => Validate(file, [], []);
 
@@ -21,6 +22,10 @@ public sealed class SatellitesFile
     {
         foreach ((string id, SatelliteEntry entry) in file.Satellites)
         {
+            if (entry is null)
+                return new Error("config.invalid", $"satellites.{id} is empty.", ErrorType.Validation);
+            if (entry.DenyTools.Concat(entry.DenyConfirm).Any(string.IsNullOrWhiteSpace))
+                return new Error("config.invalid", $"satellites.{id}.denyTools and denyConfirm entries must not be empty.", ErrorType.Validation);
             if (!_verbosities.Contains(entry.Verbosity))
                 return new Error("config.invalid", $"satellites.{id}.verbosity must be one of {string.Join(", ", _verbosities)}.", ErrorType.Validation);
             if (entry.Display is { } display && !displays.Contains(display))

@@ -30,6 +30,9 @@ public static class FrozenActions
         if (assessment.Tier == RiskTier.Forbidden)
             return (tool, new Error("tool.forbidden", "This action is no longer allowed.", ErrorType.Forbidden));
 
+        if (action.ToolPolicy is { } policy)
+            context = context with { ToolPolicy = policy };
+
         Result<ToolOutput> result = await tool.Tool.InvokeAsync(new ToolInvocation(arguments, context), cancellationToken);
         return (tool, result);
     }

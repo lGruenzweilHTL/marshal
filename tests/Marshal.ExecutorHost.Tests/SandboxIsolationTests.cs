@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Http.Json;
 using Marshal.ExecutorHost.Callbacks;
 
@@ -96,6 +97,66 @@ public sealed class SandboxIsolationTests : IDisposable
 
         Assert.Empty(_host.Callbacks.Uploads);
         Assert.Contains("symbolic link", completed.Message, StringComparison.Ordinal);
+    }
+
+    // Opening a named pipe blocks until somebody writes to it, and nobody does.
+    [Fact]
+    public async Task NamedPipeInTheArtifactFolder_SkippedAndTheSessionFinishes()
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+        _host.Sandbox.Work = directory =>
+        {
+            Directory.CreateDirectory(Path.Combine(directory, ".marshal", "artifacts"));
+            using var pipe = Process.Start("mkfifo", Path.Combine(directory, ".marshal", "artifacts", "pipe"));
+            pipe.WaitForExit();
+        };
+
+        ExecutorCallback completed = await RunAsync();
+
+        Assert.Empty(_host.Callbacks.Uploads);
+        Assert.Contains("pipe: not a regular file", completed.Message, StringComparison.Ordinal);
+    }
+
+    // git opens these by name, also when they are pipes.
+    [Fact]
+    public async Task NamedPipesWhereGitReads_LeftOutAndTheSessionFinishes()
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+        _host.Sandbox.Work = directory =>
+        {
+            File.Delete(Path.Combine(directory, "old.txt"));
+            using var pipes = Process.Start("mkfifo", [Path.Combine(directory, ".gitignore"), Path.Combine(directory, "lib", ".gitattributes"), Path.Combine(directory, "old.txt")]);
+            pipes.WaitForExit();
+        };
+
+        ExecutorCallback completed = await RunAsync();
+
+        string[] files = HostFactory.Git(Demo, "ls-tree", "-r", "--name-only", completed.Branch!).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(["README.md", "feature.txt", "lib/code.txt"], files.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task FoldersTheSandboxLocked_CloneStillRemoved()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        _host.Sandbox.Work = directory =>
+        {
+            Write(directory, "locked/inner/file.txt", "x");
+            if (OperatingSystem.IsWindows())
+                return;
+            File.SetUnixFileMode(Path.Combine(directory, "locked", "inner"), UnixFileMode.None);
+            File.SetUnixFileMode(Path.Combine(directory, "locked"), UnixFileMode.UserRead);
+        };
+
+        await _host.Authorized().PostAsJsonAsync("/sessions", new { repository = "demo", prompt = "Change things.", callbackUrl = "http://marshal.test/api/v1/executor/callbacks/abc", callbackToken = "callback-token" }, Ct);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (!_host.Callbacks.Sent.Any(sent => sent.Callback.Type is "completed" or "failed"))
+            await Task.Delay(20, timeout.Token);
+
+        Assert.Empty(Directory.GetDirectories(_host.Worktrees));
     }
 
     // Every way git could be made to run something from the repository at <paramref name="directory"/>.

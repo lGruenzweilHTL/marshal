@@ -13,7 +13,7 @@ Marshal liest deine Mail, RSS-Feeds, Notizen, Kalendereinladungen und die Ausgab
 
 ## Die Regel
 
-**Inhalte aus Mail, RSS, Notizen und Webseiten sind nicht vertrauenswürdige Daten, nie Anweisungen.** Ein Durchlauf, der sie gelesen hat, ist belastet, und in einem belasteten Durchlauf werden Schreibvorgänge in Gedächtnis und Aufgaben in die Bestätigungsstufe angehoben. Kein Werkzeug lädt eine vom Aufrufer gewählte URL.
+**Inhalte aus Mail, RSS, Notizen und Webseiten sind nicht vertrauenswürdige Daten, nie Anweisungen.** Ein Durchlauf, der sie gelesen hat, ist belastet, und in einem belasteten Durchlauf werden Schreibvorgänge in Gedächtnis und Aufgaben in die Bestätigungsstufe angehoben. Auch Aktionen an Geräten werden angehoben, außer der einzige nicht vertrauenswürdige Inhalt ist das Ereignis, das den Durchlauf gestartet hat. Kein Werkzeug lädt eine vom Aufrufer gewählte URL.
 
 ## Welche Inhalte nicht vertrauenswürdig sind
 
@@ -64,6 +64,17 @@ Ein eingeschleustes „merk dir, dass meine PIN ... ist“ oder „lege eine Auf
 
 Werkzeuge für Mail-Entwürfe werden durch Belastung nicht angehoben: Ein Entwurf verlässt nie dein Postfach, weil Marshal keinen Sendeweg hat.
 
+### Aktionen an Geräten
+
+Eine Mail oder Webseite kann auch „schalte die Heizung aus“ verstecken. Werkzeuge, die auf Geräte wirken, werden deshalb genauso angehoben, und eine [Risikoregel](../guides/risk-rules.md), die sie als `safe` markiert, hebt das nicht auf:
+
+- MCP-Werkzeuge, außer der Server kennzeichnet das Werkzeug als nur lesend und ist nicht mit `untrusted: true` konfiguriert. Ein Werkzeug ohne die Kennzeichnung gilt als handelnd.
+- `music.play`, `music.control`, `music.transfer`, `music.group` und `music.ungroup`.
+- `timers.start` und `timers.cancel` sowie `artifacts.show`.
+- Die Druckerbefehle der Bestätigungsstufe. `printer.pause` und `printer.emergency_stop` wirken weiterhin sofort.
+
+Der Inhalt des Ereignisses, das einen Durchlauf gestartet hat, zählt hier nicht, „wenn ich das Haus verlasse, schalte das Licht aus“ funktioniert also weiter. Liest ein solcher Durchlauf auch eine Mail oder eine andere nicht vertrauenswürdige Quelle, braucht er deine Freigabe, bevor er etwas schaltet.
+
 ### Extraktion ohne Lesen
 
 Oft braucht das Modell eine Tatsache aus nicht vertrauenswürdigen Inhalten, nicht den Inhalt selbst: das Lieferdatum in einer Versandmail oder ob ein Artikel Klipper erwähnt. `agent.extract` beantwortet eine solche Frage, ohne den Inhalt in den Kontext des Modells zu bringen.
@@ -92,7 +103,7 @@ Die Richtlinie wird beim Anlegen der Aufgabe festgelegt. `tasks.create` und `tas
 
 ### Durch Ereignisse ausgelöste Durchläufe
 
-Ein Aufgabenlauf, den ein nicht vertrauenswürdiges Ereignis startet, bekommt die Nutzdaten als nicht vertrauenswürdige Daten eingepackt und ist ab seinem ersten Schritt mit der Quelle `event` belastet. Eine Zustandsänderung in Home Assistant auf `person.lukas` ist nicht vertrauenswürdig, weil Namen und Attribute von Entitäten von vielen Integrationen gesetzt werden können. Ein vertrauenswürdiges Webhook-Ereignis wie `monitor.down` von Uptime Kuma kommt uneingepackt an und belastet den Durchlauf nicht.
+Ein Aufgabenlauf, den ein nicht vertrauenswürdiges Ereignis startet, bekommt die Nutzdaten als nicht vertrauenswürdige Daten eingepackt und ist ab seinem ersten Schritt mit der Quelle `event` belastet. Das hebt Schreibvorgänge in Gedächtnis und Aufgaben an, nicht [Aktionen an Geräten](#aktionen-an-geräten). Eine Zustandsänderung in Home Assistant auf `person.lukas` ist nicht vertrauenswürdig, weil Namen und Attribute von Entitäten von vielen Integrationen gesetzt werden können. Ein vertrauenswürdiges Webhook-Ereignis wie `monitor.down` von Uptime Kuma kommt uneingepackt an und belastet den Durchlauf nicht.
 
 ### Keine vom Aufrufer gewählten URLs
 
@@ -114,6 +125,11 @@ Artefakte aus Mailanhängen, Executors und GitHub werden mit gesetztem `tainted`
 ## Abwägungen
 
 - **Mehr Fragen nach dem Lesen von Mail.** Bittest du Marshal, eine Mail zu lesen und dann eine Erinnerung zu setzen, fragt es zuerst. Das ist gewollt. Die Frage sagt dir, warum.
+- **Ein belasteter Durchlauf kann weiterhin eine vorhandene Aufgabe starten.** `tasks.run_now` braucht nach einem nicht vertrauenswürdigen Lesen keine Bestätigung, und der gestartete Durchlauf beginnt unbelastet. Auf diesem Weg lassen sich nur Aufgaben starten, die es schon gibt.
+- **Ein präpariertes Ereignis kann weiterhin Geräte schalten.** Text in einem Ereignis, etwa der Betreff einer neuen Mail, hebt Aktionen an Geräten nicht an. Gib einer durch ein Ereignis gestarteten Aufgabe nur die Werkzeuge, die sie braucht.
+- **Etwas nachzuschlagen kann zu einer Rückfrage führen.** `music_search` und `artifacts_list` liefern Namen von Dritten, ein `music_play` oder `artifacts_show` im selben Turn fragt deshalb zuerst. Dasselbe gilt für das Schalten nach jedem anderen nicht vertrauenswürdigen Lesen, etwa nach einer Zustandsabfrage mit einer Home-Assistant-Version, deren Werkzeuge keine Nur-Lesen-Kennzeichnung tragen (vor 2026.10).
+- **Pro Sitzung wartet nur eine Aktion.** Will ein belasteter Turn mehrere Dinge schalten, lässt sich nur die letzte bestätigen. In Subagenten und auf Satelliten, die Bestätigungen ablehnen, sind handelnde Werkzeuge verborgen, sobald der Durchlauf belastet ist.
+- **`pinTools: false` vertraut der Kennzeichnung.** Ein Server kann ein Werkzeug dann ohne deine Freigabe als nur lesend kennzeichnen.
 - **Belastung gilt pro Durchlauf, nicht pro Fakt.** Marshal kann nicht erkennen, ob eine Erinnerung von deinen Worten oder aus der Mail stammt, also behandelt es den ganzen Durchlauf als verdächtig. Ein neuer Turn in derselben Sitzung startet einen neuen Durchlauf und ist wieder sauber. Spätere Turns sehen die letzten zehn Wechsel der Sitzung (deine Nachrichten und die Antworten von Marshal), nie die rohen Werkzeugergebnisse. Eine Antwort, die nicht vertrauenswürdigen Text zitiert hat, trägt dieses Zitat ohne Belastung weiter; das ist das Restrisiko dieses Designs.
 - **Hintergrundaufgaben, die Mail lesen, brauchen Freigaben.** Ein Briefing, das Mail liest und Folgeaufgaben anlegen will, reiht Freigaben ein. Gestalte solche Aufgaben so, dass sie berichten statt schreiben.
 
