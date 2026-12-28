@@ -8,7 +8,7 @@ namespace Marshal.Core.Guard;
 /// </summary>
 public sealed class RiskRuleEntry
 {
-    public Dictionary<string, object?> Match { get; set; } = [];
+    public Dictionary<string, object?> Match { get; set => field = value ?? []; } = [];
 
     [AllowedValues("safe", "confirm", "forbidden")]
     public string Tier { get; set; } = "";

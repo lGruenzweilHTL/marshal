@@ -40,7 +40,7 @@ A call whose targets cannot be resolved, resolve to nothing, or belong to a name
 
 ### Taint only raises tiers
 
-When a run has read untrusted content (mail, RSS, notes, calendar, untrusted MCP tools, event payloads), calls to tools flagged `persists` are escalated from `safe` to `confirm` with reason `taint`. See [untrusted content](untrusted-content.md). No stage of the guard ever lowers a tier.
+When a run has read untrusted content (mail, RSS, notes, calendar, untrusted MCP tools, event payloads), calls to tools flagged `persists` are escalated from `safe` to `confirm` with reason `taint`. Tools that act on devices are escalated the same way when the run read anything besides the event that started it, whatever your rules say. See [untrusted content](untrusted-content.md). No stage of the guard ever lowers a tier.
 
 ## Frozen pending actions
 
@@ -100,7 +100,7 @@ Every pending action carries one or more reasons, each with a code and a short s
 |---|---|
 | `rule` | A risk rule made the call `confirm`. |
 | `unresolved_target` | The targets could not be resolved. |
-| `taint` | The run read untrusted content and the tool persists state. The sentence names the source, for example that the conversation included mail content, which can contain hidden instructions. |
+| `taint` | The run read untrusted content and the tool persists state or acts on devices. The sentence names the source, for example that the conversation included mail content, which can contain hidden instructions. |
 | `quiet_hours_override` | A task or watch would notify you during quiet hours. |
 
 The server writes these sentences, so the explanation exists even if the model leaves it out. When several reasons apply, `taint` is the one spoken.
@@ -109,7 +109,7 @@ The server writes these sentences, so the explanation exists even if the model l
 
 A task run has nobody to ask in the moment. A confirm-tier call there creates the same kind of frozen action, with a 10-minute TTL (`tasks.approvalTtl`), and sends it to the approval queue with an actionable push. The run ends instead of holding a worker. See [tasks and scheduling](tasks-and-scheduling.md) and [approvals](../guides/tasks/approvals.md).
 
-An [AI task](../home-assistant-component/ai-tasks.md) is non-interactive too, but it has no task to resume. Its confirm-tier calls, and `persists` calls escalated by taint, go to the approval queue the same way, and the run continues with a tool result saying the action waits. Approving later runs exactly the frozen call and sends a `low` notification with the result. These approvals never sit in the session as a pending action, so no later input in that session can confirm them.
+An [AI task](../home-assistant-component/ai-tasks.md) is non-interactive too, but it has no task to resume. Its confirm-tier calls, and calls escalated by taint, go to the approval queue the same way, and the run continues with a tool result saying the action waits. Approving later runs exactly the frozen call and sends a `low` notification with the result. These approvals never sit in the session as a pending action, so no later input in that session can confirm them.
 
 ## Satellites and subagents
 

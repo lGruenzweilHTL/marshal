@@ -84,6 +84,7 @@ public static partial class TimerTools
             Description = description,
             ParametersSchema = JsonDocument.Parse(schema).RootElement.Clone(),
             DefaultTier = RiskTier.Safe,
+            Acts = intent != "HassTimerStatus",
         };
 
         public ValueTask<bool> IsAvailableAsync(MarshalExecutionContext context, CancellationToken cancellationToken) =>

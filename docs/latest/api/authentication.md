@@ -98,18 +98,26 @@ Browser sessions require HTTPS. A session request over plain HTTP fails with the
 
 ### Sign-in limits and lockout
 
-The `local` provider's endpoints (`/api/v1/auth/local/*`) answer `429` with a problem body in two cases. Both carry a `Retry-After` header (seconds):
+The `local` provider's sign-in, setup and passkey registration endpoints answer `429` with `auth.rate_limited` and a `Retry-After` header (seconds) when one client address sends more than `auth.loginAttemptsPerMinute` requests (default 10) in one minute to them.
 
-| Code | Cause |
+Five wrong passwords lock the account's password for a while. The lockout applies to password sign-in only: passkeys still work and running sessions go on. A locked account, a wrong password and an unknown user name all answer `401` `auth.invalid_credentials` with the same text and cost about the same time.
+
+### Passkeys
+
+Adding, listing and removing passkeys needs a signed-in browser session. A token gets `403`, whatever its scopes.
+
+| Endpoint | Purpose |
 |---|---|
-| `auth.rate_limited` | The client address sent more than `auth.loginAttemptsPerMinute` requests (default 10) in one minute to these endpoints. |
-| `auth.locked_out` | The account is locked after five wrong passwords. The right password is refused too until the lock ends. Unlike a wrong password (`401`, `auth.invalid_credentials`), this names the lockout. |
+| `GET /api/v1/auth/local/passkeys` | The signed-in user's passkeys: `id`, `name`, `createdAt`. |
+| `POST /api/v1/auth/local/passkeys/creation-options` | Options to create a passkey. |
+| `POST /api/v1/auth/local/passkeys` | Stores the new passkey. |
+| `DELETE /api/v1/auth/local/passkeys/{id}` | Removes one. `404` `auth.passkey_not_found`; `409` `auth.last_credential` when it is the only way to sign in (no password, no external login, no other passkey). |
 
-An unknown user name and a wrong password both answer `401` `auth.invalid_credentials` and cost the same time.
+A `returnUrl` must be a path on Marshal's origin. One with a scheme, a host, a backslash or a control character is refused.
 
 ### Session revalidation
 
-Marshal checks a session cookie's user against the user store at most every 30 seconds: the user must exist, must not be locked out and must have the same roles as the session. Otherwise the request fails with `401` and the session cookie is deleted. A demoted, locked-out or deleted user therefore loses access within 30 seconds and signs in again. Bearer tokens are not affected.
+Marshal checks a session cookie's user against the user store at most every 30 seconds: the user must exist and must have the same roles as the session. Otherwise the request fails with `401` and the session cookie is deleted. A demoted or deleted user therefore loses access within 30 seconds and signs in again. Bearer tokens are not affected.
 
 ### Antiforgery
 

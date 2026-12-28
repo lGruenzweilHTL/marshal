@@ -23,6 +23,14 @@ internal static class TaskTriggers
         _ => TaskErrors.Invalid($"Unknown trigger kind {trigger.Kind}."),
     };
 
+    /// <summary>Whether the trigger fires again after a run: <c>cron</c>, and <c>event</c> without <c>once</c>.</summary>
+    public static bool Recurs(TaskTrigger trigger) =>
+        trigger.Kind == TaskTriggerKind.Cron || (trigger.Kind == TaskTriggerKind.Event && !trigger.Once);
+
+    /// <summary>A recurring task waiting for its next occurrence, which starts a new activation with a fresh budget.</summary>
+    public static TaskRecord NextActivation(TaskRecord task, DateTimeOffset now, TimeZoneInfo zone) =>
+        task with { Status = AgentTaskStatus.Waiting, NextRunAt = NextRun(task.Trigger, now, zone), Spent = TaskSpend.Zero };
+
     /// <summary>
     /// The first run time after <paramref name="now"/>: now for <c>now</c>, the time for <c>at</c>, the next cron
     /// occurrence in <paramref name="zone"/>; null for <c>event</c> and <c>after</c>, which become due by other means.

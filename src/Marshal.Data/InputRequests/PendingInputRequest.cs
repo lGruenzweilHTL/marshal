@@ -29,6 +29,9 @@ public sealed class PendingInputRequest : IOwned
     /// <summary>Internal tool id.</summary>
     public required string Tool { get; init; }
 
+    /// <summary>The tool's definition fingerprint at the frozen call (MCP tools), otherwise null.</summary>
+    public string? ToolFingerprint { get; init; }
+
     /// <summary>Frozen arguments (JSON object).</summary>
     public required string Args { get; init; }
 
@@ -61,4 +64,7 @@ public sealed class PendingInputRequest : IOwned
     public InputRequestStatus Status { get; set; } = InputRequestStatus.Pending;
 
     public DateTimeOffset? DecidedAt { get; set; }
+
+    /// <summary>The request is decided and its task not yet resumed.</summary>
+    public bool ResumePending { get; set; }
 }

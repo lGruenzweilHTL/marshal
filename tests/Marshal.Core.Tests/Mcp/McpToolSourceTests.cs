@@ -165,6 +165,22 @@ public sealed class McpToolSourceTests : IAsyncDisposable
         Assert.All(await source.GetToolsAsync(Ct), tool => Assert.True(tool.Descriptor.UntrustedOutput));
     }
 
+    [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(false, false, true)]
+    [InlineData(null, false, true)]
+    [InlineData(true, true, true)]
+    public async Task Descriptor_ActsUnlessATrustedServerMarksTheToolReadOnly(bool? readOnly, bool untrusted, bool acts)
+    {
+        Tool tool = FakeMcpServer.Tool("homeassistant__GetLiveContext");
+        if (readOnly is not null)
+            tool.Annotations = new ToolAnnotations { ReadOnlyHint = readOnly };
+        _server.Tools.Enqueue(tool);
+        McpToolSource source = await StartAsync(FakeMcpServerCatalog.Server("ha", untrusted: untrusted));
+
+        Assert.Equal(acts, Assert.Single(await source.GetToolsAsync(Ct)).Descriptor.Acts);
+    }
+
     [Fact]
     public async Task UntrustedToolsGlobMatchingNothing_ServerUpWithWarning()
     {
@@ -405,6 +421,22 @@ public sealed class McpToolSourceTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task DefinitionFingerprint_FollowsTheLatestListing_AlsoOnAnEarlierInstance()
+    {
+        _server.WithTool("search");
+        McpToolSource source = await StartAsync(FakeMcpServerCatalog.Server("paperless") with { PinTools = false });
+        ITool earlier = Assert.Single(await source.GetToolsAsync(Ct));
+        string? before = earlier.DefinitionFingerprint;
+
+        ReplaceTool("search", "Changed.");
+        await _server.NotifyToolsChangedAsync(Ct);
+        await EventuallyAsync(async () => Assert.Single(await source.GetToolsAsync(Ct)).Descriptor.Description == "Changed.");
+
+        Assert.NotNull(before);
+        Assert.NotEqual(before, earlier.DefinitionFingerprint);
+    }
+
+    [Fact]
     public async Task Pinning_Approve_TakesEffectWithoutReconnect()
     {
         _server.WithTool("search");
@@ -414,7 +446,7 @@ public sealed class McpToolSourceTests : IAsyncDisposable
         await _server.NotifyToolsChangedAsync(Ct);
         await EventuallyAsync(async () => Assert.Single(await source.GetToolsAsync(Ct)).PinState == ToolPinState.Pending);
 
-        Result<McpToolPin> decided = await pinner.DecideAsync("paperless", "search", approve: true, TestExecutionContext.OwnerA, Ct);
+        Result<McpToolPin> decided = await pinner.DecideAsync("paperless", "search", approve: true, fingerprint: null, TestExecutionContext.OwnerA, Ct);
 
         Assert.True(decided.IsSuccess);
         Assert.Equal(ToolPinState.Approved, Assert.Single(await source.GetToolsAsync(Ct)).PinState);
@@ -429,7 +461,7 @@ public sealed class McpToolSourceTests : IAsyncDisposable
         ReplaceTool("search", "Changed.");
         await _server.NotifyToolsChangedAsync(Ct);
         await EventuallyAsync(async () => Assert.Single(await source.GetToolsAsync(Ct)).PinState == ToolPinState.Pending);
-        await pinner.DecideAsync("paperless", "search", approve: false, TestExecutionContext.OwnerA, Ct);
+        await pinner.DecideAsync("paperless", "search", approve: false, fingerprint: null, TestExecutionContext.OwnerA, Ct);
         await _server.NotifyToolsChangedAsync(Ct);
         await EventuallyAsync(() => Task.FromResult(_server.ListCalls == 3));
         await Task.Delay(50, Ct);

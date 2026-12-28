@@ -50,6 +50,10 @@ public sealed class FakeTool : ITool
     public static FakeTool Persisting(string id = "memory.remember") =>
         new FakeTool(id).With(descriptor => descriptor with { Persists = true });
 
+    /// <summary>A safe tool that acts on devices.</summary>
+    public static FakeTool Acting(string id = "ha.HassTurnOn") =>
+        new FakeTool(id).With(descriptor => descriptor with { Acts = true });
+
     /// <summary>A safe tool whose results are recorded as references only.</summary>
     public static FakeTool Sensitive(string id = "notes.read") =>
         new FakeTool(id).With(descriptor => descriptor with { Sensitive = true });
@@ -87,6 +91,24 @@ public sealed class FakeTool : ITool
         _validate = validate;
         return this;
     }
+
+    private Result<IReadOnlyList<string>?> _policy = Result.Success<IReadOnlyList<string>?>(null);
+
+    /// <summary>Sets what a confirmation freezes as tool policy.</summary>
+    public FakeTool FreezesPolicy(Result<IReadOnlyList<string>?> policy)
+    {
+        _policy = policy;
+        return this;
+    }
+
+    /// <inheritdoc />
+    public Result<IReadOnlyList<string>?> FrozenToolPolicy(JsonElement arguments, MarshalExecutionContext context) => _policy;
+
+    /// <inheritdoc />
+    public ToolPinState PinState { get; set; } = ToolPinState.Approved;
+
+    /// <inheritdoc />
+    public string? DefinitionFingerprint { get; set; }
 
     /// <inheritdoc />
     public Result Validate(JsonElement arguments) => _validate(arguments);

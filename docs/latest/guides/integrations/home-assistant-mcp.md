@@ -64,7 +64,7 @@ Marshal uses HA's REST and websocket APIs for its own system calls and HA's MCP 
    untrustedTools: ["todo__get_items"]
    ```
 
-   Reading a list then taints the run (source `mcp:ha`), while home control stays trusted. `untrustedTools` takes globs on the tool name HA reports. A glob that matches no tool shows a warning on `/health` and the config view. You cannot combine `untrusted: true` with `untrustedTools`: Marshal rejects the file. See [untrusted content](../../concepts/untrusted-content.md).
+   Reading a list then taints the run (source `mcp:ha`), while home control stays trusted. In such a run Marshal asks before it switches anything, whatever your rules say. Home Assistant 2026.10 and newer mark their read tools as read-only, so state lookups still run; with 2026.9 they ask too. See [actions on devices](../../concepts/untrusted-content.md#actions-on-devices). `untrustedTools` takes globs on the tool name HA reports. A glob that matches no tool shows a warning on `/health` and the config view. You cannot combine `untrusted: true` with `untrustedTools`: Marshal rejects the file. See [untrusted content](../../concepts/untrusted-content.md).
 
 4. **Decide on tool pinning**
 

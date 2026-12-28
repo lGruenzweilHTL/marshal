@@ -12,7 +12,7 @@ public sealed class ExecutorHostOptions
     /// <summary>Directory whose subdirectories are the repositories sessions may work on.</summary>
     public string RepositoriesRoot { get; set; } = "/repos";
 
-    /// <summary>Directory for the per-session git worktrees.</summary>
+    /// <summary>Directory for the per-session clones.</summary>
     public string WorktreesRoot { get; set; } = "/worktrees";
 
     /// <summary>Marshal's base URL as seen from this host; callbacks go only below it.</summary>
@@ -30,4 +30,10 @@ public sealed class ExecutorHostOptions
     public int MaxTurns { get; set; } = 50;
 
     public decimal MaxBudgetUsd { get; set; } = 5m;
+
+    /// <summary>Memory limit of a sandbox container.</summary>
+    public int MemoryLimitMb { get; set; } = 4096;
+
+    /// <summary>Limit of processes and threads in a sandbox container.</summary>
+    public int PidsLimit { get; set; } = 512;
 }

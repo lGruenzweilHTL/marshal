@@ -18,6 +18,8 @@ When a background run calls a confirm-tier tool, Marshal freezes the call (tool,
 
 On approval the server executes exactly the frozen action and resumes the task with a payload that contains the decision and the result. On rejection or expiry the task resumes with `rejected` (expiry adds `reason: expired`). The model never executes an approved action itself.
 
+The action runs with the [tool policy](scheduled-tasks.md) of the task that asked. Once your decision is stored, you can close the browser: the action finishes and the task resumes. If the action fails unexpectedly, the task resumes with `failed`. If Marshal stops before the task got the outcome, the task resumes after the start with a note that the result is unknown; the action is never run again. Answers to input requests behave the same way.
+
 Why you are asked appears verbatim in the push and in the queue, for example:
 
 - `This needs your confirmation: <action>.` (a rule in `risk.yaml`, see [risk rules](../risk-rules.md))
@@ -27,7 +29,7 @@ Why you are asked appears verbatim in the push and in the queue, for example:
 
 ### Runs without a task
 
-An [AI task](../../home-assistant-component/ai-tasks.md) from a Home Assistant automation has no task to resume and nobody to confirm during the run. A confirm-tier call, or a call that writes memory or tasks after the run read untrusted content, goes to the review queue the same way, with the same TTL, push and reasons. The run does not wait: it continues with a tool result saying the action waits for approval, and its data says so.
+An [AI task](../../home-assistant-component/ai-tasks.md) from a Home Assistant automation has no task to resume and nobody to confirm during the run. A confirm-tier call, or a call that writes memory or tasks or acts on devices after the run read untrusted content, goes to the review queue the same way, with the same TTL, push and reasons. The run does not wait: it continues with a tool result saying the action waits for approval, and its data says so.
 
 On approval the server executes exactly the frozen action and sends you a `low` notification with the result. On rejection or expiry nothing runs. A later message in the same session never confirms the action.
 

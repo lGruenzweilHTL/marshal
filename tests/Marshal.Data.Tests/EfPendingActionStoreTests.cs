@@ -18,6 +18,32 @@ public sealed class EfPendingActionStoreTests
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 9, 28, 10, 0, 0, TimeSpan.Zero));
 
     [Fact]
+    public async Task Freeze_KeepsTheToolFingerprint()
+    {
+        await using TestDatabase database = await TestDatabase.CreateAsync();
+        database.Accessor.Current = TestExecutionContext.Text();
+        var store = new EfPendingActionStore(database.Factory, database.Accessor, _time);
+
+        PendingActionRecord frozen = await store.FreezeAsync(
+            new FreezeRequest(null, null, new ToolId("paperless", "search"), "{}", "x", [], "en", _time.GetUtcNow().AddMinutes(1), ToolFingerprint: "v1"), Ct);
+
+        Assert.Equal("v1", (await store.GetAsync(frozen.Id, Ct))!.ToolFingerprint);
+    }
+
+    [Fact]
+    public async Task Freeze_KeepsTheToolPolicy()
+    {
+        await using TestDatabase database = await TestDatabase.CreateAsync();
+        database.Accessor.Current = TestExecutionContext.Text();
+        var store = new EfPendingActionStore(database.Factory, database.Accessor, _time);
+
+        PendingActionRecord frozen = await store.FreezeAsync(
+            new FreezeRequest(null, null, new ToolId("tasks", "create"), "{}", "x", [], "en", _time.GetUtcNow().AddMinutes(1), ToolPolicy: ["printer.*"]), Ct);
+
+        Assert.Equal(["printer.*"], (await store.GetAsync(frozen.Id, Ct))!.ToolPolicy);
+    }
+
+    [Fact]
     public async Task Freeze_StoresActionWithReasonsNonceAndExpiry()
     {
         await using TestDatabase database = await TestDatabase.CreateAsync();

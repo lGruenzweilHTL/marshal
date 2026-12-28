@@ -3,6 +3,7 @@ import { X } from 'lucide-vue-next'
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppIcon from './AppIcon.vue'
+import { lockScroll } from './scrollLock'
 
 /**
  * Modal surface used by Sheet (bottom sheet on phones) and Dialog (centred). Traps Tab inside, closes on Escape and
@@ -13,6 +14,7 @@ const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
 const panel = ref<HTMLElement | null>(null)
 let opener: HTMLElement | null = null
+let unlock: (() => void) | null = null
 
 function focusables(): HTMLElement[] {
   return [...(panel.value?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])') ?? [])]
@@ -40,7 +42,12 @@ function onKey(event: KeyboardEvent) {
 watch(
   () => props.open,
   async (open) => {
+    if (!open) {
+      unlock?.()
+      unlock = null
+    }
     if (open) {
+      unlock ??= lockScroll()
       opener = document.activeElement as HTMLElement | null
       await nextTick()
       ;(focusables()[1] ?? focusables()[0] ?? panel.value)?.focus()
@@ -50,7 +57,10 @@ watch(
   },
   { immediate: true },
 )
-onBeforeUnmount(() => opener?.focus?.())
+onBeforeUnmount(() => {
+  unlock?.()
+  opener?.focus?.()
+})
 </script>
 
 <template>
@@ -101,6 +111,7 @@ onBeforeUnmount(() => opener?.focus?.())
   width: 100%;
   max-height: 92dvh;
   overflow: auto;
+  overscroll-behavior: contain;
   padding: var(--space-5);
   background: var(--surface);
   box-shadow: var(--shadow-3);

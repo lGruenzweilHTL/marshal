@@ -10,7 +10,7 @@ Every tool the model can get, grouped by integration, with its risk tier, argume
 ## Conventions
 
 - **Tool id.** Every tool has an internal id `<namespace>.<name>`. Risk rules, satellite policies, template allowlists, run records and the audit log use it. The model sees the name `<namespace>_<name>` (for example `mail.search` is `mail_search`). This page lists the id.
-- **Tier.** The default [risk tier](risk-tiers.md) of the tool. A rule in `risk.yaml` can raise or lower it, and a tainted run raises `persists` tools from `safe` to `confirm`.
+- **Tier.** The default [risk tier](risk-tiers.md) of the tool. A rule in `risk.yaml` can raise or lower it, and a tainted run raises `persists` tools and, unless only the triggering event is untrusted, [tools that act on devices](../concepts/untrusted-content.md#actions-on-devices) from `safe` to `confirm`.
 - **Untrusted.** The result is third-party content. Marshal wraps it as untrusted data and the run becomes tainted with the source shown. See [untrusted content](../concepts/untrusted-content.md).
 - **Persists.** The tool stores state that the agent acts on later. In a tainted run its calls need confirmation.
 - **Hidden when.** Marshal removes the tool from the tool list before each model call. The guard enforces the same rules on every call. Besides the conditions below, a tool is also hidden when a risk rule marks it `forbidden`, when the active [agent template](../guides/agent-templates.md) does not allow it, when a satellite's `denyTools` matches it, when its tier resolves to `confirm` on a satellite whose `denyConfirm` matches it, and, for confirm-tier tools, inside subagents. See [tool visibility](../concepts/tool-visibility.md).
@@ -83,7 +83,7 @@ All task tools are safe. Tools that store work for later are `persists`, and an 
 | `tasks.list` | :badge[safe]{tip} | `status?` | Up to 50 tasks. `status` is `active`, `pending`, `running`, `waiting`, `done`, `failed` or `cancelled`. | Never. |
 | `tasks.status` | :badge[safe]{tip} | `task` | The task's status and its latest result with its age. | Never. |
 | `tasks.cancel` | :badge[safe]{tip} | `task` | The number of cancelled tasks. Cancels unfinished child tasks too. | Never. |
-| `tasks.stop_all` | :badge[safe]{tip} | none | Kill switch: cancels all background tasks and pauses new ones until you resume them in the web UI. | Never. |
+| `tasks.stop_all` | :badge[safe]{tip} | none | Kill switch: stops running background tasks, cancels due one-time ones and pauses new starts until you resume in the web UI. Schedules are kept. | Never. |
 | `tasks.run_executor` | :badge[confirm]{warning}, persists | `executor`, `spec`, `onDoneGoal`, `deliver?` | Starts long external work in an [executor](../installation/executor-host.md) and runs `onDoneGoal` when it finishes. `executor` is one of the configured executor names (currently `claude_code`). | No executor is configured; kill switch active; inside a task run, the depth or child limit is reached. |
 
 ## Notifications (`notifications`)

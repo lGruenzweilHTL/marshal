@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { History, Plus, Save, Trash2 } from 'lucide-vue-next'
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import type { ApiError, ProblemError } from '../api/errors'
 import { useApi } from '../api/inject'
 import { useLoad } from '../api/useLoad'
 import { useSubmit } from '../api/useSubmit'
+import { useUnsavedChanges } from '../layout/useUnsavedChanges'
 import { AppButton, Badge, Banner, Dialog, ErrorBanner, Field, LoadBoundary, LoadState, Page, PageHeader, Segmented, useToasts } from '../ui'
 import ConfigHistory from './ConfigHistory.vue'
 import { configFilesApi, configKinds, type ConfigFileDetail, type ConfigFileList, type ConfigSources } from './configFilesApi'
@@ -86,6 +87,9 @@ let loadToken = 0
 async function loadFile(target: string) {
   const token = ++loadToken
   resetState()
+  // The previous file's edits are gone with the navigation that brought us here.
+  text.value = baseText.value = ''
+  formOps.value = []
   if (!target) {
     file.value = null
     fileState.value = 'idle'
@@ -238,14 +242,7 @@ async function restored() {
   toasts.show(t('configEditor.historyPanel.restored'))
 }
 
-function leave(event: MouseEvent) {
-  if (dirty.value && !window.confirm(t('configEditor.discard'))) event.preventDefault()
-}
-const warnUnload = (event: BeforeUnloadEvent) => {
-  if (dirty.value) event.preventDefault()
-}
-onMounted(() => window.addEventListener('beforeunload', warnUnload))
-onBeforeUnmount(() => window.removeEventListener('beforeunload', warnUnload))
+useUnsavedChanges(() => dirty.value)
 
 const invalidLines = computed(() => errors.value.flatMap((error) => (error.line ? [error.line] : [])))
 const summary = computed(() => list.data.value?.files.find((entry) => entry.path === path.value))
@@ -299,6 +296,9 @@ const remover = useSubmit(async () => {
     deleting.value = false
     toasts.show(t('configEditor.remove.deleted', { path: path.value }))
     cancelValidation()
+    // Edits of the deleted file have nowhere to go, so there is nothing to ask about.
+    baseText.value = text.value
+    formOps.value = []
     list.refresh()
     await router.push(to(''))
   } else if (result.error.kind === 'problem' && result.error.code === 'config.conflict') {
@@ -309,6 +309,12 @@ const remover = useSubmit(async () => {
 })
 
 const to = (target: string) => ({ name: 'config-editor', params: { path: target.split('/') } })
+
+// Phones pick the file in a select. A cancelled leave has to put the open file back into it, so it is drawn again.
+const pickerDraw = ref(0)
+async function pick(target: string) {
+  if (await router.push(to(target))) pickerDraw.value++
+}
 </script>
 
 <template>
@@ -322,11 +328,17 @@ const to = (target: string) => ({ name: 'config-editor', params: { path: target.
             <div v-if="!blocked" class="new">
               <AppButton v-for="kind in creatable" :key="kind" variant="ghost" size="sm" :icon="Plus" :label="t(`configEditor.create.new.${kind}`)" :data-test="`new-${kind}`" @click="openCreate(kind)" />
             </div>
+            <Field :key="pickerDraw" class="picker" kind="select" name="configFile" :label="t('configEditor.files')" :model-value="path" @update:model-value="pick(String($event))">
+              <option value="" disabled>{{ t('configEditor.pick') }}</option>
+              <optgroup v-for="group in groups" :key="group.kind" :label="t(`configEditor.kinds.${group.kind}`)">
+                <option v-for="entry in group.files" :key="entry.path" :value="entry.path">{{ entry.path }}{{ entry.reloadError ? ` (${t('configEditor.failedLoad')})` : '' }}</option>
+              </optgroup>
+            </Field>
             <section v-for="group in groups" :key="group.kind" :data-kind="group.kind">
               <h2 class="t-overline ink-3">{{ t(`configEditor.kinds.${group.kind}`) }}</h2>
               <ul>
                 <li v-for="entry in group.files" :key="entry.path">
-                  <RouterLink :to="to(entry.path)" class="file t-mono-s" :data-file="entry.path" :aria-current="entry.path === path ? 'page' : undefined" @click="leave">
+                  <RouterLink :to="to(entry.path)" class="file t-mono-s" :data-file="entry.path" :aria-current="entry.path === path ? 'page' : undefined">
                     <span class="name">{{ entry.path }}</span>
                     <Badge v-if="entry.reloadError" tone="danger" :label="t('configEditor.failedLoad')" />
                   </RouterLink>
@@ -454,10 +466,17 @@ const to = (target: string) => ({ name: 'config-editor', params: { path: target.
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  max-height: 300px;
-  overflow-y: auto;
+}
+/* Phones get the files as one select, so the open file's content is on the first screen. */
+@media (max-width: 959px) {
+  .files section {
+    display: none;
+  }
 }
 @media (min-width: 960px) {
+  .picker {
+    display: none;
+  }
   .layout {
     grid-template-columns: 280px minmax(0, 1fr);
     gap: var(--space-8);
@@ -466,6 +485,7 @@ const to = (target: string) => ({ name: 'config-editor', params: { path: target.
     position: sticky;
     top: var(--space-8);
     max-height: calc(100vh - var(--space-16, 128px));
+    overflow-y: auto;
   }
 }
 .new {

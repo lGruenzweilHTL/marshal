@@ -90,7 +90,7 @@ public sealed class BriefingEndToEndTests : IAsyncLifetime
             _harness.Time);
         _dispatcher = new DeliveryDispatcher(Store(), _house, router, _harness.Accessor, new ViennaProfiles(), _harness.Time, NullLogger<DeliveryDispatcher>.Instance);
         _scheduler = new BackgroundTaskScheduler(
-            Store(), _signals, [_harness.Runner], _dispatcher, Budgets(), new TaskPauses(_database.Factory), _harness.Accessor, new ViennaProfiles(),
+            Store(), _signals, [_harness.Runner], _dispatcher, new FakeNotificationSender(), Budgets(), new TaskPauses(_database.Factory), _harness.Accessor, new ViennaProfiles(),
             Options.Create(new TaskOptions()), _harness.Time, NullLogger<BackgroundTaskScheduler>.Instance);
     }
 
@@ -282,7 +282,7 @@ public sealed class BriefingEndToEndTests : IAsyncLifetime
     private TaskToolSource Tools() => new(
         Store(),
         _signals,
-        new EfKillSwitch(_database.Factory, Store(), new EfUserPreferencesStore(_database.Factory, new FixedInstanceTimeZone()), _signals, new FakeAuditLog(), _harness.Accessor, _harness.Time),
+        new EfKillSwitch(_database.Factory, Store(), new EfUserPreferencesStore(_database.Factory, new FixedInstanceTimeZone()), _signals, new FakeAuditLog(), _harness.Accessor, new ViennaProfiles(), _harness.Time),
         Budgets(),
         _harness.ActiveRuns,
         new ViennaProfiles(),

@@ -14,6 +14,8 @@ const GraphCanvas = defineAsyncComponent(() => import('./graph/GraphCanvas.vue')
  * No backdrops or filters; on phones the zoom buttons give way to pinch and drag.
  */
 const props = defineProps<{ chunkId: string }>()
+/** The titles of the chunks in the graph, for the list of links next to it. */
+const emit = defineEmits<{ titles: [titles: Record<string, string>] }>()
 const api = useApi()
 const router = useRouter()
 const desktop = useDesktop()
@@ -23,6 +25,7 @@ const graph = useLoad(() => api.call((client) => client.GET('/api/v1/memory/chun
   // Only the chunk itself (every neighbour deleted): nothing worth drawing.
   isEmpty: (data) => data.nodes.length <= 1,
 })
+watch(graph.data, (data) => data && emit('titles', Object.fromEntries(data.nodes.map((node) => [node.id, node.title]))))
 watch(
   () => props.chunkId,
   () => graph.retry(),

@@ -231,3 +231,20 @@ describe('Logo', () => {
     }
   })
 })
+
+describe('dialogs and the page behind them', () => {
+  it('locks the page while any dialog is open', async () => {
+    const root = document.documentElement
+    const first = mount(Dialog, { props: { open: false, title: 'a' }, global: global('en') })
+    const second = mount(Dialog, { props: { open: true, title: 'b' }, global: global('en') })
+    await first.setProps({ open: true })
+    expect(root.style.overflow).toBe('hidden')
+
+    await first.setProps({ open: false })
+    expect(root.style.overflow).toBe('hidden')
+
+    second.unmount()
+    expect(root.style.overflow).toBe('')
+    first.unmount()
+  })
+})

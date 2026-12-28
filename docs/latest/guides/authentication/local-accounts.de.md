@@ -58,10 +58,11 @@ Melde dich ab und wieder an, zuerst mit dem Passkey, dann mit dem Passwort.
 ## Sitzungen und Sperre
 
 - Das Sitzungs-Cookie heißt `marshal_session`: HttpOnly, Secure, `SameSite=Lax`. Es gilt 14 Tage und verlängert sich bei Nutzung.
-- Fünf fehlgeschlagene Passwortversuche sperren das Konto eine Zeit lang. Solange es gesperrt ist, wird auch das richtige Passwort mit `429` und dem Code `auth.locked_out` abgelehnt; die Anmeldeseite sagt das, und der Header `Retry-After` nennt die Dauer.
+- Fünf fehlgeschlagene Passwortversuche sperren die Anmeldung mit Passwort eine Zeit lang. Solange sie gesperrt ist, bekommt auch das richtige Passwort dieselbe Antwort `401` wie ein falsches. Die Anmeldung mit Passkey und laufende Sitzungen sind nicht betroffen.
 - Jede Anfrage unter `/api/v1/auth`, die den Zustand ändert, braucht HTTPS und ein Antiforgery-Token, auch wenn sie einen Header `Authorization` trägt.
 - Die Anmelde-Endpunkte nehmen von einer Client-Adresse `auth.loginAttemptsPerMinute` Anfragen pro Minute an (Standard 10). Weitere bekommen `429` mit `auth.rate_limited`.
-- Eine laufende Sitzung endet innerhalb von 30 Sekunden, wenn ihr Benutzer gesperrt oder gelöscht wird oder andere Rollen bekommt. Der Benutzer meldet sich neu an.
+- Eine laufende Sitzung endet innerhalb von 30 Sekunden, wenn ihr Benutzer gelöscht wird oder andere Rollen bekommt. Der Benutzer meldet sich neu an.
+- Unter **Einstellungen > Sicherheit** kannst du deine Passkeys ansehen und entfernen. Den einzigen Weg zur Anmeldung zu entfernen wird abgelehnt. API-Tokens können Passkeys nicht verwalten.
 - Passkeys sind an den Hostnamen gebunden. Prüft dein Reverse Proxy den Host-Header nicht, setz `serverDomain` (zum Beispiel `marshal.example.com`) am Provider `local`.
 
 ## Weitere Benutzer

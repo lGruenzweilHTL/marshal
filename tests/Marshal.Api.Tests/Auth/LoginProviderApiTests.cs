@@ -97,6 +97,10 @@ public sealed class LoginProviderApiTests
     [InlineData("https://evil.example/")]
     [InlineData("//evil.example/")]
     [InlineData("/\\evil.example/")]
+    [InlineData("/\t/evil.example")]
+    [InlineData("/\r\n/evil.example")]
+    [InlineData("/a\0")]
+    [InlineData("/runs\\evil.example")]
     public async Task Login_ExternalReturnUrl_Returns400(string returnUrl)
     {
         using MarshalApiFactory factory = await AuthFactory.CreateAsync(AuthFactory.Local());

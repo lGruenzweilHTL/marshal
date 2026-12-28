@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Marshal.Abstractions.Execution;
 using Marshal.Abstractions.Identity;
+using Marshal.Abstractions.Notifications;
 using Marshal.Abstractions.Tasks;
 using Marshal.Core.Agent;
 using Marshal.Core.Execution;
@@ -26,6 +27,7 @@ public sealed class BackgroundTaskSchedulerTests : IAsyncLifetime
     private TestDatabase _database = null!;
     private FakeRunner _runner = null!;
     private readonly ListLogger _log = new();
+    private readonly FakeNotificationSender _notifications = new();
     private readonly TaskOptions _options = new();
     private readonly FakeSpending _spending = new();
     private readonly List<ITaskRunner> _extraRunners = [];
@@ -285,6 +287,84 @@ public sealed class BackgroundTaskSchedulerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Cron_FailedRuns_WaitForTheNextOccurrenceAndNotifyOnce()
+    {
+        _runner.Outcome = _ => TaskRunOutcome.Failed("tool_error") with { Spend = new TaskSpend(Cost: 0.1m) };
+        TaskRecord task = await CreateAsync(New(TaskTrigger.Cron("0 6 * * *")) with { Name = "briefing" });
+        await StartAsync();
+
+        await RunNextOccurrenceAsync(task.Id, runs: 1);
+        TaskRecord first = await GetAsync(task.Id);
+        await RunNextOccurrenceAsync(task.Id, runs: 2);
+        TaskRecord second = await GetAsync(task.Id);
+
+        Assert.Equal((AgentTaskStatus.Waiting, "tool_error", TaskSpend.Zero), (second.Status, second.StatusReason, second.Spent));
+        Assert.Equal(first.NextRunAt!.Value.AddDays(1), second.NextRunAt);
+        NotificationRequest sent = Assert.Single(_notifications.Sent);
+        Assert.Equal((OwnerA, $"task:{task.Id}", NotificationPriority.Normal, (TaskId?)task.Id, $"tasks/{task.Id}"), (sent.Owner, sent.Source, sent.Priority, sent.TaskId, sent.Link));
+        Assert.Contains("briefing", sent.Text, StringComparison.Ordinal);
+
+        // A success in between makes the next failure news again.
+        _runner.Outcome = _ => TaskRunOutcome.Done(new TaskResult("Done.", "Done."));
+        await RunNextOccurrenceAsync(task.Id, runs: 3);
+        Assert.Null((await GetAsync(task.Id)).StatusReason);
+        _runner.Outcome = _ => TaskRunOutcome.Failed("tool_error");
+        await RunNextOccurrenceAsync(task.Id, runs: 4);
+        Assert.Equal(2, _notifications.Sent.Count);
+    }
+
+    [Fact]
+    public async Task RecurringWatch_FailedRun_WaitsForTheNextEvent()
+    {
+        _runner.Outcome = _ => throw new InvalidOperationException("boom");
+        TaskRecord watch = await CreateAsync(New(TaskTrigger.Event("""{"source":"ha"}""")));
+        await StartAsync();
+
+        await FireAsync(watch.Id);
+        await WaitForAsync(async () => await StatusAsync(watch.Id, AgentTaskStatus.Waiting) && !_notifications.Sent.IsEmpty);
+
+        TaskRecord waiting = await GetAsync(watch.Id);
+        Assert.Equal(("error", (DateTimeOffset?)null), (waiting.StatusReason, waiting.NextRunAt));
+        using (_accessor.Use(Text(OwnerA)))
+            Assert.Contains(await Store().GetWatchesAsync(Ct), w => w.Id == watch.Id);
+    }
+
+    [Fact]
+    public async Task Cron_OverBudget_WaitsForTheNextOccurrenceAndNotifies()
+    {
+        TaskRecord task = await CreateAsync(New(TaskTrigger.Cron("0 6 * * *")) with { Budget = new TaskBudget(Runs: 0) });
+        await StartAsync();
+
+        await AdvanceToAsync(task.NextRunAt!.Value);
+        await WaitForAsync(() => Task.FromResult(!_notifications.Sent.IsEmpty));
+
+        TaskRecord waiting = await GetAsync(task.Id);
+        Assert.Equal((AgentTaskStatus.Waiting, "budget_exceeded", task.NextRunAt!.Value.AddDays(1)), (waiting.Status, waiting.StatusReason, waiting.NextRunAt));
+        Assert.Empty(_runner.Runs);
+    }
+
+    [Fact]
+    public async Task OnceWatch_FailedRun_EndsFailedWithoutNotification()
+    {
+        _runner.Outcome = _ => TaskRunOutcome.Failed("tool_error");
+        TaskRecord watch = await CreateAsync(New(TaskTrigger.Event("""{"source":"ha"}""", once: true)));
+        await StartAsync();
+
+        await FireAsync(watch.Id);
+        await WaitForAsync(() => StatusAsync(watch.Id, AgentTaskStatus.Failed));
+        await WaitIdleAsync();
+
+        Assert.Empty(_notifications.Sent);
+    }
+
+    private async Task RunNextOccurrenceAsync(TaskId id, int runs)
+    {
+        await AdvanceToAsync((await GetAsync(id)).NextRunAt!.Value);
+        await WaitForAsync(async () => _runner.Finished == runs && await StatusAsync(id, AgentTaskStatus.Waiting));
+        await WaitIdleAsync();
+    }
+
+    [Fact]
     public async Task OnceWatch_DoneRunEndsDoneAndNeverFiresAgain()
     {
         TaskRecord watch = await CreateAsync(New(TaskTrigger.Event("""{"source":"ha"}""", once: true)));
@@ -443,7 +523,7 @@ public sealed class BackgroundTaskSchedulerTests : IAsyncLifetime
     {
         _options.Workers = workers;
         var budgets = new TaskBudgets(Store(), _spending, new ViennaProfiles(), new FakeTemplateCatalog(), Options.Create(_options), _time);
-        _scheduler = new BackgroundTaskScheduler(Store(), _signals, [_runner, .. _extraRunners], _dispatcher, budgets, new TaskPauses(_database.Factory), _accessor, new ViennaProfiles(), Options.Create(_options), _time, _log);
+        _scheduler = new BackgroundTaskScheduler(Store(), _signals, [_runner, .. _extraRunners], _dispatcher, _notifications, budgets, new TaskPauses(_database.Factory), _accessor, new ViennaProfiles(), Options.Create(_options), _time, _log);
         await _scheduler.StartAsync(Ct);
         await WaitIdleAsync();
     }

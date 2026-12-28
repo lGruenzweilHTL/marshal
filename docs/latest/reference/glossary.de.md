@@ -35,7 +35,7 @@ Die Begriffe, die die Dokumentation und die Spezifikationen von Marshal nutzen, 
 
 ## B
 
-**Belastung** (taint). Der Zustand eines Durchlaufs, der nicht vertrauenswürdige Inhalte gelesen hat. Sie wird innerhalb des Durchlaufs nie aufgehoben und hebt Werkzeuge mit `persists` in die Bestätigungsstufe.
+**Belastung** (taint). Der Zustand eines Durchlaufs, der nicht vertrauenswürdige Inhalte gelesen hat. Sie wird innerhalb des Durchlaufs nie aufgehoben und hebt Werkzeuge mit `persists` in die Bestätigungsstufe, ebenso Werkzeuge, die auf Geräte wirken, sofern nicht nur das auslösende Ereignis den Durchlauf belastet hat.
 
 **Benachrichtigung** (notification). Eine proaktive Nachricht an dich, mit Priorität, Kanal und aufgezeichnetem Ergebnis.
 
@@ -115,7 +115,7 @@ Die Begriffe, die die Dokumentation und die Spezifikationen von Marshal nutzen, 
 
 **Nonce.** Ein Einmalwert, der mit einer ausstehenden Aktion gespeichert wird. Eine Push-Aktion zählt nur mit der gültigen, nicht abgelaufenen Nonce.
 
-**Not-Aus** (kill switch). `tasks.stop_all`. Stoppt alle Hintergrundaufgaben und pausiert neue, bis du sie in der Weboberfläche fortsetzt.
+**Not-Aus** (kill switch). `tasks.stop_all`. Stoppt alle laufenden Hintergrundaufgaben und pausiert neue Starts, bis du sie in der Weboberfläche fortsetzt; Zeitpläne bleiben.
 
 ## P
 

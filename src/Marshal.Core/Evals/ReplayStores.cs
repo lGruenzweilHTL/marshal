@@ -47,6 +47,7 @@ internal sealed class ReplayPendingActions(OwnerId owner, TimeProvider time) : I
             OwnerId = owner,
             SessionId = request.SessionId,
             Tool = request.Tool,
+            ToolFingerprint = request.ToolFingerprint,
             ArgumentsJson = request.ArgumentsJson,
             Summary = request.Summary,
             Reasons = request.Reasons,

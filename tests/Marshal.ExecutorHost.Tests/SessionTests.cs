@@ -64,12 +64,14 @@ public sealed class SessionTests : IDisposable
 
         SandboxRun[] runs = [.. _host.Sandbox.Runs];
         Assert.NotEqual(runs[0].WorkDirectory, runs[1].WorkDirectory);
-        string worktrees = HostFactory.Git(Path.Combine(_host.Repositories, "demo"), "worktree", "list");
-        Assert.All(runs, run => Assert.Contains(run.WorkDirectory, worktrees, StringComparison.Ordinal));
+        Assert.All(runs, run => Assert.True(Directory.Exists(Path.Combine(run.WorkDirectory, ".git"))));
+        Assert.NotEqual(
+            HostFactory.Git(runs[0].WorkDirectory, "branch", "--show-current"),
+            HostFactory.Git(runs[1].WorkDirectory, "branch", "--show-current"));
         _host.Sandbox.Gate.SetResult();
 
-        // The sessions still commit and remove their worktrees; the temp repository is deleted on Dispose, so wait
-        // until both are done (the completed callback goes out after the worktree is removed).
+        // The sessions still commit and remove their clones; the temp repository is deleted on Dispose, so wait
+        // until both are done (the completed callback goes out after the clone is removed).
         await _host.Callbacks.WaitForAsync("completed", count: 2);
     }
 
@@ -101,6 +103,25 @@ public sealed class SessionTests : IDisposable
 
         ExecutorCallback failed = await _host.Callbacks.WaitForAsync("failed");
         Assert.Equal("Added feature.txt with a note.", failed.Message);
+    }
+
+    // Any process in the sandbox can write to the output, so a line of an unexpected shape is skipped.
+    [Theory]
+    [InlineData("""{"type":5}""")]
+    [InlineData("""{"type":"\ud800"}""")]
+    [InlineData("""{"type":"assistant","message":"text"}""")]
+    [InlineData("""{"type":"assistant","message":{"content":[1]}}""")]
+    [InlineData("""{"type":"assistant","message":{"content":[{"type":1}]}}""")]
+    [InlineData("""{"type":"assistant","message":{"content":[{"type":"text","text":1}]}}""")]
+    [InlineData("""{"type":"result","total_cost_usd":1e400}""")]
+    public async Task Start_MalformedOutputLine_Skipped(string line)
+    {
+        _host.Sandbox.Lines = [line];
+
+        await _host.Authorized().PostAsJsonAsync("/sessions", Request(), Ct);
+
+        ExecutorCallback completed = await _host.Callbacks.WaitForAsync("completed");
+        Assert.Equal("Added feature.txt with a note.", completed.Summary);
     }
 
     [Theory]

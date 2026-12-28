@@ -5,6 +5,7 @@ import { useRoute } from 'vue-router'
 import { useApi } from '../api/inject'
 import { useLoad } from '../api/useLoad'
 import { useFormat } from '../i18n/locale'
+import { useTaskName } from '../tasks/useTaskName'
 import { Card, IconTile, ListCard, ListRow, LoadBoundary, Page, PageHeader, Section } from '../ui'
 import { findIn, isNull } from './find'
 import { priorityLook } from './priority'
@@ -21,6 +22,7 @@ const notification = useLoad(
   () => findIn(api.call((client) => client.GET('/api/v1/notifications', { params: { query: { limit: 200 } } })), id),
   { isEmpty: isNull },
 )
+const taskName = useTaskName(() => notification.data.value?.taskId)
 </script>
 
 <template>
@@ -51,7 +53,7 @@ const notification = useLoad(
         </Section>
         <Section v-if="data.taskId" :title="t('inbox.notification.source')">
           <ListCard>
-            <ListRow :title="t('inbox.notification.openTask')" :subtitle="data.taskId" :to="`/tasks/${data.taskId}`">
+            <ListRow :title="t('inbox.notification.openTask')" :subtitle="taskName" :to="`/tasks/${data.taskId}`">
               <template #lead><IconTile :icon="Zap" /></template>
             </ListRow>
           </ListCard>

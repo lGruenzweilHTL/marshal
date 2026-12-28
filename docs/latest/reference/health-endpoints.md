@@ -89,7 +89,7 @@ Each warning has a `component` (for example `database`, `mcp:paperless`), a stab
 
 The `model.*` warnings come from a listing request to each model provider about every five minutes: Ollama's model list, an OpenAI-compatible server's `/models` and, for Claude, one model lookup. These are metadata reads: no completion or embedding call is made and nothing is billed. A warning goes away by itself within about five minutes after the provider works again. An OpenAI-compatible server without a model listing raises no `model.missing`. [`marshal check`](cli.md#marshal-check) makes a real call instead.
 
-The web UI shows the warnings in a banner on every page, and the model can read them with `system.health` (see [tools](tools.md)).
+The web UI shows the warnings in a banner on every page, and the model can read them with `system.health` (see [tools](tools.md)). You can dismiss the banner; it returns when the set of warnings changes, also when a warning that was resolved appears again. On phones it takes one line.
 
 ### Other unversioned paths
 

@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import PreferencesView from './PreferencesView.vue'
 import { FakeServer } from '../testing/fakeServer'
 import { detectorItem } from '../testing/fixtures'
@@ -180,5 +180,43 @@ describe('PreferencesView', () => {
     const wrapper = await mountPreferences(server())
 
     expect(wrapper.find('[data-test="detectors"]').exists()).toBe(false)
+  })
+})
+
+describe('PreferencesView unsaved changes', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  async function mountWithRouter(fake: FakeServer) {
+    const { options, router } = await mountOptions(fake, '/preferences')
+    const wrapper = mount(PreferencesView, options)
+    await flushPromises()
+    return { wrapper, router }
+  }
+
+  it('asks before leaving with a change and not after saving', async () => {
+    const fake = server().on('PUT', '/api/v1/me/preferences', 200, { ...stored, helpMarshalLearn: true })
+    const { wrapper, router } = await mountWithRouter(fake)
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await wrapper.get('[data-test="learning"] input[role="switch"]').setValue(true)
+
+    await router.push('/memory')
+    expect(router.currentRoute.value.path).toBe('/preferences')
+
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    confirm.mockClear()
+    await router.push('/memory')
+    expect(confirm).not.toHaveBeenCalled()
+    expect(router.currentRoute.value.path).toBe('/memory')
+  })
+
+  it('offers the next free day for a new quiet-hours row', async () => {
+    const { wrapper } = await mountWithRouter(server())
+
+    await wrapper.get('[data-test="add-window"]').trigger('click')
+    await wrapper.get('[data-test="add-window"]').trigger('click')
+
+    const days = wrapper.findAll('select[name="day"]').map((select) => (select.element as HTMLSelectElement).value)
+    expect(days).toEqual(['sunday', 'monday', 'tuesday'])
   })
 })

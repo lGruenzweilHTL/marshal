@@ -31,11 +31,11 @@ Each executor session SHALL get an `executor_callback` token valid only for that
 - **THEN** the request is rejected with 403
 
 ### Requirement: Claude Code executor
-The first executor SHALL run Claude Code headless (`claude -p`, stream-json) in a Docker sandbox on the executor host, with mounted repositories, a git worktree per task and a network allowlist.
+The first executor SHALL run Claude Code headless (`claude -p`, stream-json) in a Docker sandbox on the executor host, with a separate clone and branch per task and a network allowlist. The sandbox SHALL be able to write only to its clone; the source repository and its git directory SHALL NOT be mounted. The container SHALL drop all capabilities, forbid new privileges and have memory and process limits.
 
 #### Scenario: Worktree per task
 - **WHEN** two coding tasks run against the same repository
-- **THEN** each works in its own worktree and branch
+- **THEN** each works in its own clone and its result is on its own branch
 
 ### Requirement: Coding results are reviewed in the UI
 A finished coding session SHALL produce a `Proposal` (kind `code`) with branch and diff, reviewed in the review queue. Merge SHALL be a user action in the web UI only; voice SHALL only announce that a review is ready.
@@ -69,3 +69,10 @@ When a session ends, the executor host SHALL upload each regular file under `.ma
 #### Scenario: Upload after the session ended
 - **WHEN** a callback token posts an artifact after its session ended
 - **THEN** the request is rejected with 401
+
+### Requirement: Sandbox output is untrusted on the host
+The executor host SHALL NOT run git hooks, filters or helpers that the sandbox could have written, and SHALL NOT use a git configuration from the sandbox's files. Nested repositories in the result SHALL be left out and named in the completion notes.
+
+#### Scenario: Planted hook
+- **WHEN** a session writes a git hook, a `core.fsmonitor` setting and a filter into its clone, and a nested repository with the same
+- **THEN** none of them runs on the host, and the session's normal file changes are committed to its branch

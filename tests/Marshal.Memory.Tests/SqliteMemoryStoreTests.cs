@@ -325,5 +325,39 @@ public sealed class SqliteMemoryStoreTests : IAsyncLifetime
         Assert.Equal("memory.chunk_not_found", (await _store.CloseAsync(ChunkId.FromHash(new byte[32]), _time.GetUtcNow(), Ct)).Error.Code);
     }
 
+    [Fact]
+    public async Task Supersede_MovedBackWithTheSameContent_Reopened_NoReverseEdge()
+    {
+        ChunkId first = (await _store.WriteAsync(Nozzle("0.4 mm"), ChunkAuthor.Agent, Ct)).Value.Id;
+        _time.Advance(TimeSpan.FromDays(1));
+        ChunkId second = (await _store.SupersedeAsync(first, Nozzle("0.4 mm") with { Title = "Nozzle" }, ChunkAuthor.User, Ct)).Value.Id;
+        _time.Advance(TimeSpan.FromDays(1));
+
+        Result<ChunkWriteResult> back = await _store.SupersedeAsync(second, Nozzle("0.4 mm"), ChunkAuthor.User, Ct);
+
+        Assert.Equal(first, back.Value.Id);
+        Assert.Null((await _store.GetAsync(first, Ct))!.ValidTo);
+        Assert.NotNull((await _store.GetAsync(second, Ct))!.ValidTo);
+        MemoryEdge edge = Assert.Single(await _store.GetEdgesAsync(first, Ct));
+        Assert.Equal((first, second), (edge.From, edge.To));
+    }
+
+    [Theory]
+    [InlineData("0.4 mm")]
+    [InlineData("0.8 mm")]
+    public async Task Write_SupersededChunkAgain_ReopenedAndNotReplaced(string content)
+    {
+        ChunkId old = (await _store.WriteAsync(Nozzle("0.4 mm"), ChunkAuthor.Agent, Ct)).Value.Id;
+        _time.Advance(TimeSpan.FromDays(1));
+        await _store.SupersedeAsync(old, Nozzle("0.6 mm") with { Title = "Nozzle" }, ChunkAuthor.User, Ct);
+        _time.Advance(TimeSpan.FromDays(1));
+
+        Result<ChunkWriteResult> again = await _store.WriteAsync(Nozzle(content), ChunkAuthor.Agent, Ct);
+
+        Assert.Equal(ChunkWriteOutcome.Updated, again.Value.Outcome);
+        Assert.Null((await _store.GetAsync(old, Ct))!.ValidTo);
+        Assert.Empty(await _store.GetEdgesAsync(old, Ct));
+    }
+
     private static ChunkDraft Nozzle(string content) => new(ChunkScope.General, null, ChunkType.Device, "Voron nozzle size", content);
 }

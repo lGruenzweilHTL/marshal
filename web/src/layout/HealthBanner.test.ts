@@ -99,3 +99,29 @@ describe('HealthBanner', () => {
     expect(wrapper.find('[data-test=health-banner]').exists()).toBe(false)
   })
 })
+
+describe('HealthBanner: a dismissed problem', () => {
+  afterEach(() => localStorage.clear())
+
+  it('shows again when it was resolved and comes back', async () => {
+    const { wrapper, live } = await banner([pending])
+    await wrapper.get('[data-test=dismiss]').trigger('click')
+
+    live.publish('health', 'health.changed', { warnings: [] } as never)
+    live.publish('health', 'health.changed', { warnings: [pending] } as never)
+    await flushPromises()
+
+    expect(wrapper.find('[data-test=health-banner]').exists()).toBe(true)
+  })
+
+  it('shows again after it was resolved while the page was closed', async () => {
+    const first = await banner([pending])
+    await first.wrapper.get('[data-test=dismiss]').trigger('click')
+    first.wrapper.unmount()
+    ;(await banner([])).wrapper.unmount()
+
+    const { wrapper } = await banner([pending])
+
+    expect(wrapper.find('[data-test=health-banner]').exists()).toBe(true)
+  })
+})

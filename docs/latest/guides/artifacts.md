@@ -102,6 +102,8 @@ See [`artifacts`](../configuration/marshal-yaml/artifacts.md).
 | `artifacts_show(id, page?)` | safe | In a web turn, shows the artifact in chat (images inline, other kinds as a card that opens the viewer). In a satellite turn with a display, plays its rendition on that display. Hidden in other turns. |
 | `artifacts_inspect(id, question, page?)` | safe | Sends page `page` of the rendition as an image to a vision model and returns the answer, for example "Are the mounting holes on both sides?" Hidden when neither the run's tier nor `standard` has a vision model. Fails with `artifacts.no_rendition` for video and kinds without an image rendition. |
 
+A run that called `artifacts_list` or `artifacts_inspect` has read third-party text, so an `artifacts_show` later in the same turn asks for your confirmation first. See [actions on devices](../concepts/untrusted-content.md#actions-on-devices).
+
 Output of `artifacts_inspect` is untrusted and taints the run. Errors: not found for unknown or foreign ids, `artifacts.invalid_arguments` for a page outside the rendition.
 
 Chat cards stay with the message when you reopen the session. Previews (`GET /api/v1/artifacts/{id}/preview`) are PNGs up to 480x270 for images and 3D models; other kinds answer 404.

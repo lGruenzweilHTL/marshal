@@ -40,7 +40,7 @@ Ein Aufruf, dessen Ziele sich nicht auflösen lassen, zu nichts aufgelöst werde
 
 ### Belastung hebt Stufen nur an
 
-Hat ein Durchlauf nicht vertrauenswürdige Inhalte gelesen (Mail, RSS, Notizen, Kalender, nicht vertrauenswürdige MCP-Werkzeuge, Nutzdaten von Ereignissen), werden Aufrufe von Werkzeugen mit `persists` von `safe` auf `confirm` mit dem Grund `taint` angehoben. Siehe [Nicht vertrauenswürdige Inhalte](untrusted-content.md). Keine Stufe des Guards senkt je eine Stufe.
+Hat ein Durchlauf nicht vertrauenswürdige Inhalte gelesen (Mail, RSS, Notizen, Kalender, nicht vertrauenswürdige MCP-Werkzeuge, Nutzdaten von Ereignissen), werden Aufrufe von Werkzeugen mit `persists` von `safe` auf `confirm` mit dem Grund `taint` angehoben. Werkzeuge, die auf Geräte wirken, werden genauso angehoben, wenn der Durchlauf außer dem auslösenden Ereignis etwas Nicht-Vertrauenswürdiges gelesen hat, egal, was deine Regeln sagen. Siehe [Nicht vertrauenswürdige Inhalte](untrusted-content.md). Keine Stufe des Guards senkt je eine Stufe.
 
 ## Eingefrorene ausstehende Aktionen
 
@@ -100,7 +100,7 @@ Jede ausstehende Aktion trägt einen oder mehrere Gründe, jeweils mit Code und 
 |---|---|
 | `rule` | Eine Risikoregel hat den Aufruf zu `confirm` gemacht. |
 | `unresolved_target` | Die Ziele ließen sich nicht auflösen. |
-| `taint` | Der Durchlauf hat nicht vertrauenswürdige Inhalte gelesen, und das Werkzeug speichert Zustand. Der Satz nennt die Quelle, zum Beispiel dass die Unterhaltung Mail-Inhalte enthielt, die versteckte Anweisungen enthalten können. |
+| `taint` | Der Durchlauf hat nicht vertrauenswürdige Inhalte gelesen, und das Werkzeug speichert Zustand oder wirkt auf Geräte. Der Satz nennt die Quelle, zum Beispiel dass die Unterhaltung Mail-Inhalte enthielt, die versteckte Anweisungen enthalten können. |
 | `quiet_hours_override` | Eine Aufgabe oder Beobachtung würde dich während der Ruhezeiten benachrichtigen. |
 
 Der Server schreibt diese Sätze, die Erklärung gibt es also auch, wenn das Modell sie weglässt. Gelten mehrere Gründe, wird `taint` gesprochen.
@@ -109,7 +109,7 @@ Der Server schreibt diese Sätze, die Erklärung gibt es also auch, wenn das Mod
 
 Ein Aufgabenlauf hat im Moment niemanden, den er fragen kann. Ein Aufruf der Bestätigungsstufe erzeugt dort dieselbe Art eingefrorener Aktion, mit einer TTL von 10 Minuten (`tasks.approvalTtl`), und schickt sie mit einem Push mit Aktionen in die Freigabe-Warteschlange. Der Durchlauf endet, statt einen Worker zu blockieren. Siehe [Aufgaben und Zeitplanung](tasks-and-scheduling.md) und [Freigaben](../guides/tasks/approvals.md).
 
-Ein [AI-Task](../home-assistant-component/ai-tasks.md) ist auch nicht interaktiv, hat aber keine Aufgabe, die fortgesetzt werden kann. Seine Aufrufe der Bestätigungsstufe und durch Belastung angehobene `persists`-Aufrufe gehen genauso in die Freigabe-Warteschlange, und der Durchlauf läuft mit einem Werkzeugergebnis weiter, das sagt, dass die Aktion wartet. Eine spätere Freigabe führt genau den eingefrorenen Aufruf aus und schickt eine Benachrichtigung `low` mit dem Ergebnis. Diese Freigaben liegen nie als ausstehende Aktion in der Sitzung, keine spätere Eingabe in dieser Sitzung kann sie also bestätigen.
+Ein [AI-Task](../home-assistant-component/ai-tasks.md) ist auch nicht interaktiv, hat aber keine Aufgabe, die fortgesetzt werden kann. Seine Aufrufe der Bestätigungsstufe und durch Belastung angehobene Aufrufe gehen genauso in die Freigabe-Warteschlange, und der Durchlauf läuft mit einem Werkzeugergebnis weiter, das sagt, dass die Aktion wartet. Eine spätere Freigabe führt genau den eingefrorenen Aufruf aus und schickt eine Benachrichtigung `low` mit dem Ergebnis. Diese Freigaben liegen nie als ausstehende Aktion in der Sitzung, keine spätere Eingabe in dieser Sitzung kann sie also bestätigen.
 
 ## Satelliten und Subagenten
 

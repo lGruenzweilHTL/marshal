@@ -265,6 +265,58 @@ public sealed class GuardTests
     }
 
     [Fact]
+    public async Task Evaluate_ActingToolAfterReadingMail_EscalatedDespiteSafeRule()
+    {
+        ToolCallGuard guard = await GuardAsync(LockRules, SatelliteProfile.Default, [Resolver("light")], FakeTool.Acting("ha.HassTurnOff"));
+        MarshalExecutionContext context = TestExecutionContext.Text();
+        context.Taint.Mark("mail", 1);
+
+        GuardVerdict verdict = await guard.EvaluateAsync(Request("ha_HassTurnOff", context: context), Ct);
+
+        Assert.Equal(GuardOutcome.RequireConfirmation, verdict.Outcome);
+        Assert.Equal(GuardDecision.EscalatedByTaint, verdict.Decision);
+        Assert.Equal(ConfirmationReasonCode.Taint, Assert.Single(verdict.Reasons).Code);
+    }
+
+    [Fact]
+    public async Task Evaluate_ActingToolInUntaintedRun_Allowed()
+    {
+        ToolCallGuard guard = await GuardAsync(LockRules, SatelliteProfile.Default, [Resolver("light")], FakeTool.Acting("ha.HassTurnOff"));
+
+        GuardVerdict verdict = await guard.EvaluateAsync(Request("ha_HassTurnOff"), Ct);
+
+        Assert.Equal(GuardOutcome.Allow, verdict.Outcome);
+    }
+
+    [Fact]
+    public async Task Evaluate_ActingToolWithOnlyEventTaint_AllowedWhilePersistsStillEscalates()
+    {
+        ToolCallGuard guard = await GuardAsync("risk: []", FakeTool.Acting(), FakeTool.Persisting());
+        MarshalExecutionContext context = TestExecutionContext.Text();
+        context.Taint.Mark(TaintSource.EventKind, 0);
+
+        GuardVerdict acting = await guard.EvaluateAsync(Request("ha_HassTurnOn", context: context), Ct);
+        GuardVerdict persisting = await guard.EvaluateAsync(Request("memory_remember", context: context), Ct);
+
+        Assert.Equal(GuardOutcome.Allow, acting.Outcome);
+        Assert.Equal(GuardOutcome.RequireConfirmation, persisting.Outcome);
+    }
+
+    [Fact]
+    public async Task Evaluate_ActingToolInEventRunThatReadMail_NeedsConfirmation()
+    {
+        ToolCallGuard guard = await GuardAsync("risk: []", FakeTool.Acting());
+        MarshalExecutionContext context = TestExecutionContext.Text();
+        context.Taint.Mark(TaintSource.EventKind, 0);
+        context.Taint.Mark("mail", 2);
+
+        GuardVerdict verdict = await guard.EvaluateAsync(Request("ha_HassTurnOn", context: context), Ct);
+
+        Assert.Equal(GuardOutcome.RequireConfirmation, verdict.Outcome);
+        Assert.Equal(ConfirmationReasonCode.Taint, Assert.Single(verdict.Reasons).Code);
+    }
+
+    [Fact]
     public async Task Evaluate_ToolConditionFailsAtCallTime_Denied()
     {
         int calls = 0;
@@ -302,6 +354,28 @@ public sealed class GuardTests
         Assert.Equal((GuardOutcome.Deny, "printer.macro_not_allowed"), (invalid.Outcome, invalid.Denial?.Code));
         Assert.Empty(invalid.Reasons);
         Assert.Equal(GuardOutcome.RequireConfirmation, valid.Outcome);
+    }
+
+
+    [Fact]
+    public async Task Evaluate_Confirm_CarriesTheToolsFrozenPolicy()
+    {
+        ToolCallGuard guard = await GuardAsync("risk: []", FakeTool.Confirm().FreezesPolicy(Result.Success<IReadOnlyList<string>?>(["printer.*"])));
+
+        GuardVerdict verdict = await guard.EvaluateAsync(Request("test_confirm"), Ct);
+
+        Assert.Equal(GuardOutcome.RequireConfirmation, verdict.Outcome);
+        Assert.Equal(["printer.*"], verdict.ToolPolicy);
+    }
+
+    [Fact]
+    public async Task Evaluate_ConfirmWithoutDerivablePolicy_DeniedNotAsked()
+    {
+        ToolCallGuard guard = await GuardAsync("risk: []", FakeTool.Confirm().FreezesPolicy(new Error("tasks.invalid_tools", "No.", ErrorType.Validation)));
+
+        GuardVerdict verdict = await guard.EvaluateAsync(Request("test_confirm"), Ct);
+
+        Assert.Equal((GuardOutcome.Deny, "tasks.invalid_tools"), (verdict.Outcome, verdict.Denial?.Code));
     }
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

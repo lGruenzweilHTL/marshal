@@ -59,7 +59,7 @@ public sealed class LocationReminderEndToEndTests : IAsyncLifetime
         var matcher = new DeclarativeTriggerMatcher(Store(), _signals, _harness.Accessor, _harness.Time, NullLogger<DeclarativeTriggerMatcher>.Instance);
         _ha = new HomeAssistantEventSource(new MatchingPublisher(matcher), _harness.Time);
         _scheduler = new BackgroundTaskScheduler(
-            Store(), _signals, [_harness.Runner], _dispatcher, Budgets(), new TaskPauses(_database.Factory), _harness.Accessor, new ViennaProfiles(),
+            Store(), _signals, [_harness.Runner], _dispatcher, new FakeNotificationSender(), Budgets(), new TaskPauses(_database.Factory), _harness.Accessor, new ViennaProfiles(),
             Options.Create(new TaskOptions()), _harness.Time, NullLogger<BackgroundTaskScheduler>.Instance);
         await _scheduler.StartAsync(Ct);
     }
@@ -181,7 +181,7 @@ public sealed class LocationReminderEndToEndTests : IAsyncLifetime
     private TaskToolSource Tools(TaskLoopHarness harness) => new(
         Store(harness),
         _signals,
-        new EfKillSwitch(_database.Factory, Store(harness), new EfUserPreferencesStore(_database.Factory, new FixedInstanceTimeZone()), _signals, new FakeAuditLog(), harness.Accessor, harness.Time),
+        new EfKillSwitch(_database.Factory, Store(harness), new EfUserPreferencesStore(_database.Factory, new FixedInstanceTimeZone()), _signals, new FakeAuditLog(), harness.Accessor, new ViennaProfiles(), harness.Time),
         new TaskBudgets(Store(harness), new NoSpending(), new ViennaProfiles(), harness.Templates, Options.Create(new TaskOptions()), harness.Time),
         harness.ActiveRuns,
         new ViennaProfiles(),

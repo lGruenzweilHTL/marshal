@@ -102,6 +102,8 @@ Siehe [`artifacts`](../configuration/marshal-yaml/artifacts.md).
 | `artifacts_show(id, page?)` | safe | Zeigt das Artefakt in einem Web-Turn im Chat (Bilder inline, andere Arten als Karte, die den Viewer öffnet). Spielt in einem Satelliten-Turn mit Display seine Darstellung auf diesem Display ab. In anderen Turns verborgen. |
 | `artifacts_inspect(id, question, page?)` | safe | Schickt Seite `page` der Darstellung als Bild an ein Vision-Modell und liefert die Antwort, zum Beispiel „Sind die Befestigungslöcher auf beiden Seiten?“ Verborgen, wenn weder die Stufe des Durchlaufs noch `standard` ein Vision-Modell hat. Schlägt für Video und Arten ohne Bilddarstellung mit `artifacts.no_rendition` fehl. |
 
+Ein Durchlauf, der `artifacts_list` oder `artifacts_inspect` aufgerufen hat, hat Text von Dritten gelesen, ein `artifacts_show` im selben Turn fragt deshalb zuerst nach deiner Bestätigung. Siehe [Aktionen an Geräten](../concepts/untrusted-content.md#aktionen-an-geräten).
+
 Die Ausgabe von `artifacts_inspect` ist nicht vertrauenswürdig und belastet den Durchlauf. Fehler: nicht gefunden für unbekannte oder fremde IDs, `artifacts.invalid_arguments` für eine Seite außerhalb der Darstellung.
 
 Chat-Karten bleiben bei der Nachricht, wenn du die Sitzung wieder öffnest. Vorschauen (`GET /api/v1/artifacts/{id}/preview`) sind PNGs bis 480x270 für Bilder und 3D-Modelle; andere Arten antworten mit 404.

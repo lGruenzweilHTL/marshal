@@ -435,6 +435,8 @@ public sealed class MarshalDbContext(DbContextOptions<MarshalDbContext> options,
             pin.ToTable("mcp_tool_pins");
             pin.HasKey(entity => new { entity.ServerId, entity.ToolName });
             pin.HasIndex(entity => entity.State);
+            // A decision must not land on a definition that a re-listing stored in between.
+            pin.Property(entity => entity.Fingerprint).IsConcurrencyToken();
         });
 
         builder.Entity<PluginApprovalRow>(approval =>

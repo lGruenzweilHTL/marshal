@@ -29,6 +29,12 @@ public sealed record ToolDescriptor
     /// <summary>Persists state the agent acts on later; escalated to confirm in tainted runs.</summary>
     public bool Persists { get; init; }
 
+    /// <summary>
+    /// Changes something in the physical world (switches, plays, moves); escalated to confirm in runs that read
+    /// untrusted content other than the event that started them.
+    /// </summary>
+    public bool Acts { get; init; }
+
     /// <summary>Results are recorded as references only, never as content.</summary>
     public bool Sensitive { get; init; }
 

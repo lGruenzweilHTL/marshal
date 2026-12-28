@@ -96,7 +96,7 @@ If a server returns text that other people control, such as web search or shared
 - `untrusted: true` for every tool of the server.
 - `untrustedTools: ["todo__get_items"]` for single tools, so home control stays trusted.
 
-A run that calls such a tool is tainted with source `mcp:<id>`, its results are wrapped as data, and memory and task writes in that run need confirmation. A glob that matches no reported tool shows a warning for that server on the config view and `/health`. See [untrusted content](../../concepts/untrusted-content.md).
+A run that calls such a tool is tainted with source `mcp:<id>`, its results are wrapped as data, and memory and task writes and device actions in that run need confirmation. After untrusted content, Marshal also asks before every MCP tool the server does not annotate as read-only; the annotations of an `untrusted: true` server are ignored. A glob that matches no reported tool shows a warning for that server on the config view and `/health`. See [untrusted content](../../concepts/untrusted-content.md).
 
 ## Show the server's apps
 

@@ -4,6 +4,52 @@ All notable changes to Marshal are documented here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-28
+
+### Added
+
+- Passkeys can be listed and removed on the security page (`GET` and `DELETE /api/v1/auth/local/passkeys`). The last way to sign in cannot be removed.
+- Chat: Stop and Copy. A reply goes on when you leave the page, and unsent text is kept per conversation.
+- The Inbox and Home update while they are open, and the Inbox badge counts input requests.
+- The executor host has `executorHost.memoryLimitMb` (default 4096) and `executorHost.pidsLimit` (default 512) for sandbox containers.
+
+### Changed
+
+- **Breaking behavior:** after a run read untrusted content (mail, web pages, notes, ...), actions on devices ask first: switching through Home Assistant and other MCP tools not marked read-only, music playback, timers, showing artifacts and the confirm-tier printer commands. A risk rule that marks them `safe` does not turn this off. Runs that read nothing untrusted, and event automations that read only their event, behave as before. With Home Assistant 2026.9, state lookups in such a run ask too.
+- A recurring task whose run fails keeps its schedule, and you get one notification for the first failure after a success. Before, one failed run ended it for good.
+- "Stop all" keeps schedules, future tasks and tasks that wait for you. It stops running tasks and cancels one-time tasks that are due.
+- Coding sessions work in their own clone; commits the agent makes itself arrive as one commit on the session's branch.
+- Too many wrong passwords block only the password. The sign-in answers `401 auth.invalid_credentials` also for a locked account; `429 auth.locked_out` is gone.
+- On touch devices Enter adds a line in the chat. On phones the health banner takes one line.
+
+### Fixed
+
+- Chat: the confirmation bar covered the question it asks about, and a streaming reply pulled the page down while you read back.
+- Unsaved changes in the config editor, a memory chunk or the preferences were lost without a question, or although you cancelled it; toggling Pin discarded edits.
+- Section links of the configuration page opened Home.
+- An approved action could leave its task waiting forever when the browser closed, the tool failed or Marshal restarted.
+- A rerun of the installer and `./update.sh` removed `authTokenSecret` from a hand-written MCP server file whose secret has its own name.
+- A task you confirmed could get more tools than the confirmation listed.
+- With the executor host's container image, the coding sandbox could not write its clone, so no coding session could change a file. The sandbox now runs as the host's user; the repositories and worktrees must belong to that user (uid 1654 in the image).
+- A coding session cancelled right after its start could leave its sandbox running, with the API key and network access; so could a single unexpected output line, which also failed the session. The container is now removed however a session ends.
+- A named pipe in a coding session's `.marshal/artifacts/` left the session running for ever, and folders the agent locked kept its clone on disk.
+- A model timeout while wording a suggestion stopped Marshal.
+- An empty `risk:`, `satellites:` or list key in `/config` caused an error on save and could keep Marshal from starting; removing the last rule in the form works now.
+- A memory written again after it was closed or replaced is current again and can be found.
+- Back restores the scroll position, live updates keep loaded list pages, a dismissed health warning shows again when it comes back, and a stale antiforgery token is renewed.
+- The cost view's presets work after a custom range; projects and run details fit on phones; a failed save keeps the secret you typed; expired tokens say so.
+
+### Security
+
+- **Any API token could add a passkey and sign in as admin with it.** Passkeys now need a signed-in browser session. Check the passkey list on the security page and remove any you do not know.
+- The coding sandbox could write git hooks and settings that ran on the executor host. It no longer sees the source repository, and the host runs git only with its own configuration. Sandbox containers have no capabilities.
+- Error texts of untrusted tools are marked as untrusted and taint the run.
+- A mail or web page with hidden instructions could make the model switch devices or start music without asking.
+- Approving an MCP tool approves the definition you reviewed, and an approved action does not run when its tool changed in between. Actions of MCP tools that wait during the upgrade must be asked for again.
+- RSS full text no longer connects to private addresses.
+- Return addresses with control characters are refused after sign-in.
+- Updated web packages with known vulnerabilities.
+
 ## [0.3.0] - 2026-12-23
 
 ### Added
@@ -163,7 +209,8 @@ First tagged release. The configuration format can still change between `0.x` ve
 - Reply steps are recorded in full, so the chat history shows the whole reply.
 - The system prompt orders context contributors by stability (`static`, `session`, `turn`) before their order value, so provider prompt caches keep a longer prefix.
 
-[Unreleased]: https://github.com/lGruenzweilHTL/marshal/compare/v0.3.0...master
+[Unreleased]: https://github.com/lGruenzweilHTL/marshal/compare/v0.4.0...master
+[0.4.0]: https://github.com/lGruenzweilHTL/marshal/releases/tag/v0.4.0
 [0.3.0]: https://github.com/lGruenzweilHTL/marshal/releases/tag/v0.3.0
 [0.2.0]: https://github.com/lGruenzweilHTL/marshal/releases/tag/v0.2.0
 [0.1.0]: https://github.com/lGruenzweilHTL/marshal/releases/tag/v0.1.0

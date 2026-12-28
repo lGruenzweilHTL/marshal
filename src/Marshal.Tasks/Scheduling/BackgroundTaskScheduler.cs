@@ -3,6 +3,7 @@ using System.Threading.Channels;
 using Marshal.Abstractions;
 using Marshal.Abstractions.Execution;
 using Marshal.Abstractions.Identity;
+using Marshal.Abstractions.Notifications;
 using Marshal.Abstractions.Tasks;
 using Marshal.Core.Agent;
 using Marshal.Tasks.Deliveries;
@@ -21,13 +22,15 @@ namespace Marshal.Tasks.Scheduling;
 /// <c>running</c> with its row version, so a task is never run twice, run it as its owner and apply the outcome.
 /// Tasks left <c>running</c> by a crash become <c>pending</c> again at startup. Preparation runs become due at
 /// <c>next_prepare_at</c>; a worker claims one by clearing that time, runs it without changing the task's status and
-/// stores its result as the prepared notes. A failed preparation leaves the main run as it was.
+/// stores its result as the prepared notes. A failed preparation leaves the main run as it was. A failed run of a
+/// recurring task keeps the schedule; the owner is told about the first failure after a success.
 /// </summary>
 internal sealed partial class BackgroundTaskScheduler(
     ITaskStore store,
     TaskSignals signals,
     IEnumerable<ITaskRunner> runners,
     IDeliveryDispatcher deliveries,
+    INotificationSender notifications,
     TaskBudgets budgets,
     TaskPauses pauses,
     IExecutionContextAccessor executionContext,
@@ -38,6 +41,7 @@ internal sealed partial class BackgroundTaskScheduler(
 {
     private const int DueBatch = 100;
     private const int ApplyAttempts = 5;
+    private const int MaxNameInNotification = 60;
     private const string RestartNote = "The previous run was interrupted by a restart and did not finish.";
 
     // Even without a wake, the loop re-reads the store this often (guards against missed signals and clock jumps).
@@ -211,6 +215,8 @@ internal sealed partial class BackgroundTaskScheduler(
         TaskSpend spend = outcome.Spend with { WallTime = time.GetElapsedTime(started), Runs = 1 };
         TaskRecord? finished = await ApplyAsync(id, outcome, spend, stoppingToken);
         await budgets.DrawDownAsync(claimed.Value, spend, stoppingToken);
+        if (finished is not null && outcome.End == TaskRunEnd.Failed)
+            await NotifyFailureAsync(task, finished, stoppingToken);
         if (finished is not null && outcome.End == TaskRunEnd.Done)
             await DispatchAsync(id, stoppingToken);
         if (finished is { Status: AgentTaskStatus.Done or AgentTaskStatus.Waiting } && outcome.End == TaskRunEnd.Done)
@@ -307,11 +313,14 @@ internal sealed partial class BackgroundTaskScheduler(
     // Over budget: the task fails. Daily cap reached: the task waits for the owner's next day.
     private async Task RefuseAsync(TaskRecord task, Error refusal, CancellationToken stoppingToken)
     {
-        TaskRecord refused = refusal == TaskErrors.DailyCap()
+        bool daily = refusal == TaskErrors.DailyCap();
+        TaskRecord refused = daily
             ? task with { StatusReason = "daily_cap", NextRunAt = await budgets.NextDayAsync(task.OwnerId, stoppingToken) }
-            : task with { Status = AgentTaskStatus.Failed, StatusReason = "budget_exceeded", NextRunAt = null };
-        await store.UpdateAsync(refused, stoppingToken);
+            : await FailedAsync(task with { TriggerPayload = null, Prepared = null }, "budget_exceeded", time.GetUtcNow(), stoppingToken);
+        Result<TaskRecord> saved = await store.UpdateAsync(refused, stoppingToken);
         LogRefused(task.Id, refused.StatusReason!);
+        if (!daily && saved.IsSuccess)
+            await NotifyFailureAsync(task, saved.Value, stoppingToken);
     }
 
     private async Task<TaskRunOutcome> RunAsync(TaskRecord task, RunLimits limits, CancellationToken stoppingToken)
@@ -363,9 +372,9 @@ internal sealed partial class BackgroundTaskScheduler(
             };
             updated = outcome.End switch
             {
-                TaskRunEnd.Done => await RearmAsync(updated with { Result = outcome.Result, ResultAt = now }, now, stoppingToken),
+                TaskRunEnd.Done => await RearmAsync(updated with { Result = outcome.Result, ResultAt = now, Failing = false }, now, stoppingToken),
                 TaskRunEnd.Waiting => updated with { Status = AgentTaskStatus.Waiting, NextRunAt = outcome.WakeAt },
-                _ => updated with { Status = AgentTaskStatus.Failed, StatusReason = outcome.Reason, NextRunAt = null },
+                _ => await FailedAsync(updated, outcome.Reason, now, stoppingToken),
             };
 
             Result<TaskRecord> saved = await store.UpdateAsync(updated, stoppingToken);
@@ -377,19 +386,51 @@ internal sealed partial class BackgroundTaskScheduler(
         return null;
     }
 
-    // Recurring triggers (cron, event without once) wait for their next occurrence, which starts a new activation with
-    // a fresh budget; one-shot triggers and once-watches are done.
-    private async Task<TaskRecord> RearmAsync(TaskRecord task, DateTimeOffset now, CancellationToken cancellationToken) => task.Trigger.Kind switch
+    // Recurring triggers wait for their next occurrence; one-shot triggers and once-watches are done.
+    private async Task<TaskRecord> RearmAsync(TaskRecord task, DateTimeOffset now, CancellationToken cancellationToken) =>
+        TaskTriggers.Recurs(task.Trigger)
+            ? TaskTriggers.NextActivation(task, now, await profiles.TimeZoneAsync(task.OwnerId, cancellationToken))
+            : task with { Status = AgentTaskStatus.Done, NextRunAt = null };
+
+    // A failure keeps the schedule of a recurring task, with the reason shown until the next run.
+    private async Task<TaskRecord> FailedAsync(TaskRecord task, string? reason, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        TaskTriggerKind.Cron => task with
+        TaskRecord failed = task with { StatusReason = reason, Failing = true };
+        return TaskTriggers.Recurs(task.Trigger)
+            ? await RearmAsync(failed, now, cancellationToken)
+            : failed with { Status = AgentTaskStatus.Failed, NextRunAt = null };
+    }
+
+    // Only the first failure after a success is news; one-time tasks end failed, which the owner sees as before.
+    private async Task NotifyFailureAsync(TaskRecord before, TaskRecord after, CancellationToken cancellationToken)
+    {
+        if (before.Failing || !TaskTriggers.Recurs(after.Trigger))
+            return;
+
+        try
         {
-            Status = AgentTaskStatus.Waiting,
-            NextRunAt = TaskTriggers.NextRun(task.Trigger, now, await profiles.TimeZoneAsync(task.OwnerId, cancellationToken)),
-            Spent = TaskSpend.Zero,
-        },
-        TaskTriggerKind.Event when !task.Trigger.Once => task with { Status = AgentTaskStatus.Waiting, NextRunAt = null, Spent = TaskSpend.Zero },
-        _ => task with { Status = AgentTaskStatus.Done, NextRunAt = null },
-    };
+            Result<UserProfile> profile = await profiles.GetAsync(after.OwnerId, cancellationToken);
+            string name = after.Name ?? (after.Goal.Length <= MaxNameInNotification ? after.Goal : after.Goal[..MaxNameInNotification] + "…");
+            Result<Guid> sent = await notifications.SendAsync(new NotificationRequest
+            {
+                Owner = after.OwnerId,
+                Source = $"task:{after.Id}",
+                Priority = NotificationPriority.Normal,
+                Text = profile is { IsSuccess: true, Value.Language: "de" }
+                    ? $"Die wiederkehrende Aufgabe „{name}“ ist fehlgeschlagen. Sie läuft beim nächsten Termin wieder."
+                    : $"The recurring task “{name}” failed. It runs again at its next occurrence.",
+                TaskId = after.Id,
+                Link = $"tasks/{after.Id}",
+                Tag = $"task-failed-{after.Id}",
+            }, cancellationToken);
+            if (sent.IsFailure)
+                LogFailureNotNotified(after.Id, sent.Error.Message);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            LogFailureNotNotified(after.Id, exception.Message);
+        }
+    }
 
     private async Task ReleaseDependentsAsync(TaskId finished, CancellationToken stoppingToken)
     {
@@ -446,6 +487,9 @@ internal sealed partial class BackgroundTaskScheduler(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Outcome of task {TaskId} could not be saved after repeated conflicts")]
     private partial void LogApplyGaveUp(TaskId taskId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Task {TaskId} failed, but notifying its owner failed: {Reason}")]
+    private partial void LogFailureNotNotified(TaskId taskId, string reason);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Task {TaskId} not started: {Reason}")]
     private partial void LogRefused(TaskId taskId, string reason);

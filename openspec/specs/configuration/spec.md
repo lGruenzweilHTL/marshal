@@ -2,7 +2,9 @@
 
 ## Purpose
 How Marshal is configured: sources and layering, key naming, startup failure reporting, base path, hot reload, and no literal secrets.
+
 ## Requirements
+
 ### Requirement: Configuration sources and layering
 Configuration SHALL be layered, low to high: built-in defaults → `/config/marshal.yaml` → environment variables with the exact prefix `MARSHAL__` (e.g. `MARSHAL__Models__Fast__Provider`). Variables starting with `MARSHAL_SECRET_` SHALL NOT enter `IConfiguration`.
 
@@ -96,3 +98,13 @@ Options properties marked `[Secret]` SHALL only be bound from `ISecretStore`.
 - **WHEN** a config file contains `apiKeySecret: 0a1b2c3d4e5f60718293a4b5c6d7e8f9` (32 hex characters)
 - **THEN** startup fails because the value scan matches, even though the name pattern would allow it
 
+### Requirement: Empty sections and entries
+In `risk.yaml`, `satellites.yaml` and `mcp/*.yaml`, a list or map key without a value SHALL be read as empty. A list or map entry without a value SHALL be a validation error that names it. Neither SHALL cause an unhandled exception at startup, on reload or on save.
+
+#### Scenario: Last rule removed
+- **WHEN** `risk.yaml` contains only `risk:`
+- **THEN** it loads with no rules
+
+#### Scenario: Entry without a value
+- **WHEN** `satellites.yaml` has an entry `assist_satellite.kitchen:` with no settings
+- **THEN** a validation error names that entry

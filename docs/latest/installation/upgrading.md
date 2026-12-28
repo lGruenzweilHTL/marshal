@@ -74,6 +74,15 @@ The `marshal tokens` command runs the same migration step.
 
 ## Notes for specific versions
 
+### Upgrading from 0.3.0 to 0.4.0
+
+Run `./update.sh`. It needs no questions beyond the usual confirmation. Then check these:
+
+- **Passkeys.** In 0.3.0 any API token could add one. Open the security page and remove every passkey you do not know.
+- **Device actions.** After Marshal read untrusted content, such as a mail or a web page, [actions on devices ask first](../concepts/untrusted-content.md).
+- **MCP approvals** that were waiting during the update must be asked for again.
+- **Executor host.** Update it too. The sandbox now runs as the host's user, so the repositories and worktrees must belong to that user (uid 1654 in the image).
+
 ### Upgrading from 0.2.0 to 0.3.0
 
 Run `./update.sh` in the install folder. It does everything below without further questions (only the usual "Update Marshal?" confirmation; `--yes` skips it). It backs up first, so you can [roll back](#when-the-update-fails).
@@ -114,7 +123,7 @@ To go back on purpose, set `url` in `config/mcp/ha.yaml` to `http://<home assist
 
 - **Reverse proxy:** Marshal trusts forwarded headers only from loopback and from `http.trustedProxies`. A proxy on the Docker host (through the published port, so from the compose network's gateway), in a container or on another machine needs an entry before the upgrade, or login fails with `auth.https_required`. See [Trust the proxy](reverse-proxy.md#trust-the-proxy).
 - **Monitoring:** anonymous `GET /health` returns only the status (same HTTP codes). Monitors that read checks or warnings from it read them, signed in, from `GET /api/v1/system/health`. See [health endpoints](../reference/health-endpoints.md).
-- **Login:** local logins are rate limited per IP address and answer `429` when the limit or an account lockout applies.
+- **Login:** local logins are rate limited per IP address and answer `429` when the limit applies.
 
 ## Roll back by hand
 

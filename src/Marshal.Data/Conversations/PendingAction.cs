@@ -33,6 +33,12 @@ public sealed class PendingAction : IOwned
     /// <summary>Internal tool id.</summary>
     public required string Tool { get; init; }
 
+    /// <summary>The tool's definition fingerprint at the frozen call (MCP tools), otherwise null.</summary>
+    public string? ToolFingerprint { get; init; }
+
+    /// <summary>JSON list of the tool id globs frozen with the call (the tools a new task gets), otherwise null.</summary>
+    public string? ToolPolicy { get; init; }
+
     /// <summary>Frozen arguments (JSON object).</summary>
     public required string Args { get; init; }
 
@@ -55,4 +61,7 @@ public sealed class PendingAction : IOwned
     public DecidedBy? DecidedBy { get; set; }
 
     public DateTimeOffset? DecidedAt { get; set; }
+
+    /// <summary>A queued approval of a task is decided and its task not yet resumed.</summary>
+    public bool ResumePending { get; set; }
 }

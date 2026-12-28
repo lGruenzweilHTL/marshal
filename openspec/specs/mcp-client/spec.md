@@ -122,3 +122,36 @@ For servers with `apps: true`, the client SHALL read `ui://` resources named by 
 #### Scenario: Changed UI resource reference
 - **WHEN** a pinned tool's `ui://` resource URI changes
 - **THEN** the tool waits for approval like any changed tool
+
+### Requirement: Error results are untrusted output
+Error text from an MCP server SHALL be wrapped and SHALL taint the run exactly like a successful result of the same tool.
+
+#### Scenario: Instructions in an error
+- **WHEN** an untrusted server answers a call with an error whose text contains instructions
+- **THEN** the model sees the text as untrusted data and the run is tainted
+
+### Requirement: Approval names the reviewed definition
+A tool decision MAY name the fingerprint that was reviewed, and the web UI SHALL always send it; when the waiting definition differs the decision SHALL fail with 409 and code `mcp.tool_changed`. A frozen call SHALL NOT run when its tool is no longer approved or has another definition than when it was frozen.
+
+#### Scenario: Changed during review
+- **WHEN** a tool changes again after the user opened its approval and the user approves
+- **THEN** the decision fails with 409 and the tool stays hidden
+
+#### Scenario: Changed after freezing
+- **WHEN** a pending action's tool changes before the user approves the action
+- **THEN** the call does not run and the task resumes with the failure
+
+### Requirement: Tools that act
+A discovered MCP tool SHALL count as acting on devices unless the server annotates it as read-only and the server is not configured `untrusted: true`. A tool without the annotation SHALL count as acting.
+
+#### Scenario: State lookup after reading mail
+- **WHEN** a run that read mail calls a tool the server annotates as read-only
+- **THEN** taint does not require confirmation for it
+
+#### Scenario: Missing annotation
+- **WHEN** a server reports a tool without a read-only annotation
+- **THEN** the tool counts as acting
+
+#### Scenario: Untrusted server claims read-only
+- **WHEN** a server with `untrusted: true` annotates a tool as read-only
+- **THEN** the tool still counts as acting

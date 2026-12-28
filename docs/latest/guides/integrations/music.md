@@ -80,7 +80,7 @@ All music tools are in the safe tier. Each fails with `ha.unreachable` when Home
 
 - `music_play` refuses a URL as `item` (`http`, `https`, `ftp`, `file`, `rtsp` and any other scheme followed by a host) with `music.invalid_arguments`, before it calls Home Assistant. Music Assistant URIs such as `library://album/12` and plain search phrases work. Marshal never plays a web address the model picked.
 - A volume outside 0 to 100 is denied with `music.invalid_arguments` and nothing is sent.
-- Names from music providers are third-party text. The output of `music_search` and `music_queue` is untrusted: a run that calls either is tainted with source `music`. See [untrusted content](../../concepts/untrusted-content.md).
+- Names from music providers are third-party text. The output of `music_search` and `music_queue` is untrusted: a run that calls either is tainted with source `music`. Playing or controlling music later in the same turn then asks for your confirmation first, so search and play in two turns if you want no question. See [untrusted content](../../concepts/untrusted-content.md).
 
 ## Check that it works
 

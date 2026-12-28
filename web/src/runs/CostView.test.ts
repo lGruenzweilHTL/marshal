@@ -90,3 +90,26 @@ describe('CostView', () => {
     expect(wrapper.get('[data-day="2026-09-28"]').text()).toContain('1.75')
   })
 })
+
+describe('CostView range buttons and unit', () => {
+  it('highlights no preset after a custom range, and each preset works again', async () => {
+    useViewport('desktop')
+    const { wrapper, fake } = await mountCost()
+    await wrapper.get('input[name="from"]').setValue('2026-09-01')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.findAll('.segmented button').map((button) => button.attributes('aria-pressed'))).toEqual(['false', 'false', 'false'])
+    await wrapper.get('[data-value="14"]').trigger('click')
+    await flushPromises()
+
+    expect(fake.request('GET', '/api/v1/cost')!.search).toContain('from=')
+    expect(wrapper.get('[data-value="14"]').attributes('aria-pressed')).toBe('true')
+  })
+
+  it('says which unit the amounts use', async () => {
+    const { wrapper } = await mountCost()
+
+    expect(wrapper.text()).toContain('unit of the configured prices')
+  })
+})

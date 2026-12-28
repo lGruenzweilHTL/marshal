@@ -23,6 +23,7 @@ public sealed class EfInputRequestStore(IDbContextFactory<MarshalDbContext> cont
             RunId = request.RunId,
             ServerId = request.ServerId,
             Tool = request.Tool.ToString(),
+            ToolFingerprint = request.ToolFingerprint,
             Args = request.ArgumentsJson,
             PreviousAnswers = request.PreviousAnswersJson,
             Mode = request.Mode,
@@ -68,6 +69,8 @@ public sealed class EfInputRequestStore(IDbContextFactory<MarshalDbContext> cont
 
         row.Status = status;
         row.DecidedAt = time.GetUtcNow();
+        // A running server task's outcome resumes the task, and a dropped request has none to resume.
+        row.ResumePending = status != InputRequestStatus.Dropped && row.TaskId is not null && row.ServerTaskId is null;
         try
         {
             await db.SaveChangesAsync(cancellationToken);
@@ -90,6 +93,7 @@ public sealed class EfInputRequestStore(IDbContextFactory<MarshalDbContext> cont
         RunId = row.RunId,
         ServerId = row.ServerId,
         Tool = ToolId.Parse(row.Tool).Value,
+        ToolFingerprint = row.ToolFingerprint,
         ArgumentsJson = row.Args,
         PreviousAnswersJson = row.PreviousAnswers,
         Mode = row.Mode,

@@ -127,6 +127,19 @@ export function createApiSession(options: { baseUrl?: string; fetch?: typeof glo
   }
   raw.use(tokenMiddleware)
 
+  /**
+   * The antiforgery token is bound to the signed-in session: after a sign-out and sign-in in another tab the cached one
+   * is refused. Fetches a new one and repeats the request, once.
+   */
+  async function withFreshToken<R>(send: () => Promise<R>, stale: (response: R) => Promise<boolean>): Promise<R> {
+    const response = await send()
+    if (!(await stale(response))) return response
+    token = null
+    return send()
+  }
+
+  const isStale = (status: number, error: unknown) => status === 400 && (error as { code?: string } | null | undefined)?.code === 'auth.antiforgery_invalid'
+
   function failed<T>(error: ApiError): ApiResult<T> {
     if (error.kind === 'problem' && error.status === 401) unauthorized?.()
     return { error }
@@ -137,7 +150,7 @@ export function createApiSession(options: { baseUrl?: string; fetch?: typeof glo
     baseUrl,
     async call<T>(request: (client: ApiClient) => Promise<FetchResult<T>>): Promise<ApiResult<T>> {
       try {
-        const { data, error, response } = await request(raw)
+        const { data, error, response } = await withFreshToken(() => request(raw), async (result) => isStale(result.response.status, result.error))
         if (!response.ok) return failed(fromResponse(response.status, error, response.headers))
         return { data: data as T }
       } catch (cause) {
@@ -146,7 +159,10 @@ export function createApiSession(options: { baseUrl?: string; fetch?: typeof glo
     },
     async upload<T>(path: string, body: FormData, onProgress?: (fraction: number) => void): Promise<ApiResult<T>> {
       try {
-        const response = await doUpload(`${baseUrl}${path}`, body, { 'X-XSRF-TOKEN': await antiforgery() }, (fraction) => onProgress?.(fraction))
+        const response = await withFreshToken(
+          async () => doUpload(`${baseUrl}${path}`, body, { 'X-XSRF-TOKEN': await antiforgery() }, (fraction) => onProgress?.(fraction)),
+          async (answer) => answer.status === 400 && isStale(400, await problemBody(answer.clone())),
+        )
         if (!response.ok) return failed(fromResponse(response.status, await problemBody(response), response.headers))
         onProgress?.(1)
         return { data: (await response.json()) as T }

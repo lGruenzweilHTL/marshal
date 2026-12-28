@@ -41,6 +41,45 @@ public sealed class YamlConfigFileTextValidationTests : IDisposable
         Assert.Equal(3, error.Line);
     }
 
+
+    [Theory]
+    [InlineData("risk:\n")]
+    [InlineData("risk:\n  # - match:\n")]
+    public void ValidateText_EmptyRiskKey_NoRules(string yaml)
+    {
+        ConfigTextValidation<RiskRulesFile> result = ValidateRisk(yaml);
+
+        Assert.True(result.IsValid);
+        Assert.Empty(result.Value!.Risk);
+    }
+
+    [Theory]
+    [InlineData("risk:\n  -\n", "risk[0]")]
+    [InlineData("risk:\n  - tier: safe\n    match:\n", "risk[0].match.tool")]
+    public void ValidateText_EmptyRiskEntry_Error(string yaml, string expected)
+    {
+        ConfigTextValidation<RiskRulesFile> result = ValidateRisk(yaml);
+
+        Assert.Equal(expected, Assert.Single(result.Errors).Path);
+    }
+
+    [Fact]
+    public void ValidateText_EmptySatellitesKey_NoSatellites()
+    {
+        ConfigTextValidation<SatellitesFile> result = ValidateSatellites("satellites:\n");
+
+        Assert.True(result.IsValid);
+        Assert.Empty(result.Value!.Satellites);
+    }
+
+    [Fact]
+    public void ValidateText_SatelliteWithoutSettings_Error()
+    {
+        ConfigTextValidation<SatellitesFile> result = ValidateSatellites("satellites:\n  kitchen:\n");
+
+        Assert.Equal("satellites.kitchen", Assert.Single(result.Errors).Path);
+    }
+
     [Fact]
     public void ValidateText_LiteralSecret_ReportsKeyPathAndLineWithoutValue()
     {

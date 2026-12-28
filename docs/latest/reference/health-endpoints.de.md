@@ -89,7 +89,7 @@ Jede Warnung hat eine Komponente `component` (zum Beispiel `database`, `mcp:pape
 
 Die `model.*`-Warnungen kommen aus einer Listenabfrage an jeden Modellanbieter etwa alle fünf Minuten: Ollamas Modellliste, `/models` eines OpenAI-kompatiblen Servers und bei Claude eine Modellabfrage. Das sind reine Metadaten-Abfragen: Es gibt weder einen Completion- noch einen Embedding-Aufruf, und nichts wird berechnet. Eine Warnung verschwindet von selbst etwa fünf Minuten, nachdem der Anbieter wieder funktioniert. Ein OpenAI-kompatibler Server ohne Modellliste löst kein `model.missing` aus. [`marshal check`](cli.md#marshal-check) macht stattdessen einen echten Aufruf.
 
-Die Weboberfläche zeigt die Warnungen in einem Banner auf jeder Seite, und das Modell kann sie mit `system.health` lesen (siehe [Werkzeuge](tools.md)).
+Die Weboberfläche zeigt die Warnungen in einem Banner auf jeder Seite, und das Modell kann sie mit `system.health` lesen (siehe [Werkzeuge](tools.md)). Du kannst das Banner schließen; es erscheint wieder, sobald sich die Warnungen ändern, auch wenn eine behobene Warnung erneut auftritt. Auf Smartphones ist es eine Zeile hoch.
 
 ### Andere unversionierte Pfade
 

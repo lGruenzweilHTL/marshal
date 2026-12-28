@@ -41,7 +41,7 @@ Jedes Werkzeug hat eine Risikostufe. Harmlose Werkzeuge laufen, riskante brauche
 :::
 
 ::: details Kann eine Prompt Injection in einer Mail oder Webseite Marshal zum Handeln bringen?
-Inhalte aus Mail, RSS, Notizen und Webseiten sind nicht vertrauenswürdige Daten. Ein Durchlauf, der sie gelesen hat, ist belastet, und seine Schreibvorgänge in Gedächtnis und Aufgaben brauchen eine Bestätigung. Kein Werkzeug ruft eine URL ab, die das Modell gewählt hat. Siehe [Nicht vertrauenswürdige Inhalte](concepts/untrusted-content.md).
+Inhalte aus Mail, RSS, Notizen und Webseiten sind nicht vertrauenswürdige Daten. Ein Durchlauf, der sie gelesen hat, ist belastet, und seine Schreibvorgänge in Gedächtnis und Aufgaben sowie seine Aktionen an Geräten brauchen eine Bestätigung. Kein Werkzeug ruft eine URL ab, die das Modell gewählt hat. Siehe [Nicht vertrauenswürdige Inhalte](concepts/untrusted-content.md).
 :::
 
 ::: details Wo sind meine Secrets?

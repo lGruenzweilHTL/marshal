@@ -53,6 +53,10 @@ Nur die Schlüssel unten werden akzeptiert. Der Dateiname ist frei; die `id` mus
 | `pinTools` | Boolean | `true` | Pinnt jede Werkzeugdefinition bei der ersten Erkennung. Ein später neues oder geändertes Werkzeug bleibt verborgen, bis ein Admin es freigibt. Siehe [Werkzeug-Pinning](#werkzeug-pinning). |
 | `apps` | Boolean | `false` | Zeigt die MCP-Apps-Oberflächen des Servers im Web-Chat, in einer Sandbox. Siehe [MCP Apps](#mcp-apps). |
 
+In einem Durchlauf, der nicht vertrauenswürdige Inhalte gelesen hat, braucht ein Werkzeug eine Bestätigung, außer der Server kennzeichnet es als nur lesend (`readOnlyHint`) und ist nicht `untrusted: true`. Siehe [Aktionen an Geräten](../concepts/untrusted-content.md#aktionen-an-geräten).
+
+Der Fehlertext eines nicht vertrauenswürdigen Werkzeugs wird wie seine Ergebnisse als nicht vertrauenswürdige Daten eingepackt und belastet den Durchlauf.
+
 `untrusted: true` zusammen mit einem nicht leeren `untrustedTools` ist ein Fehler. `untrusted: true` zusammen mit `apps: true` ist ebenfalls ein Fehler.
 
 ## Werkzeugnamen
@@ -78,7 +82,8 @@ Marshal speichert einen Fingerabdruck aus Name, Titel, Beschreibung, Eingabesche
 - Ein Werkzeug, das nach der ersten Erkennung neu ist oder dessen Definition sich geändert hat, wartet auf Freigabe. Es ist vor dem Modell verborgen, und der Guard verweigert Aufrufe daran. Die anderen Werkzeuge des Servers bleiben verfügbar.
 - Ein Werkzeug, das zu seiner freigegebenen Definition zurückkehrt, ist ohne Entscheidung wieder freigegeben.
 - Der Eigentümer bekommt pro wartendem Werkzeug eine Benachrichtigung. Die Warnung zum Zustand `mcp.tool_pending` erscheint, bis über das Werkzeug entschieden ist.
-- Admins geben in der Weboberfläche unter System > Konfiguration frei oder lehnen ab, mit vorheriger und aktueller Definition nebeneinander. Jede Entscheidung wird protokolliert und gilt ab dem nächsten Turn.
+- Admins geben in der Weboberfläche unter System > Konfiguration frei oder lehnen ab, mit vorheriger und aktueller Definition nebeneinander. Jede Entscheidung wird protokolliert und gilt ab dem nächsten Turn. Eine Entscheidung nennt die geprüfte Definition (`fingerprint`); hat sich das Werkzeug inzwischen erneut geändert, scheitert sie mit `409` `mcp.tool_changed`.
+- Ein Aufruf, der auf deine Bestätigung oder auf die Antwort auf eine Rückfrage des Servers wartet, läuft nur, wenn das Werkzeug noch freigegeben ist und die Definition hat, die es beim Vorbereiten des Aufrufs hatte. Sonst läuft er nicht, und der Fehler wird gemeldet.
 
 Mit `pinTools: false` werden die Werkzeuge des Servers nie gepinnt. Nutze das für Server, deren Werkzeugliste sich absichtlich oft ändert, etwa Home Assistant, wenn du Entitäten freigibst. Pinning schützt nur gegen spätere Änderungen: Ein Server, der schon bei der ersten Erkennung bösartig ist, wird so gepinnt, wie er ist.
 

@@ -67,7 +67,7 @@ Run a task when something happens: a person arrives, a print finishes, a monitor
 
 ## Trust and tainting
 
-Event payloads are untrusted by default. A run started by an event gets the payload wrapped as untrusted data and is tainted with source `event`: memory and task writes in that run need your confirmation. Only sources that declare themselves trusted in code (the webhook sources `uptime-kuma`, `proxmox` and `seerr`) pass the payload unwrapped and leave the run untainted. Trust cannot be set from configuration or from the event's content, and a `trusted: true` field in a payload changes nothing. See [untrusted content](../../concepts/untrusted-content.md).
+Event payloads are untrusted by default. A run started by an event gets the payload wrapped as untrusted data and is tainted with source `event`: memory and task writes in that run need your confirmation. Actions on devices run without asking, so "when I leave, turn off the lights" works, until the run also reads another untrusted source, such as a mail. Only sources that declare themselves trusted in code (the webhook sources `uptime-kuma`, `proxmox` and `seerr`) pass the payload unwrapped and leave the run untainted. Trust cannot be set from configuration or from the event's content, and a `trusted: true` field in a payload changes nothing. See [untrusted content](../../concepts/untrusted-content.md).
 
 ## Quiet hours
 

@@ -10,7 +10,7 @@ Jedes Werkzeug, das das Modell bekommen kann, nach Integration gruppiert, mit Ri
 ## Konventionen
 
 - **Werkzeug-ID.** Jedes Werkzeug hat eine interne ID `<namespace>.<name>`. Risikoregeln, Richtlinien der Satelliten, Allowlists der Templates, Datensätze der Durchläufe und das Audit-Log nutzen sie. Das Modell sieht den Namen `<namespace>_<name>` (zum Beispiel ist `mail.search` für das Modell `mail_search`). Diese Seite listet die ID.
-- **Stufe.** Die Standard-[Risikostufe](risk-tiers.md) des Werkzeugs. Eine Regel in `risk.yaml` kann sie heben oder senken, und ein belasteter Durchlauf hebt Werkzeuge mit `persists` von `safe` auf `confirm`.
+- **Stufe.** Die Standard-[Risikostufe](risk-tiers.md) des Werkzeugs. Eine Regel in `risk.yaml` kann sie heben oder senken, und ein belasteter Durchlauf hebt Werkzeuge mit `persists` und, außer wenn nur das auslösende Ereignis nicht vertrauenswürdig ist, [Werkzeuge, die auf Geräte wirken](../concepts/untrusted-content.md#aktionen-an-geräten), von `safe` auf `confirm`.
 - **Untrusted.** Das Ergebnis ist Inhalt von Dritten. Marshal verpackt es als nicht vertrauenswürdige Daten, und der Durchlauf wird mit der angegebenen Quelle belastet. Siehe [nicht vertrauenswürdige Inhalte](../concepts/untrusted-content.md).
 - **Persists.** Das Werkzeug speichert Zustand, auf den der Agent später reagiert. In einem belasteten Durchlauf brauchen seine Aufrufe eine Bestätigung.
 - **Verborgen, wenn.** Marshal entfernt das Werkzeug vor jedem Modellaufruf aus der Werkzeugliste. Der Guard setzt dieselben Regeln bei jedem Aufruf durch. Neben den Bedingungen unten ist ein Werkzeug auch verborgen, wenn eine Risikoregel es als `forbidden` markiert, wenn das aktive [Agent-Template](../guides/agent-templates.md) es nicht erlaubt, wenn `denyTools` eines Satelliten darauf passt, wenn seine Stufe auf einem Satelliten, dessen `denyConfirm` darauf passt, `confirm` ergibt, und bei Werkzeugen der Bestätigungsstufe in Subagenten. Siehe [Werkzeug-Sichtbarkeit](../concepts/tool-visibility.md).
@@ -83,7 +83,7 @@ Alle Werkzeuge für Aufgaben sind sicher. Werkzeuge, die Arbeit für später spe
 | `tasks.list` | :badge[safe]{tip} | `status?` | Bis zu 50 Aufgaben. `status` ist `active`, `pending`, `running`, `waiting`, `done`, `failed` oder `cancelled`. | Nie. |
 | `tasks.status` | :badge[safe]{tip} | `task` | Den Status der Aufgabe und ihr letztes Ergebnis mit seinem Alter. | Nie. |
 | `tasks.cancel` | :badge[safe]{tip} | `task` | Die Zahl der abgebrochenen Aufgaben. Bricht auch nicht beendete Unteraufgaben ab. | Nie. |
-| `tasks.stop_all` | :badge[safe]{tip} | keine | Not-Aus: bricht alle Hintergrundaufgaben ab und pausiert neue, bis du sie in der Weboberfläche fortsetzt. | Nie. |
+| `tasks.stop_all` | :badge[safe]{tip} | keine | Not-Aus: stoppt laufende Hintergrundaufgaben, bricht fällige einmalige ab und pausiert neue Starts, bis du in der Weboberfläche fortsetzt. Zeitpläne bleiben. | Nie. |
 | `tasks.run_executor` | :badge[confirm]{warning}, persists | `executor`, `spec`, `onDoneGoal`, `deliver?` | Startet lange externe Arbeit in einem [Executor](../installation/executor-host.md) und führt `onDoneGoal` aus, wenn sie fertig ist. `executor` ist einer der konfigurierten Executor-Namen (derzeit `claude_code`). | Kein Executor ist konfiguriert; Not-Aus aktiv; innerhalb eines Durchlaufs einer Aufgabe ist die Grenze der Tiefe oder der Unteraufgaben erreicht. |
 
 ## Benachrichtigungen (`notifications`)

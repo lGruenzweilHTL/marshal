@@ -9,12 +9,13 @@ using Microsoft.Extensions.Options;
 namespace Marshal.ExecutorHost.Sessions;
 
 /// <summary>
-/// Coding sessions: each gets its own worktree on branch <c>marshal/&lt;id&gt;</c>, runs Claude Code in the sandbox and
+/// Coding sessions: each gets its own clone on branch <c>marshal/&lt;id&gt;</c>, runs Claude Code in the sandbox and
 /// reports to Marshal's callback URL (only below <see cref="ExecutorHostOptions.MarshalUrl"/>) with the session's
 /// token: <c>progress</c> for the model's text, then <c>completed</c> (branch, diff, summary; the branch stays for
 /// review), <c>failed</c> or <c>cancelled</c> (branch deleted). Before <c>completed</c> or <c>failed</c>, each regular
 /// file under <c>.marshal/artifacts/</c> is uploaded to Marshal; symbolic links, paths leaving the folder and refused
-/// uploads are named in the callback's message. The worktree is removed at the end.
+/// uploads are named in the callback's message, as are nested repositories left out of the result. The clone is removed at
+/// the end.
 /// </summary>
 public sealed partial class SessionManager(
     ISandboxRuntime sandbox,
@@ -38,7 +39,6 @@ public sealed partial class SessionManager(
             return (null, "prompt and callbackToken are required.");
         if (Repository(request.Repository) is not { } repository)
             return (null, "Unknown repository.");
-        string gitDirectory = Path.Combine(repository, ".git");
         if (request.BaseBranch is { } baseBranch && (!BranchName().IsMatch(baseBranch) || baseBranch.Contains("..", StringComparison.Ordinal)))
             return (null, "Invalid base branch.");
         if (!Uri.TryCreate(request.CallbackUrl, UriKind.Absolute, out Uri? callback) || !IsBelowMarshal(callback))
@@ -52,7 +52,7 @@ public sealed partial class SessionManager(
         var cancel = new CancellationTokenSource();
         _running[id] = cancel;
         var session = new Session(id, repository, path, branch, baseCommit, callback, request.CallbackToken!);
-        var run = Task.Run(() => RunAsync(session, new SandboxRun($"marshal-exec-{id}", path, gitDirectory, request.Prompt!), cancel), CancellationToken.None);
+        var run = Task.Run(() => RunAsync(session, new SandboxRun($"marshal-exec-{id}", path, request.Prompt!), cancel), CancellationToken.None);
         _runs[id] = run;
         _ = run.ContinueWith(_ => _runs.TryRemove(id, out Task? _), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         LogStarted(id, request.Repository!);
@@ -105,7 +105,7 @@ public sealed partial class SessionManager(
         return await worktrees.DeleteBranchAsync(repository, $"marshal/{id}", cancellationToken) ? BranchResult.Done : BranchResult.NotFound;
     }
 
-    /// <summary>Cancels running sessions and waits for their cleanup (worktree removal, the cancelled callback).</summary>
+    /// <summary>Cancels running sessions and waits for their cleanup (clone removal, the cancelled callback).</summary>
     public async ValueTask DisposeAsync()
     {
         foreach (CancellationTokenSource cancel in _running.Values)
@@ -118,15 +118,26 @@ public sealed partial class SessionManager(
         var result = new StreamResult();
         try
         {
-            int exitCode = await sandbox.RunAsync(run, (line, ct) => OnLineAsync(session, line, result, ct), cancel.Token);
+            int exitCode;
+            try
+            {
+                exitCode = await sandbox.RunAsync(run, (line, ct) => OnLineAsync(session, line, result, ct), cancel.Token);
+            }
+            finally
+            {
+                CloneFiles.Unlock(session.Path);
+            }
+
             if (exitCode != 0 || result.IsError)
             {
                 await FinishAsync(session, new ExecutorCallback("failed", result.Summary ?? $"Claude Code exited with code {exitCode}.", CostUsd: result.CostUsd), keepBranch: false);
                 return;
             }
 
-            string diff = await worktrees.CommitAndDiffAsync(session.Path, session.BaseCommit, $"Marshal session {session.Id}", CancellationToken.None);
-            await FinishAsync(session, new ExecutorCallback("completed", Branch: session.Branch, Diff: diff, Summary: result.Summary, CostUsd: result.CostUsd), keepBranch: true);
+            CollectedChanges changes = await worktrees.CommitAndDiffAsync(
+                session.Repository, session.Path, session.Branch, session.BaseCommit, $"Marshal session {session.Id}", CancellationToken.None);
+            string? notes = changes.NestedRepositories.Count > 0 ? $"Nested repositories left out: {string.Join(", ", changes.NestedRepositories)}" : null;
+            await FinishAsync(session, new ExecutorCallback("completed", notes, Branch: session.Branch, Diff: changes.Diff, Summary: result.Summary, CostUsd: result.CostUsd), keepBranch: true);
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested)
         {
@@ -144,53 +155,55 @@ public sealed partial class SessionManager(
         }
     }
 
+    // Any process in the sandbox can write to the output, not only Claude Code: a line of another shape is skipped.
     private async Task OnLineAsync(Session session, string line, StreamResult result, CancellationToken cancellationToken)
     {
-        JsonDocument document;
+        List<string> texts = [];
         try
         {
-            document = JsonDocument.Parse(line);
+            using var document = JsonDocument.Parse(line);
+            JsonElement root = document.RootElement;
+            switch (Text(root, "type"))
+            {
+                case "assistant":
+                    texts.AddRange(Texts(root));
+                    break;
+                case "result":
+                    result.Summary = Text(root, "result");
+                    result.IsError = root.TryGetProperty("is_error", out JsonElement error) && error.ValueKind == JsonValueKind.True;
+                    result.CostUsd = root.TryGetProperty("total_cost_usd", out JsonElement cost) && cost.ValueKind == JsonValueKind.Number && cost.TryGetDecimal(out decimal usd) ? usd : null;
+                    break;
+            }
         }
-        catch (JsonException)
+        // InvalidOperationException: a string that is not valid UTF-16, such as a lone surrogate.
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
         {
             return;
         }
 
-        using (document)
-        {
-            JsonElement root = document.RootElement;
-            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("type", out JsonElement type))
-                return;
-
-            switch (type.GetString())
-            {
-                case "assistant":
-                    foreach (string text in Texts(root))
-                        await PostAsync(session, new ExecutorCallback("progress", text.Length <= MaxProgressLength ? text : text[..MaxProgressLength]), cancellationToken);
-                    break;
-                case "result":
-                    result.Summary = root.TryGetProperty("result", out JsonElement summary) && summary.ValueKind == JsonValueKind.String ? summary.GetString() : null;
-                    result.IsError = root.TryGetProperty("is_error", out JsonElement error) && error.ValueKind == JsonValueKind.True;
-                    result.CostUsd = root.TryGetProperty("total_cost_usd", out JsonElement cost) && cost.ValueKind == JsonValueKind.Number ? cost.GetDecimal() : null;
-                    break;
-            }
-        }
+        foreach (string text in texts)
+            await PostAsync(session, new ExecutorCallback("progress", text.Length <= MaxProgressLength ? text : text[..MaxProgressLength]), cancellationToken);
     }
 
     private static IEnumerable<string> Texts(JsonElement assistant)
     {
-        if (!assistant.TryGetProperty("message", out JsonElement message) || !message.TryGetProperty("content", out JsonElement content) || content.ValueKind != JsonValueKind.Array)
+        if (!assistant.TryGetProperty("message", out JsonElement message) || message.ValueKind != JsonValueKind.Object
+            || !message.TryGetProperty("content", out JsonElement content) || content.ValueKind != JsonValueKind.Array)
+        {
             yield break;
+        }
 
         foreach (JsonElement block in content.EnumerateArray())
         {
-            if (block.TryGetProperty("type", out JsonElement kind) && kind.GetString() == "text"
-                && block.TryGetProperty("text", out JsonElement text) && text.GetString() is { Length: > 0 } value)
-            {
+            if (Text(block, "type") == "text" && Text(block, "text") is { Length: > 0 } value)
                 yield return value;
-            }
         }
     }
+
+    private static string? Text(JsonElement element, string property) =>
+        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out JsonElement value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
 
     private async Task FinishAsync(Session session, ExecutorCallback callback, bool keepBranch)
     {
@@ -204,7 +217,7 @@ public sealed partial class SessionManager(
         {
             await worktrees.RemoveAsync(session.Repository, session.Path, session.Branch, deleteBranch: !keepBranch, CancellationToken.None);
         }
-        catch (InvalidOperationException exception)
+        catch (Exception exception) when (exception is InvalidOperationException or IOException or UnauthorizedAccessException)
         {
             LogCleanupFailed(session.Id, exception);
         }
@@ -222,7 +235,7 @@ public sealed partial class SessionManager(
         var folder = new DirectoryInfo(Path.Combine(session.Path, ArtifactFolder));
         if (!folder.Exists)
             return skipped;
-        if (folder.LinkTarget is not null)
+        if (folder.LinkTarget is not null || folder.Parent!.LinkTarget is not null)
         {
             skipped.Add($"{ArtifactFolder}: symbolic link");
             return skipped;
@@ -241,7 +254,7 @@ public sealed partial class SessionManager(
                     skipped.Add($"{relative}: outside {ArtifactFolder}");
                 else if (entry is DirectoryInfo child)
                     pending.Push(child);
-                else if (entry is FileInfo file && (file.Attributes & (FileAttributes.Device | FileAttributes.ReparsePoint)) == 0)
+                else if (entry is FileInfo file && CloneFiles.IsRegularFile(file.FullName))
                     await UploadAsync(session, file, relative, skipped);
                 else
                     skipped.Add($"{relative}: not a regular file");
@@ -313,7 +326,7 @@ public sealed partial class SessionManager(
     [LoggerMessage(Level = LogLevel.Error, Message = "Session {SessionId} failed")]
     private partial void LogFailed(string sessionId, Exception exception);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Removing the worktree of session {SessionId} failed")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Removing the clone of session {SessionId} failed")]
     private partial void LogCleanupFailed(string sessionId, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Posting the {Type} callback of session {SessionId} failed")]

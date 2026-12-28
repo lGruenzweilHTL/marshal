@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { createMemoryHistory, RouterView } from 'vue-router'
 import { createApiSession } from './api/client'
@@ -105,5 +105,36 @@ describe('router: paths of the previous layout', () => {
     const { router } = setup(new FakeServer().on('GET', '/api/v1/me', 200, me))
     await router.push(from)
     expect(router.currentRoute.value.path).toBe(to)
+  })
+})
+
+describe('scroll position', () => {
+  const behavior = () => setup(new FakeServer()).router.options.scrollBehavior!
+  const route = (path: string, name = 'runs', hash = '') => ({ path, name, hash }) as never
+
+  afterEach(() => {
+    Reflect.deleteProperty(document.documentElement, 'scrollHeight')
+    vi.useRealTimers()
+  })
+
+  it('opens a new page at its top and leaves the position alone within a page', async () => {
+    expect(await behavior()(route('/runs'), route('/tasks', 'tasks'), null)).toEqual({ top: 0 })
+    expect(await behavior()(route('/runs'), route('/runs'), null)).toBe(false)
+    expect(await behavior()(route('/chat/1', 'chat'), route('/runs'), null)).toBe(false)
+  })
+
+  it('restores the position when going back, once the content is there', async () => {
+    vi.useFakeTimers()
+    let height = 100
+    Object.defineProperty(document.documentElement, 'scrollHeight', { configurable: true, get: () => height })
+    let restored: unknown
+    void Promise.resolve(behavior()(route('/runs'), route('/runs/1', 'run'), { top: 900, left: 0 })).then((position) => (restored = position))
+
+    await vi.advanceTimersByTimeAsync(200)
+    expect(restored).toBeUndefined()
+
+    height = 3000
+    await vi.advanceTimersByTimeAsync(100)
+    expect(restored).toEqual({ top: 900, left: 0 })
   })
 })

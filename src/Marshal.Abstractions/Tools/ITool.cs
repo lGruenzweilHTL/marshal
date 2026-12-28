@@ -25,6 +25,12 @@ public interface ITool
     ToolPinState PinState => ToolPinState.Approved;
 
     /// <summary>
+    /// Fingerprint of the definition the tool has now, for tools whose definition can change under them (MCP tools);
+    /// otherwise null. A frozen call runs only while it equals the one at freeze time.
+    /// </summary>
+    string? DefinitionFingerprint => null;
+
+    /// <summary>
     /// Argument checks that must hold before any tier applies (e.g. an allowlist). The guard denies a failing call
     /// without asking for confirmation.
     /// </summary>
@@ -39,6 +45,14 @@ public interface ITool
     /// tool policy a new task gets). Defaults to <see cref="Summarize(JsonElement, string)"/> in the run's language.
     /// </summary>
     string Summarize(JsonElement arguments, MarshalExecutionContext context) => Summarize(arguments, context.Language);
+
+    /// <summary>
+    /// The tool policy a call of this tool hands on (e.g. the tools a new task gets), derived in the asking run. A
+    /// confirmation freezes it with the call, so execution cannot derive a wider one; a failure denies the call before
+    /// it is asked. Null when the tool hands on none.
+    /// </summary>
+    Result<IReadOnlyList<string>?> FrozenToolPolicy(JsonElement arguments, MarshalExecutionContext context) =>
+        Result.Success<IReadOnlyList<string>?>(null);
 
     /// <summary>Executes the call. Expected failures are returned as a failed result.</summary>
     Task<Result<ToolOutput>> InvokeAsync(ToolInvocation invocation, CancellationToken cancellationToken);

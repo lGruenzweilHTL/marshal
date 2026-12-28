@@ -33,6 +33,8 @@ public sealed class InMemoryPendingActionStore(TimeProvider timeProvider) : IPen
             RunId = request.RunId,
             Taint = request.Taint ?? [],
             Tool = request.Tool,
+            ToolFingerprint = request.ToolFingerprint,
+            ToolPolicy = request.ToolPolicy,
             ArgumentsJson = request.ArgumentsJson,
             Summary = request.Summary,
             Reasons = request.Reasons,

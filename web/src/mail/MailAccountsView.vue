@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { KeyRound, Mail, Plus, Trash2 } from 'lucide-vue-next'
-import { computed, reactive, shallowRef } from 'vue'
+import { computed, reactive, shallowRef, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import type { Schemas } from '../api/client'
@@ -39,7 +39,6 @@ const addImap = useSubmit(async () => {
   added.value = null
   const body = { ...imap, port: Number(imap.port), draftsFolder: imap.draftsFolder.trim() || null }
   const result = await api.call((client) => client.POST('/api/v1/mail/accounts', { body }))
-  imap.password = ''
   if (!result.error) {
     added.value = body.alias
     Object.assign(imap, emptyImap())
@@ -49,6 +48,7 @@ const addImap = useSubmit(async () => {
 })
 
 const oauth = reactive({ alias: '', email: '' })
+const oauthForm = useTemplateRef<HTMLFormElement>('oauthForm')
 const connect = useSubmit(async (provider: string) => {
   const result = await api.call((client) =>
     client.POST('/api/v1/mail/oauth/{provider}/start', { params: { path: { provider } }, body: { alias: oauth.alias, email: oauth.email } }),
@@ -56,6 +56,11 @@ const connect = useSubmit(async (provider: string) => {
   if (result.data) browserNavigation.assign(result.data.authorizationUrl)
   return result
 })
+
+/** The provider buttons are no submit buttons (several providers), so the fields are checked here. */
+function startOAuth(provider: string) {
+  if (oauthForm.value?.reportValidity()) void connect.submit(provider)
+}
 
 const removing = shallowRef<Account | null>(null)
 const remove = useSubmit(async () => {
@@ -106,7 +111,7 @@ const details = (account: Account) => [
         </LoadBoundary>
 
         <Card :title="t('mail.connect.title')">
-          <form class="form" data-test="connect-oauth" autocomplete="off" @submit.prevent>
+          <form ref="oauthForm" class="form" data-test="connect-oauth" autocomplete="off" @submit.prevent>
             <p class="ink-2 t-body-s">{{ t('mail.connect.intro') }}</p>
             <Field v-model="oauth.alias" name="oauthAlias" :label="t('mail.connect.alias')" :hint="t('mail.connect.aliasHint')" placeholder="work" required />
             <Field v-model="oauth.email" kind="email" name="oauthEmail" :label="t('mail.connect.email')" placeholder="you@example.com" required />
@@ -120,7 +125,7 @@ const details = (account: Account) => [
                 :disabled="!provider.configured"
                 :title="provider.configured ? undefined : t('mail.connect.notConfigured', { provider: providerName(provider.name) })"
                 :loading="connect.busy.value"
-                @click="connect.submit(provider.name)"
+                @click="startOAuth(provider.name)"
               >
                 {{ t('mail.connect.button', { provider: providerName(provider.name) }) }}
               </AppButton>

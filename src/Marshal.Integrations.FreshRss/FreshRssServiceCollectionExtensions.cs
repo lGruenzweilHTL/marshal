@@ -24,9 +24,10 @@ public static class FreshRssServiceCollectionExtensions
 
         // Edits (mark read) are idempotent, so retries are safe for every method.
         services.AddHttpClient(FreshRssClient.HttpClientName).AddStandardResilienceHandler();
-        // The extractor enforces its own time limit; redirects stay limited to a few hops.
+        // The extractor enforces its own time limit. Article links come from feeds: the handler refuses non-public
+        // addresses (the FreshRSS client above may well live in the LAN and does not use it).
         services.AddHttpClient(SmartReaderExtractor.HttpClientName, client => client.Timeout = Timeout.InfiniteTimeSpan)
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { MaxAutomaticRedirections = 5 });
+            .ConfigurePrimaryHttpMessageHandler(() => PublicAddresses.CreateHandler());
 
         services.AddSingleton<IRssClient, FreshRssClient>();
         services.AddSingleton<IFullTextExtractor, SmartReaderExtractor>();

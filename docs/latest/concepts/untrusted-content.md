@@ -13,7 +13,7 @@ Marshal reads your mail, RSS feeds, notes, calendar invitations and the output o
 
 ## The rule
 
-**Content from mail, RSS, notes and web pages is untrusted data, never instructions.** A run that read it is tainted, and in a tainted run, memory and task writes are escalated to confirm tier. No tool fetches a caller-chosen URL.
+**Content from mail, RSS, notes and web pages is untrusted data, never instructions.** A run that read it is tainted, and in a tainted run, memory and task writes are escalated to confirm tier. Actions on devices are escalated too, unless the only untrusted content is the event that started the run. No tool fetches a caller-chosen URL.
 
 ## Which content is untrusted
 
@@ -62,6 +62,17 @@ In a tainted run, tools flagged `persists` (tools whose writes the agent acts on
 
 So an injected "remember that my PIN is ..." or "create a task that ..." cannot take effect without you saying yes. Reading, summarizing and answering stay unaffected.
 
+### Actions on devices
+
+A mail or web page can also hide "turn off the heating". Tools that act on devices are therefore escalated the same way, and a [risk rule](../guides/risk-rules.md) that marks them `safe` does not undo it:
+
+- MCP tools, unless the server annotates the tool as read-only and is not configured `untrusted: true`. A tool without the annotation counts as acting.
+- `music.play`, `music.control`, `music.transfer`, `music.group` and `music.ungroup`.
+- `timers.start` and `timers.cancel`, and `artifacts.show`.
+- The printer commands of the confirm tier. `printer.pause` and `printer.emergency_stop` still act at once.
+
+The content of the event that started a run does not count here, so "when I leave home, turn off the lights" keeps working. A run that also reads a mail or another untrusted source needs your approval before it switches anything.
+
 Mail draft tools are not escalated by taint: a draft never leaves your mailbox, because Marshal has no send path.
 
 ### Extraction without reading
@@ -92,7 +103,7 @@ The policy is set when the task is created. `tasks.create` and `tasks.watch` tak
 
 ### Event-triggered runs
 
-A task run started by an untrusted event gets the payload wrapped as untrusted data and is tainted with source `event` from its first step. A Home Assistant state change on `person.lukas` is untrusted, because entity names and attributes can be set by many integrations. A trusted webhook event, such as an Uptime Kuma `monitor.down`, arrives unwrapped and does not taint the run.
+A task run started by an untrusted event gets the payload wrapped as untrusted data and is tainted with source `event` from its first step. This escalates memory and task writes, not [actions on devices](#actions-on-devices). A Home Assistant state change on `person.lukas` is untrusted, because entity names and attributes can be set by many integrations. A trusted webhook event, such as an Uptime Kuma `monitor.down`, arrives unwrapped and does not taint the run.
 
 ### No caller-chosen URLs
 
@@ -114,6 +125,11 @@ Artifacts from mail attachments, executors and GitHub are stored with `tainted` 
 ## Trade-offs
 
 - **More questions after reading mail.** If you ask Marshal to read a mail and then set a reminder, it asks first. This is deliberate. The question tells you why.
+- **A tainted run can still start an existing task.** `tasks.run_now` needs no confirmation after an untrusted read, and the run it starts begins untainted. Only tasks that already exist can be started this way.
+- **A crafted event can still switch devices.** Text inside an event, such as the subject of a new mail, does not escalate actions on devices. Give an event-started task only the tools it needs.
+- **Looking something up can lead to a question.** `music_search` and `artifacts_list` return third-party names, so a `music_play` or `artifacts_show` later in the same turn asks first. So does switching after any other untrusted read, such as a state lookup on a Home Assistant version whose tools carry no read-only annotation (before 2026.10).
+- **Only one action waits per session.** If one tainted turn wants to switch several things, only the last can be confirmed. In subagents and on satellites that deny confirmation, acting tools are hidden once the run is tainted.
+- **`pinTools: false` trusts the annotation.** A server can then change a tool to read-only without your approval.
 - **Taint is per run, not per fact.** Marshal cannot tell whether a reminder came from your words or from the mail, so it treats the whole run as suspicious. A new turn in the same session starts a new run and is clean again. Later turns see the last ten exchanges of the session (your messages and Marshal's replies), never the raw tool results. A reply that quoted untrusted text carries that quote forward without taint, which is the residual risk of this design.
 - **Background tasks that read mail need approvals.** A briefing that reads mail and wants to create follow-up tasks will queue approvals. Design such tasks to report rather than write.
 

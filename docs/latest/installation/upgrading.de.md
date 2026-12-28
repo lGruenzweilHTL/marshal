@@ -74,6 +74,15 @@ Der Befehl `marshal tokens` führt denselben Migrationsschritt aus.
 
 ## Hinweise zu bestimmten Versionen
 
+### Von 0.3.0 auf 0.4.0 aktualisieren
+
+Führe `./update.sh` aus. Außer der üblichen Bestätigung fragt es nichts. Prüfe danach Folgendes:
+
+- **Passkeys.** In 0.3.0 konnte jedes API-Token einen hinzufügen. Öffne die Sicherheitsseite und entferne jeden Passkey, den du nicht kennst.
+- **Geräteaktionen.** Nachdem Marshal nicht vertrauenswürdige Inhalte gelesen hat, etwa eine E-Mail oder eine Webseite, [fragen Geräteaktionen zuerst nach](../concepts/untrusted-content.md).
+- **MCP-Freigaben**, die während des Updates gewartet haben, müssen neu angefordert werden.
+- **Executor-Host.** Aktualisiere ihn ebenfalls. Die Sandbox läuft jetzt als Benutzer des Hosts, die Repositories und Worktrees müssen also diesem Benutzer gehören (uid 1654 im Image).
+
 ### Von 0.2.0 auf 0.3.0 aktualisieren
 
 Führe `./update.sh` im Installationsordner aus. Es erledigt alles Folgende ohne weitere Fragen (nur die übliche Bestätigung „Update Marshal?“; `--yes` überspringt sie). Es sichert zuerst, du kannst also [zurückrollen](#wenn-das-update-fehlschlägt).
@@ -114,7 +123,7 @@ Um bewusst zurückzugehen, setze `url` in `config/mcp/ha.yaml` auf `http://<Home
 
 - **Reverse Proxy:** Marshal vertraut weitergeleiteten Headern nur noch von Loopback und von den Adressen in `http.trustedProxies`. Ein Proxy auf dem Docker-Host (über den veröffentlichten Port, also vom Gateway des Compose-Netzes), in einem Container oder auf einem anderen Rechner braucht vor dem Upgrade einen Eintrag, sonst scheitert die Anmeldung mit `auth.https_required`. Siehe [Dem Proxy vertrauen](reverse-proxy.md#dem-proxy-vertrauen).
 - **Monitoring:** Das anonyme `GET /health` liefert nur noch den Status (dieselben HTTP-Codes). Monitore, die Prüfungen oder Warnungen daraus gelesen haben, lesen sie angemeldet aus `GET /api/v1/system/health`. Siehe [Health-Endpunkte](../reference/health-endpoints.md).
-- **Anmeldung:** Lokale Anmeldungen sind pro IP-Adresse begrenzt und antworten mit `429`, wenn das Limit oder eine Kontosperre greift.
+- **Anmeldung:** Lokale Anmeldungen sind pro IP-Adresse begrenzt und antworten mit `429`, wenn das Limit greift.
 
 ## Von Hand zurückrollen
 

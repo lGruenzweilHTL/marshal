@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { useApi } from '../api/inject'
 import { useLoad } from '../api/useLoad'
+import { useTaskName } from '../tasks/useTaskName'
 import { IconTile, ListCard, ListRow, LoadBoundary, Page, PageHeader, Section } from '../ui'
 import InputRequestForm from './InputRequestForm.vue'
 
@@ -14,6 +15,7 @@ const { t } = useI18n()
 const id = String(route.params.id)
 
 const request = useLoad(() => api.call((client) => client.GET('/api/v1/approvals/inputs/{id}', { params: { path: { id } } })), { isEmpty: () => false })
+const taskName = useTaskName(() => request.data.value?.taskId)
 </script>
 
 <template>
@@ -27,7 +29,7 @@ const request = useLoad(() => api.call((client) => client.GET('/api/v1/approvals
             <ListRow v-if="data.sessionId" :title="t('shell.nav.chat')" :subtitle="data.sessionId" :to="`/chat/${data.sessionId}`">
               <template #lead><IconTile :icon="MessageSquare" /></template>
             </ListRow>
-            <ListRow v-if="data.taskId" :title="t('inbox.context.task')" :subtitle="data.taskId" :to="`/tasks/${data.taskId}`">
+            <ListRow v-if="data.taskId" :title="t('inbox.context.task')" :subtitle="taskName" :to="`/tasks/${data.taskId}`">
               <template #lead><IconTile :icon="Zap" /></template>
             </ListRow>
           </ListCard>

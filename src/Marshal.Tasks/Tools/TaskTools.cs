@@ -108,7 +108,7 @@ internal static class TaskTools
         new TaskTool(context, "cancel", "Cancels a task and its unfinished child tasks.", """
             {"type":"object","properties":{"task":{"type":"string","description":"Task id or name."}},"required":["task"],"additionalProperties":false}
             """, CancelAsync),
-        new TaskTool(context, "stop_all", "Kill switch: stops all background tasks and pauses new ones until the user resumes them in the web UI.", """
+        new TaskTool(context, "stop_all", "Kill switch: stops all running background tasks and due one-time ones and pauses new starts until the user resumes them in the web UI. Schedules are kept.", """
             {"type":"object","properties":{},"additionalProperties":false}
             """, StopAllAsync),
     ];
@@ -476,6 +476,9 @@ internal static class TaskTools
             string tools = policy.Value is { } globs ? string.Join(", ", globs) : german ? "alle des Templates" : "all of the template";
             return german ? $"{summary}; Werkzeuge: {tools}" : $"{summary}; tools: {tools}";
         }
+
+        public Result<IReadOnlyList<string>?> FrozenToolPolicy(JsonElement arguments, MarshalExecutionContext executionContext) =>
+            name is "create" or "watch" ? Policy(context, arguments, executionContext) : Result.Success<IReadOnlyList<string>?>(null);
 
         public string Summarize(JsonElement arguments, string language)
         {

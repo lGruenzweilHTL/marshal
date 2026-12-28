@@ -25,7 +25,9 @@ const route = useRoute()
 const router = useRouter()
 const desktop = useDesktop()
 const format = useFormat()
-const { t } = useI18n()
+const { t, te } = useI18n()
+/** A status reason in the user's language; one without a text is shown as the server sent it. */
+const reasonLabel = (reason: string) => (te(`tasks.reason.${reason}`) ? t(`tasks.reason.${reason}`) : reason)
 
 const tasks = useLoad(() => api.call((client) => client.GET('/api/v1/tasks')), { isEmpty: () => false })
 useLiveEvent('tasks', 'task.changed', () => tasks.refresh())
@@ -91,7 +93,7 @@ const columns = computed(() => [
         <template #cell-spent="{ row }"><BudgetMeter :spent="row.spent.cost" :budget="row.budget.cost" /></template>
         <template #cell-status="{ row }">
           <Badge :tone="statusTone[row.status]" dot :label="t(`tasks.status.${row.status}`)" />
-          <span v-if="row.statusReason" class="reason">{{ row.statusReason }}</span>
+          <span v-if="row.statusReason" class="reason">{{ reasonLabel(row.statusReason) }}</span>
         </template>
       </DataTable>
       <ListCard v-else>

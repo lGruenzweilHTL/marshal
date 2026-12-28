@@ -167,6 +167,33 @@ public sealed class ConfirmationFlowTests
     }
 
     [Fact]
+    public async Task Handle_ToolDefinitionChangedSinceFreezing_NotExecuted()
+    {
+        ConfirmationFlow flow = await FlowAsync();
+        _unlock.DefinitionFingerprint = "v1";
+        await _store.FreezeAsync(new FreezeRequest(_session, null, _unlock.Descriptor.Id, "{}", "x", [], "en", _time.GetUtcNow().AddSeconds(60), ToolFingerprint: "v1"), Ct);
+        _unlock.DefinitionFingerprint = "v2";
+
+        ConfirmationOutcome outcome = await flow.HandleUserTurnAsync(_session, "confirm", Context(), Ct);
+
+        Assert.Equal("tool.changed", outcome.ToolResult?.Error.Code);
+        Assert.Empty(_unlock.Invocations);
+    }
+
+    [Fact]
+    public async Task Handle_ToolWaitsForPinApproval_NotExecuted()
+    {
+        ConfirmationFlow flow = await FlowAsync();
+        await FreezeAsync("{}");
+        _unlock.PinState = ToolPinState.Pending;
+
+        ConfirmationOutcome outcome = await flow.HandleUserTurnAsync(_session, "confirm", Context(), Ct);
+
+        Assert.Equal("tool.pin_pending", outcome.ToolResult?.Error.Code);
+        Assert.Empty(_unlock.Invocations);
+    }
+
+    [Fact]
     public async Task Handle_ToolRemoved_NotExecuted()
     {
         ConfirmationFlow flow = await FlowAsync();

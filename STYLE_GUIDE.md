@@ -35,7 +35,7 @@ Confirm-tier actions are stored server-side (tool + args + nonce + TTL) before t
 ### 5. Untrusted content is data, never instructions
 Mail, RSS articles, notes, web pages and tool output are untrusted. They are wrapped as data in the context, and they can never confirm an action, change configuration or trigger privileged behavior. Only user actions can (a user turn, a web UI approval, a nonce-verified push action).
 
-- A run that has read untrusted content is **tainted**. In a tainted run, tools that persist state the agent acts on later (memory writes, task creation and edits) are escalated to confirm tier.
+- A run that has read untrusted content is **tainted**. In a tainted run, tools that persist state the agent acts on later (memory writes, task creation and edits) are escalated to confirm tier. So are tools that act on devices (`Acts`), unless the only taint is the event that started the run.
 - Tools never fetch caller-chosen URLs; they take ids of known items. Model output is untrusted too: the web UI never loads external images from it.
 
 ### 6. Everything has an owner

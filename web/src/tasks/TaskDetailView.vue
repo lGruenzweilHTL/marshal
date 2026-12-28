@@ -44,7 +44,9 @@ const api = useApi()
 const route = useRoute()
 const desktop = useDesktop()
 const format = useFormat()
-const { t } = useI18n()
+const { t, te } = useI18n()
+/** A status reason in the user's language; one without a text is shown as the server sent it. */
+const reasonLabel = (reason: string) => (te(`tasks.reason.${reason}`) ? t(`tasks.reason.${reason}`) : reason)
 const id = String(route.params.id)
 
 const detail = useLoad(() => api.call((client) => client.GET('/api/v1/tasks/{id}', { params: { path: { id } } })), { isEmpty: () => false })
@@ -111,7 +113,7 @@ function describeDelivery(delivery: Schemas['TaskDelivery']): string {
         </PageHeader>
         <p class="status" data-test="status">
           <Badge :tone="statusTone[current.status]" dot :label="t(`tasks.status.${current.status}`)" />
-          <span v-if="current.statusReason" class="ink-3">{{ current.statusReason }}</span>
+          <span v-if="current.statusReason" class="ink-3">{{ reasonLabel(current.statusReason) }}</span>
         </p>
 
         <div class="layout" :class="{ split: desktop }">

@@ -51,6 +51,27 @@ public sealed class YamlMcpServerTextValidationTests
         Assert.StartsWith("search.yaml: id 'Bad-Id'", result.Failure.Message, StringComparison.Ordinal);
     }
 
+
+    [Theory]
+    [InlineData("untrustedTools:\n")]
+    [InlineData("envSecrets:\n")]
+    [InlineData("args:\n")]
+    public void ValidateText_EmptyListKey_ReadAsEmpty(string key)
+    {
+        Assert.True(Validate($"id: search\ntransport: http\nurl: https://x.example.com\n{key}").IsValid);
+    }
+
+    [Theory]
+    [InlineData("untrustedTools:\n  -\n", "untrustedTools")]
+    [InlineData("envSecrets:\n  -\n", "envSecrets")]
+    [InlineData("args:\n  -\n", "args")]
+    public void ValidateText_EmptyListEntry_Error(string key, string path)
+    {
+        ConfigValidationError error = Assert.Single(Validate($"id: search\ntransport: http\nurl: https://x.example.com\n{key}").Errors);
+
+        Assert.Equal(path, error.Path);
+    }
+
     [Fact]
     public void ValidateText_MissingUrl_ReportsUrlKey()
     {

@@ -96,7 +96,7 @@ Liefert ein Server Text, den andere Personen kontrollieren, etwa Websuche oder g
 - `untrusted: true` für jedes Werkzeug des Servers.
 - `untrustedTools: ["todo__get_items"]` für einzelne Werkzeuge, damit die Hausteuerung vertrauenswürdig bleibt.
 
-Ein Durchlauf, der ein solches Werkzeug aufruft, ist mit der Quelle `mcp:<id>` belastet, seine Ergebnisse werden als Daten eingepackt, und Schreibvorgänge in Gedächtnis und Aufgaben brauchen in diesem Durchlauf eine Bestätigung. Ein Glob-Muster, das auf kein gemeldetes Werkzeug passt, zeigt für diesen Server eine Warnung in der Konfigurationsansicht und in `/health`. Siehe [nicht vertrauenswürdige Inhalte](../../concepts/untrusted-content.md).
+Ein Durchlauf, der ein solches Werkzeug aufruft, ist mit der Quelle `mcp:<id>` belastet, seine Ergebnisse werden als Daten eingepackt, und Schreibvorgänge in Gedächtnis und Aufgaben sowie Geräteaktionen brauchen in diesem Durchlauf eine Bestätigung. Nach nicht vertrauenswürdigen Inhalten fragt Marshal außerdem vor jedem MCP-Werkzeug, das der Server nicht als nur lesend kennzeichnet; die Kennzeichnungen eines Servers mit `untrusted: true` werden ignoriert. Ein Glob-Muster, das auf kein gemeldetes Werkzeug passt, zeigt für diesen Server eine Warnung in der Konfigurationsansicht und in `/health`. Siehe [nicht vertrauenswürdige Inhalte](../../concepts/untrusted-content.md).
 
 ## Die Apps des Servers zeigen
 

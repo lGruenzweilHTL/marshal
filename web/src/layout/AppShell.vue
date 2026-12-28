@@ -4,6 +4,7 @@ import { computed, provide, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 import { ApiFailure } from '../api/errors'
+import { clearDrafts } from '../chat/drafts'
 import { useApi } from '../api/inject'
 import { useLiveEvents } from '../live/liveEvents'
 import { useUserSession } from '../session'
@@ -86,6 +87,7 @@ async function logout() {
   token.value = result.data
   form.append(token)
   document.body.append(form)
+  clearDrafts()
   form.submit()
 }
 </script>
@@ -110,7 +112,9 @@ async function logout() {
       <div v-if="demoBadge && !desktop" class="demo-phone"><span class="demo" :title="t('shell.demoHint')" data-test="demo-badge"><Badge tone="warning" :label="t('shell.demo')" /></span></div>
       <ConnectionBanner />
       <HealthBanner />
-      <RouterView />
+      <RouterView v-slot="{ Component, route: page }">
+        <component :is="Component" :key="page.meta.remount ? page.path : undefined" />
+      </RouterView>
     </main>
     <template v-if="!desktop">
       <TabBar class="tabs" :items="tabs" :active="activeTab" :label="t('shell.label')" @select="moreOpen = true" />

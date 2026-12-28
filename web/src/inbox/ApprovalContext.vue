@@ -4,11 +4,13 @@ import { RouterLink } from 'vue-router'
 import type { Schemas } from '../api/client'
 import { useFormat } from '../i18n/locale'
 import { Card, KeyValueList } from '../ui'
+import { useTaskName } from '../tasks/useTaskName'
 
 /** Where an approval came from: its task and run (links), when it was asked and when it expires. */
-defineProps<{ approval: Schemas['ApprovalItem'] }>()
+const props = defineProps<{ approval: Schemas['ApprovalItem'] }>()
 const { t } = useI18n()
 const format = useFormat()
+const taskName = useTaskName(() => props.approval.taskId)
 </script>
 
 <template>
@@ -22,7 +24,7 @@ const format = useFormat()
       ]"
     >
       <template #task>
-        <RouterLink v-if="approval.taskId" :to="`/tasks/${approval.taskId}`">{{ approval.taskId }}</RouterLink>
+        <RouterLink v-if="approval.taskId" :to="`/tasks/${approval.taskId}`">{{ taskName }}</RouterLink>
         <template v-else>—</template>
       </template>
       <template #run>

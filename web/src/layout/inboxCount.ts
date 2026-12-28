@@ -3,7 +3,7 @@ import type { Api } from '../api/client'
 import type { LiveEvents } from '../live/liveEvents'
 
 /**
- * How many Inbox items need the user: pending approvals, open change and skill proposals and critical notifications newer than the
+ * How many Inbox items need the user: pending approvals and input requests, open change and skill proposals and critical notifications newer than the
  * last visit to the Inbox (kept per device; the API has no read state).
  */
 export interface InboxCount {
@@ -30,8 +30,9 @@ export function createInboxCount(api: Api, live?: LiveEvents, interval = 60_000)
   let critical: string[] = []
 
   async function refresh() {
-    const [approvals, proposals, skills, notifications] = await Promise.all([
+    const [approvals, inputs, proposals, skills, notifications] = await Promise.all([
       api.call((client) => client.GET('/api/v1/approvals')),
+      api.call((client) => client.GET('/api/v1/approvals/inputs')),
       api.call((client) => client.GET('/api/v1/proposals')),
       api.call((client) => client.GET('/api/v1/skill-proposals')),
       api.call((client) => client.GET('/api/v1/notifications')),
@@ -40,20 +41,26 @@ export function createInboxCount(api: Api, live?: LiveEvents, interval = 60_000)
     if (approvals.error || proposals.error || notifications.error) return
     critical = notifications.data.filter((item) => item.priority === 'critical').map((item) => item.createdAt)
     const seen = seenAt()
-    // Skill proposals are optional in the count: a failing list leaves them out instead of freezing the badge.
+    // Skill proposals and input requests are optional in the count: a failing list leaves them out instead of freezing the badge.
     const openSkills = skills.data?.filter((item) => item.status === 'open').length ?? 0
-    count.value = approvals.data.length + proposals.data.filter((item) => item.status === 'open').length + openSkills + critical.filter((at) => Date.parse(at) > seen).length
+    const openInputs = inputs.data?.length ?? 0
+    count.value = approvals.data.length + openInputs + proposals.data.filter((item) => item.status === 'open').length + openSkills + critical.filter((at) => Date.parse(at) > seen).length
   }
 
   const timer = setInterval(() => void refresh(), interval)
-  const off = live?.on('notifications', 'notification.created', () => void refresh())
+  const changed = () => void refresh()
+  const off = [
+    live?.on('notifications', 'notification.created', changed),
+    live?.on('tasks', 'task.changed', changed),
+    live?.onReconnect(changed),
+  ]
   // Back online: do not wait for the next interval to correct a count that went stale offline.
   const back = () => void refresh()
   window.addEventListener('online', back)
   onScopeDispose(() => {
     clearInterval(timer)
     window.removeEventListener('online', back)
-    off?.()
+    for (const stop of off) stop?.()
   })
 
   return {

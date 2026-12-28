@@ -18,10 +18,11 @@ public interface IMcpToolPins
     Task SaveAsync(IReadOnlyList<McpToolPin> pins, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Approves or rejects a pending pin. Fails with <c>mcp.pin_not_found</c> when there is no pin and with
-    /// <c>mcp.pin_not_pending</c> when it is not waiting for a decision.
+    /// Approves or rejects a pending pin. Fails with <c>mcp.pin_not_found</c> when there is no pin, with
+    /// <c>mcp.pin_not_pending</c> when it is not waiting for a decision and with <c>mcp.tool_changed</c> when
+    /// <paramref name="fingerprint"/> (the definition that was reviewed; null to skip the check) is not the waiting one.
     /// </summary>
-    Task<Result<McpToolPin>> DecideAsync(string serverId, string toolName, bool approve, OwnerId actor, DateTimeOffset at, CancellationToken cancellationToken);
+    Task<Result<McpToolPin>> DecideAsync(string serverId, string toolName, bool approve, string? fingerprint, OwnerId actor, DateTimeOffset at, CancellationToken cancellationToken);
 }
 
 /// <summary>Whether a waiting tool is new or changed.</summary>

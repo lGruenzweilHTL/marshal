@@ -47,7 +47,8 @@ private static ToolDescriptor Descriptor(string name, string description, string
 - **Tier.** Set the default in the descriptor. When the tier depends on the target, add arg-aware rules to `deploy/config.example/risk.yaml`. Several targets: the highest tier wins. An unresolvable target falls to `confirm`.
 - **Visibility is not enforcement.** The guard re-runs `IsAvailableAsync` and `Validate`.
 - **Failures.** Expected failures return a failed `Result` with a stable code (`infra.invalid_arguments`). Throw only for bugs.
-- **Untrusted output.** Output that carries mail, feed, note or web content is marked untrusted, so the run is tainted and its memory and task writes escalate to `confirm`.
+- **Untrusted output.** Output that carries mail, feed, note or web content is marked untrusted, so the run is tainted and its memory and task writes and device actions escalate to `confirm`.
+- **Acts on devices.** A tool that switches, plays or moves something sets `Acts`, so it asks first in a run that read untrusted content.
 - **Tests** cover the happy path, invalid arguments, the tier, visibility and the owner. Use `FakeTool` / `FakeToolSource` for registry and guard tests, the integration's client fake for the tool itself.
 
 ## Update in the same change

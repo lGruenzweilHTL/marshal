@@ -64,7 +64,7 @@ Marshal nutzt die REST- und Websocket-APIs von HA für seine eigenen Systemaufru
    untrustedTools: ["todo__get_items"]
    ```
 
-   Das Lesen einer Liste belastet dann den Durchlauf (Quelle `mcp:ha`), während die Hausteuerung vertrauenswürdig bleibt. `untrustedTools` nimmt Glob-Muster auf den Werkzeugnamen, den HA meldet. Ein Glob-Muster, das auf kein Werkzeug passt, zeigt eine Warnung in `/health` und in der Konfigurationsansicht. Du kannst `untrusted: true` nicht mit `untrustedTools` kombinieren: Marshal weist die Datei ab. Siehe [nicht vertrauenswürdige Inhalte](../../concepts/untrusted-content.md).
+   Das Lesen einer Liste belastet dann den Durchlauf (Quelle `mcp:ha`), während die Hausteuerung vertrauenswürdig bleibt. In einem solchen Durchlauf fragt Marshal, bevor es etwas schaltet, egal, was deine Regeln sagen. Home Assistant 2026.10 und neuer kennzeichnet seine Lese-Werkzeuge als nur lesend, Zustandsabfragen laufen also weiter; mit 2026.9 fragen auch sie. Siehe [Aktionen an Geräten](../../concepts/untrusted-content.md#aktionen-an-geräten). `untrustedTools` nimmt Glob-Muster auf den Werkzeugnamen, den HA meldet. Ein Glob-Muster, das auf kein Werkzeug passt, zeigt eine Warnung in `/health` und in der Konfigurationsansicht. Du kannst `untrusted: true` nicht mit `untrustedTools` kombinieren: Marshal weist die Datei ab. Siehe [nicht vertrauenswürdige Inhalte](../../concepts/untrusted-content.md).
 
 4. **Entscheide über das Werkzeug-Pinning**
 

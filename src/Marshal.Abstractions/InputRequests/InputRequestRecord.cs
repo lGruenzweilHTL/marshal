@@ -60,6 +60,9 @@ public sealed record InputRequestRecord
     /// <summary>The interrupted tool.</summary>
     public required ToolId Tool { get; init; }
 
+    /// <summary>The tool's definition fingerprint when the call was interrupted.</summary>
+    public string? ToolFingerprint { get; init; }
+
     /// <summary>Frozen arguments object, as JSON text.</summary>
     public required string ArgumentsJson { get; init; }
 
@@ -114,6 +117,7 @@ public sealed record McpServerTaskInput(string TaskId, string InputKey);
 /// <param name="Url">URL mode: the page to open.</param>
 /// <param name="PreviousAnswersJson">Answers to earlier requests of the same call, as a JSON array.</param>
 /// <param name="ServerTask">Set when a running server task asks; the context's task is the one waiting for it.</param>
+/// <param name="ToolFingerprint">The tool's definition fingerprint at the interrupted call.</param>
 public sealed record NewInputRequest(
     string ServerId,
     ToolId Tool,
@@ -123,4 +127,5 @@ public sealed record NewInputRequest(
     string? RequestedSchemaJson,
     string? Url,
     string PreviousAnswersJson = "[]",
-    McpServerTaskInput? ServerTask = null);
+    McpServerTaskInput? ServerTask = null,
+    string? ToolFingerprint = null);

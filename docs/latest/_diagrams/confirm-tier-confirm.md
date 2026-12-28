@@ -21,6 +21,8 @@ sequenceDiagram
         Flow->>Store: mark approved
         Store->>Tool: re-check, run frozen call
         Tool-->>Flow: result or task resumes
+        Queue->>Queue: finishes without the client
+        Queue->>Queue: failed or restart: task resumes
     else expired
         Store->>Store: nothing runs
     else negative or neutral
