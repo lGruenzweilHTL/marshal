@@ -35,7 +35,7 @@ Die Begriffe, die die Dokumentation und die Spezifikationen von Marshal nutzen, 
 
 ## B
 
-**Belastung** (taint). Der Zustand eines Durchlaufs, der nicht vertrauenswürdige Inhalte gelesen hat. Sie wird innerhalb des Durchlaufs nie aufgehoben und hebt Werkzeuge mit `persists` in die Bestätigungsstufe.
+**Belastung** (taint). Der Zustand eines Durchlaufs, der nicht vertrauenswürdige Inhalte gelesen hat. Sie wird innerhalb des Durchlaufs nie aufgehoben und hebt Werkzeuge mit `persists` in die Bestätigungsstufe, ebenso Werkzeuge, die auf Geräte wirken, sofern nicht nur das auslösende Ereignis den Durchlauf belastet hat.
 
 **Benachrichtigung** (notification). Eine proaktive Nachricht an dich, mit Priorität, Kanal und aufgezeichnetem Ergebnis.
 

@@ -98,7 +98,7 @@ The task detail in the web UI shows the preparation goal, the lead time, the nex
 
 ## Tool policy
 
-Each task may use only the tools in its tool policy. When you create a task from a conversation, the policy is the template's tools in the core namespaces plus the namespaces that conversation loaded. Ask for fewer tools to narrow it, for example "only use the printer status and notifications"; Marshal then passes `tools: [printers.status, notifications.notify]`. The confirmation text lists the policy.
+Each task may use only the tools in its tool policy. When you create a task from a conversation, the policy is the template's tools in the core namespaces plus the namespaces that conversation loaded. Ask for fewer tools to narrow it, for example "only use the printer status and notifications"; Marshal then passes `tools: [printers.status, notifications.notify]`. The confirmation text lists the policy, and a task you confirm gets exactly that list.
 
 To change the policy, open the task in the web UI (**Tasks**, then the task), select **Edit tool policy**, tick the namespaces the task may use and select **Save policy**. The model cannot change a policy with `tasks.update`.
 

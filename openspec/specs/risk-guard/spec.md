@@ -2,7 +2,9 @@
 
 ## Purpose
 The guard that decides what the model may do: risk tiers and rules, frozen pending actions, confirmation, taint escalation and recorded decisions.
+
 ## Requirements
+
 ### Requirement: Risk tiers
 Every tool call SHALL have exactly one tier: `safe` (execute), `confirm` (execute only after a user action confirms it) or `forbidden` (never execute). Capabilities that must never happen (sending mail, raw G-code) SHALL NOT exist as tools at all.
 
@@ -92,7 +94,7 @@ The guard SHALL determine why a call needs confirmation and store one or more re
 - **THEN** the reason is `taint` and its sentence says that the conversation included mail content, which can contain hidden instructions
 
 ### Requirement: Taint escalation
-A run SHALL become tainted when the result of a tool with `untrustedOutput` enters its context, and SHALL record the taint sources (kind and first tainting step). Taint SHALL never be cleared within a run. In a tainted run, calls to tools flagged `persists` SHALL be escalated from `safe` to `confirm`. The guard SHALL only raise tiers, never lower them.
+A run SHALL become tainted when the result of a tool with `untrustedOutput` enters its context, and SHALL record the taint sources (kind and first tainting step). Taint SHALL never be cleared within a run. In a tainted run, calls to tools flagged `persists` SHALL be escalated from `safe` to `confirm`. Calls to tools that act on devices SHALL be escalated the same way when the run has a taint source other than `event`. Printer pause and emergency stop are exempt: they SHALL run at once, also in tainted runs. The guard SHALL only raise tiers, never lower them, and no risk rule SHALL undo an escalation.
 
 #### Scenario: Reminder after reading mail
 - **WHEN** a run reads a mail and then calls a `persists` tool that is `safe` by default
@@ -102,10 +104,29 @@ A run SHALL become tainted when the result of a tool with `untrustedOutput` ente
 - **WHEN** a run has read no untrusted content and calls the same tool
 - **THEN** it executes without confirmation
 
+#### Scenario: Switching after reading mail
+- **WHEN** a run reads a mail and then switches a light that a risk rule marks `safe`
+- **THEN** the call becomes a pending action with reason `taint`
+
+#### Scenario: Emergency stop after reading mail
+- **WHEN** a run reads a mail and then pauses a print or triggers the printer's emergency stop
+- **THEN** it executes at once without confirmation
+
+#### Scenario: Ordinary voice command
+- **WHEN** a run that read no untrusted content switches the same light
+- **THEN** it executes without confirmation
+
+#### Scenario: Event automation
+- **WHEN** a task run started by a Home Assistant state change, which read nothing else untrusted, switches a light
+- **THEN** it executes without confirmation
+
+#### Scenario: Event automation that reads mail
+- **WHEN** such a run reads a mail before switching the light
+- **THEN** the call needs approval with reason `taint`
+
 ### Requirement: Guard decisions are recorded
 Every guard decision SHALL be recorded on the run step: `safe`, `pending`, `confirmed_by_keyword`, `judge_positive` / `judge_neutral` / `judge_negative`, `escalated_by_taint`, `denied`, `expired`.
 
 #### Scenario: Denied call recorded
 - **WHEN** the guard denies a call
 - **THEN** the run step for that call has guard decision `denied` and the reason
-

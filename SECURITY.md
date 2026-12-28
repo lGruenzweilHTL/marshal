@@ -18,7 +18,7 @@ Only the latest [release](https://github.com/lGruenzweilHTL/marshal/releases) an
 
 Marshal acts on a home with an LLM, so the design assumes the model can be manipulated and limits what it can do.
 
-- **Content from mail, RSS, notes and web pages is untrusted data.** A run that read it is tainted, and memory and task writes in that run need confirmation.
+- **Content from mail, RSS, notes and web pages is untrusted data.** A run that read it is tainted, and memory and task writes and actions on devices in that run need confirmation. The event that started a run does not count for device actions.
 - **The model only sees tools it may use.** The guard enforces the same rules server-side as a second line.
 - **Risky actions are frozen and confirmed by you.** Tool output never counts as confirmation.
 - **Mail has no send path** and the model gets no raw G-code or free-form device commands.

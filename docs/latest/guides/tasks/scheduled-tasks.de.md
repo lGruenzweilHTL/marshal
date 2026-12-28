@@ -98,7 +98,7 @@ Das Detail der Aufgabe in der Weboberfläche zeigt das Vorbereitungsziel, die Vo
 
 ## Werkzeugrichtlinie
 
-Jede Aufgabe darf nur die Werkzeuge ihrer Werkzeugrichtlinie nutzen. Legst du eine Aufgabe aus einer Unterhaltung an, besteht die Richtlinie aus den Werkzeugen des Templates in den Kern-Namensräumen plus den Namensräumen, die diese Unterhaltung geladen hat. Bitte um weniger Werkzeuge, um sie einzuschränken, zum Beispiel „nutz nur den Druckerstatus und Benachrichtigungen“; Marshal übergibt dann `tools: [printers.status, notifications.notify]`. Der Bestätigungstext listet die Richtlinie.
+Jede Aufgabe darf nur die Werkzeuge ihrer Werkzeugrichtlinie nutzen. Legst du eine Aufgabe aus einer Unterhaltung an, besteht die Richtlinie aus den Werkzeugen des Templates in den Kern-Namensräumen plus den Namensräumen, die diese Unterhaltung geladen hat. Bitte um weniger Werkzeuge, um sie einzuschränken, zum Beispiel „nutz nur den Druckerstatus und Benachrichtigungen“; Marshal übergibt dann `tools: [printers.status, notifications.notify]`. Der Bestätigungstext listet die Richtlinie, und eine bestätigte Aufgabe bekommt genau diese Liste.
 
 Um die Richtlinie zu ändern, öffne die Aufgabe in der Weboberfläche (**Aufgaben**, dann die Aufgabe), wähle **Werkzeugrichtlinie bearbeiten**, hak die Namensräume an, die die Aufgabe nutzen darf, und wähle **Richtlinie speichern**. Das Modell kann eine Richtlinie mit `tasks.update` nicht ändern.
 

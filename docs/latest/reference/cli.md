@@ -103,7 +103,7 @@ In a folder with an install (a `compose.yaml` of Marshal and `config/marshal.yam
 
 The installer and the install must have the same version. When they differ, the wizard changes nothing and exits with `1`: after a newer release, run `./update.sh` first; with an installer older than the install, use the installer of the matching version.
 
-Before it writes anything, it copies `compose.yaml`, the Caddyfile and `config/` to `backups/<date>-<time>/`, the folder layout `update.sh` uses. It then changes only the keys of `config/marshal.yaml` whose value differs, so your comments and edits stay.
+Before it writes anything, it copies `compose.yaml`, the Caddyfile and `config/` to `backups/<date>-<time>/`, the folder layout `update.sh` uses. It then changes only the keys of `config/marshal.yaml` whose value differs, so your comments and edits stay. In an MCP server file, too, a key changes only when your answer for it changed: a token name you wrote yourself stays.
 
 `compose.yaml` is replaced only when it is still what Marshal wrote for the old answers. If you edited it, the file stays as it is, the new version goes to `compose.yaml.new`, and the wizard prints the lines that differ (`-` old, `+` new) so you can merge them. A change that does not touch `compose.yaml` leaves an edited file alone and writes no `compose.yaml.new`.
 

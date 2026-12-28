@@ -14,6 +14,7 @@ erDiagram
         json taint "[{kind, firstStep}] of that run"
         string tool
         string tool_fingerprint "null, MCP definition when frozen"
+        json tool_policy "null, [tool id globs] a confirmed task gets"
         json args "frozen"
         string summary
         json reasons "[{code: rule | unresolved_target | taint | quiet_hours_override, detail}]"

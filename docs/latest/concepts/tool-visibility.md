@@ -43,7 +43,7 @@ Before every model call, Marshal removes a tool from the list when any of these 
 | The MCP tool waits for approval | A tool that is new or changed after its server's first discovery, until an admin approves it ([tool pinning](../configuration/mcp-servers.md#tool-pinning)). The guard denies calls to it as well. |
 | The plugin is not active | A [plugin](../guides/integrations/plugins.md) that waits for approval, is turned off, has errors or misses a setting. A call that is already planned is refused when the plugin changes in between. |
 
-"Confirm-only" includes taint escalation. In a tainted run, a tool flagged `persists` that would be `safe` counts as `confirm`, so it disappears in subagents and on satellites that deny confirmation for it.
+"Confirm-only" includes taint escalation. In a tainted run, a tool flagged `persists`, or one that acts on devices (not for event taint alone), that would be `safe` counts as `confirm`, so it disappears in subagents and on satellites that deny confirmation for it.
 
 ### Arg-aware tools stay visible
 

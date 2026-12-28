@@ -74,6 +74,15 @@ The `marshal tokens` command runs the same migration step.
 
 ## Notes for specific versions
 
+### Upgrading from 0.3.0 to 0.4.0
+
+Run `./update.sh`. It needs no questions beyond the usual confirmation. Then check these:
+
+- **Passkeys.** In 0.3.0 any API token could add one. Open the security page and remove every passkey you do not know.
+- **Device actions.** After Marshal read untrusted content, such as a mail or a web page, [actions on devices ask first](../concepts/untrusted-content.md).
+- **MCP approvals** that were waiting during the update must be asked for again.
+- **Executor host.** Update it too. The sandbox now runs as the host's user, so the repositories and worktrees must belong to that user (uid 1654 in the image).
+
 ### Upgrading from 0.2.0 to 0.3.0
 
 Run `./update.sh` in the install folder. It does everything below without further questions (only the usual "Update Marshal?" confirmation; `--yes` skips it). It backs up first, so you can [roll back](#when-the-update-fails).

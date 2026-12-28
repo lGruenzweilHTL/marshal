@@ -172,7 +172,7 @@ The wizard SHALL ask whether admins may change the configuration in the web UI. 
 - **THEN** an admin can save `marshal.yaml` in the web UI, and the host user can still edit the file
 
 ### Requirement: Changing settings
-Running the setup in an existing install SHALL use the current values as defaults, back up `compose.yaml` and `config/`, and write only what changed. It SHALL keep comments and other edits. A `compose.yaml` the operator edited SHALL NOT be overwritten; the setup SHALL write its version next to it and say what differs. The setup SHALL NOT report success for answers it did not apply.
+Running the setup in an existing install SHALL use the current values as defaults, back up `compose.yaml` and `config/`, and write only what changed: a key of an existing file is changed or removed only when the answer behind it changed. It SHALL keep comments and other edits. A `compose.yaml` the operator edited SHALL NOT be overwritten; the setup SHALL write its version next to it and say what differs. The setup SHALL NOT report success for answers it did not apply.
 
 #### Scenario: One setting changed
 - **WHEN** the operator runs the installer again and changes only the standard model
@@ -181,6 +181,10 @@ Running the setup in an existing install SHALL use the current values as default
 #### Scenario: Edited compose file
 - **WHEN** the operator had added a service to `compose.yaml`
 - **THEN** the file is unchanged, and the new version is in `compose.yaml.new`
+
+#### Scenario: Hand-written token name
+- **WHEN** `config/mcp/search.yaml` names `authTokenSecret: search_token` and the operator reruns the setup or updates without changing that server
+- **THEN** the file is unchanged
 
 ### Requirement: Complete start
 After the operator agrees to start, `install.sh` SHALL download the images and the chosen Ollama models with visible progress, start Marshal, wait until it is healthy, open every address it will print, and run `marshal check`. It SHALL say "running" only when Marshal is healthy. When Marshal does not start, it SHALL show the container state, the last log lines and the next step. It SHALL exit with 0 when everything works, 2 when Marshal runs with open problems, and 1 when it does not run.

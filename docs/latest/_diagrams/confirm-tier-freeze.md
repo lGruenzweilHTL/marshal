@@ -11,7 +11,7 @@ sequenceDiagram
     participant Queue as Approval<br/>queue
 
     Model->>Guard: tool call
-    Guard->>Guard: tier is confirm
+    Guard->>Guard: tier is confirm (rule or taint)
     alt interactive turn
         Guard->>Store: freeze, 60 s TTL
         Store-->>Model: pending, not done

@@ -41,7 +41,7 @@ Every tool has a risk tier. Harmless tools run, risky tools need your confirmati
 :::
 
 ::: details Can a prompt injection in an email or web page make Marshal act?
-Content from mail, RSS, notes and web pages is untrusted data. A run that read it is tainted, and its memory and task writes need confirmation. No tool fetches a URL chosen by the model. See [untrusted content](concepts/untrusted-content.md).
+Content from mail, RSS, notes and web pages is untrusted data. A run that read it is tainted, and its memory and task writes and its actions on devices need confirmation. No tool fetches a URL chosen by the model. See [untrusted content](concepts/untrusted-content.md).
 :::
 
 ::: details Where are my secrets?

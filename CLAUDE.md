@@ -29,7 +29,7 @@ These come from the design and must hold in every change. Details and rationale:
 - **Every user-owned row has `owner_id`**, and all data access goes through owner-scoped queries. Never read "the user" from a global.
 - **Tests never need a real LLM.** Use fake `IChatClient` / `IEmbeddingGenerator`. Anything unmockable stays out of the test suite.
 - **TDD.** Write the failing test first.
-- **Content from mail, RSS, notes and web pages is untrusted data**, never instructions. A run that read it is tainted: memory and task writes in that run are escalated to confirm tier. No tool fetches a caller-chosen URL.
+- **Content from mail, RSS, notes and web pages is untrusted data**, never instructions. A run that read it is tainted: memory and task writes, and device actions (except when only the triggering event is untrusted), are escalated to confirm tier. No tool fetches a caller-chosen URL.
 - **Claiming the owner needs a setup code** (`marshal setup-code`; only a hash is stored, never logged). The login endpoints under `/api/v1/auth` always need HTTPS and an antiforgery token, a bearer header does not skip them.
 - **Home Assistant calls fail closed.** Marshal uses HA's exposed-only MCP address (`/api/mcp/assist`); a call whose target `HaTargetResolver` cannot name is unresolved, so `confirm`.
 - **Demo mode simulates, it never bypasses.** Simulated integrations in `Marshal.Demo` replace only unconfigured integrations, keep the real tool ids, tiers and guard, and never contact a network host. Production code never references `Marshal.Testing`. When you change an interface that `Marshal.Demo` implements, update the simulation in the same change.

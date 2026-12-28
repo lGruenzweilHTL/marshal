@@ -16,7 +16,7 @@ Run the separate executor host so Marshal can start coding sessions with Claude 
 
 ## How it works
 
-Marshal calls the host over HTTP with a bearer token. For each session the host creates a branch `marshal/<id>` and a clone of only that branch, and runs `claude -p` in a throwaway container on a Docker network. The container sees nothing but the clone: not your repository, not its git directory and not the address of its remote. It has no capabilities, cannot gain privileges, and has a memory and a process limit. When the session ends, the host copies the clone's files to the branch and never runs git, hooks or filters with the clone's own settings. Commits the agent made become one commit, and repositories inside the clone are left out and named in the notes. The host reports back to Marshal with a per-session callback token. A finished session becomes a code proposal you review in the web interface. Merging happens on the host, without pushing. Rejecting deletes the branch. Files written to `.marshal/artifacts/` in the clone are uploaded as artifacts.
+Marshal calls the host over HTTP with a bearer token. For each session the host creates a branch `marshal/<id>` and a clone of only that branch, and runs `claude -p` in a throwaway container on a Docker network. The container sees nothing but the clone: not your repository, not its git directory and not the address of its remote. It has no capabilities, cannot gain privileges, and has a memory and a process limit. When the session ends, the host copies the clone's files to the branch and never runs git, hooks or filters with the clone's own settings. Commits the agent made become one commit, and repositories inside the clone are left out and named in the notes. The host reports back to Marshal with a per-session callback token. A finished session becomes a code proposal you review in the web interface. Merging happens on the host, without pushing. Rejecting deletes the branch. Files written to `.marshal/artifacts/` in the clone are uploaded as artifacts. The sandbox runs as the same user as the host.
 
 ## Steps
 
@@ -53,6 +53,8 @@ Marshal calls the host over HTTP with a bearer token. For each session the host 
    ```
 
    The path of `/worktrees` must be identical on the Docker host and in the container, because sandboxes mount the clones by path. Set the options to those paths:
+
+   The repositories and worktrees must belong to the user the host runs as (uid 1654 in the image), who must also reach the Docker socket. Do not run the host as root: the sandbox then keeps the image's user and cannot write its clone.
 
    | Option (`ExecutorHost__...`) | Default | Description |
    |---|---|---|

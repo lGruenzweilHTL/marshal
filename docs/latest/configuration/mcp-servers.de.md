@@ -53,6 +53,8 @@ Nur die Schlüssel unten werden akzeptiert. Der Dateiname ist frei; die `id` mus
 | `pinTools` | Boolean | `true` | Pinnt jede Werkzeugdefinition bei der ersten Erkennung. Ein später neues oder geändertes Werkzeug bleibt verborgen, bis ein Admin es freigibt. Siehe [Werkzeug-Pinning](#werkzeug-pinning). |
 | `apps` | Boolean | `false` | Zeigt die MCP-Apps-Oberflächen des Servers im Web-Chat, in einer Sandbox. Siehe [MCP Apps](#mcp-apps). |
 
+In einem Durchlauf, der nicht vertrauenswürdige Inhalte gelesen hat, braucht ein Werkzeug eine Bestätigung, außer der Server kennzeichnet es als nur lesend (`readOnlyHint`) und ist nicht `untrusted: true`. Siehe [Aktionen an Geräten](../concepts/untrusted-content.md#aktionen-an-geräten).
+
 Der Fehlertext eines nicht vertrauenswürdigen Werkzeugs wird wie seine Ergebnisse als nicht vertrauenswürdige Daten eingepackt und belastet den Durchlauf.
 
 `untrusted: true` zusammen mit einem nicht leeren `untrustedTools` ist ein Fehler. `untrusted: true` zusammen mit `apps: true` ist ebenfalls ein Fehler.

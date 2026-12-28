@@ -29,7 +29,7 @@ Warum du gefragt wirst, steht wörtlich im Push und in der Warteschlange, zum Be
 
 ### Durchläufe ohne Aufgabe
 
-Ein [AI-Task](../../home-assistant-component/ai-tasks.md) aus einer Home-Assistant-Automation hat keine Aufgabe, die weitergehen könnte, und niemanden, der während des Durchlaufs bestätigt. Ein Aufruf der Bestätigungsstufe, oder ein Aufruf, der Gedächtnis oder Aufgaben schreibt, nachdem der Durchlauf nicht vertrauenswürdige Inhalte gelesen hat, geht auf dieselbe Weise in die Freigabe-Warteschlange, mit derselben TTL, demselben Push und denselben Gründen. Der Durchlauf wartet nicht: Er läuft mit einem Werkzeugergebnis weiter, das sagt, dass die Aktion auf eine Freigabe wartet, und seine Daten sagen das auch.
+Ein [AI-Task](../../home-assistant-component/ai-tasks.md) aus einer Home-Assistant-Automation hat keine Aufgabe, die weitergehen könnte, und niemanden, der während des Durchlaufs bestätigt. Ein Aufruf der Bestätigungsstufe, oder ein Aufruf, der Gedächtnis oder Aufgaben schreibt oder auf Geräte wirkt, nachdem der Durchlauf nicht vertrauenswürdige Inhalte gelesen hat, geht auf dieselbe Weise in die Freigabe-Warteschlange, mit derselben TTL, demselben Push und denselben Gründen. Der Durchlauf wartet nicht: Er läuft mit einem Werkzeugergebnis weiter, das sagt, dass die Aktion auf eine Freigabe wartet, und seine Daten sagen das auch.
 
 Bei einer Freigabe führt der Server genau die eingefrorene Aktion aus und schickt dir eine `low`-Benachrichtigung mit dem Ergebnis. Bei Ablehnung oder Ablauf läuft nichts. Eine spätere Nachricht in derselben Sitzung bestätigt die Aktion nie.
 

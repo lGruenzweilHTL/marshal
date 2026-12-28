@@ -25,7 +25,7 @@ Fähigkeiten, die es nie geben darf (Mail senden, roher G-Code), sind überhaupt
 2. **Standard.** Passt keine Regel, nutzen eingebaute Werkzeuge die Standardstufe ihres Deskriptors. Externe Werkzeuge (MCP-Server) stehen standardmäßig auf `confirm`.
 3. **Ziele.** Bei Regeln mit Zielbedingungen erweitert Marshal den Aufruf zu seinen konkreten Zielen und wertet die Regeln pro Ziel aus. Die höchste Stufe gewinnt. Ein Aufruf, dessen Ziele sich nicht auflösen lassen, zu nichts aufgelöst werden oder zu einem Namensraum ohne Resolver gehören, während eine Zielregel passt, ist `confirm` mit dem Grund `unresolved_target`.
 4. **Bestätigende Argumente.** Manche Argumente heben einen Aufruf mindestens auf `confirm`, wenn sie gesetzt sind. `overrideQuietHoursUntil` bei `tasks.create`, `tasks.watch` und `tasks.update` ist eines davon: Der Grund ist `quiet_hours_override`.
-5. **Belastung.** In einem belasteten Durchlauf hebt Marshal Aufrufe von Werkzeugen mit der Markierung `persists` von `safe` auf `confirm`, mit dem Grund `taint`. Der Guard hebt Stufen nur an, er senkt sie nie.
+5. **Belastung.** In einem belasteten Durchlauf hebt Marshal Aufrufe von Werkzeugen mit der Markierung `persists` von `safe` auf `confirm`, mit dem Grund `taint`, ebenso Aufrufe von Werkzeugen, die auf Geräte wirken, wenn der Durchlauf eine andere Quelle der Belastung als `event` hat. Der Guard hebt Stufen nur an, er senkt sie nie.
 6. **Sichtbarkeit.** Vor jedem Modellaufruf verbirgt Marshal diese Werkzeuge: Werkzeuge in der Stufe `forbidden`, Werkzeuge außerhalb der Allowlist des Templates, für den Satelliten verbotene Werkzeuge (`denyTools`), Werkzeuge der Bestätigungsstufe auf einem Satelliten, der für sie keine Bestätigung erlaubt (`denyConfirm`), Werkzeuge der Bestätigungsstufe in einem Subagenten und Werkzeuge, die ihre eigene Bedingung verbirgt. Werkzeuge, deren Stufe von den Argumenten abhängt, bleiben sichtbar. Der Guard wiederholt diese Prüfungen bei jedem Aufruf.
 
 > [!NOTE]
@@ -57,7 +57,7 @@ Jede ausstehende Aktion trägt einen oder mehrere Gründe, jeweils mit einem Cod
 |---|---|
 | `rule` | Eine Regel oder die Standardstufe des Werkzeugs verlangt eine Bestätigung. |
 | `unresolved_target` | Die Ziele des Aufrufs ließen sich nicht auflösen oder wurden zu nichts aufgelöst, während eine Zielregel gilt. |
-| `taint` | Der Durchlauf hat nicht vertrauenswürdige Inhalte gelesen, und das Werkzeug speichert Zustand. Der Satz nennt die Quelle, zum Beispiel Mail. |
+| `taint` | Der Durchlauf hat nicht vertrauenswürdige Inhalte gelesen, und das Werkzeug speichert Zustand oder wirkt auf Geräte. Der Satz nennt die Quelle, zum Beispiel Mail. |
 | `quiet_hours_override` | Der Aufruf setzt `overrideQuietHoursUntil`. |
 
 ## Entscheidungen des Guards
@@ -72,7 +72,7 @@ Der Guard zeichnet bei jedem Werkzeugaufruf-Schritt eines Durchlaufs eine Entsch
 | `judge_positive` | Der Prüfer hat die Bestätigung angenommen. |
 | `judge_neutral` | Der Prüfer hat einen Themenwechsel erkannt und die Aktion verworfen. |
 | `judge_negative` | Der Prüfer hat eine Ablehnung erkannt und die Aktion verworfen. |
-| `escalated_by_taint` | Ein Werkzeug mit `persists` wurde in einem belasteten Durchlauf auf `confirm` gehoben. |
+| `escalated_by_taint` | Ein Werkzeug mit `persists` oder ein Werkzeug, das auf Geräte wirkt, wurde in einem belasteten Durchlauf auf `confirm` gehoben. |
 | `denied` | Der Guard hat den Aufruf mit Grund abgelehnt. Das Modell bekommt ein Fehlerergebnis. |
 | `expired` | Der Benutzer hat nach dem Ablauf bestätigt. |
 | `confirmed_in_ui` | Der Benutzer hat die Aktion in Marshals eigenem Dialog bestätigt, zum Beispiel mit dem Abbrechen-Knopf des Drucker-Widgets im Chat. |
@@ -101,6 +101,8 @@ Ein Durchlauf wird belastet, wenn das Ergebnis eines als nicht vertrauenswürdig
 | `event` | Ein Durchlauf, den ein nicht vertrauenswürdiges Ereignis gestartet hat |
 
 Werkzeuge, die Zustand speichern und in einem belasteten Durchlauf angehoben werden: `memory.remember`, die `tasks.*`-Werkzeuge, die Arbeit speichern (`create`, `schedule_wakeup`, `watch`, `update`, `run_executor`), und `mail.save_attachment`.
+
+Werkzeuge, die auf Geräte wirken und angehoben werden, wenn eine andere Quelle als `event` den Durchlauf belastet hat: MCP-Werkzeuge ohne Nur-Lesen-Kennzeichnung (alle Werkzeuge eines Servers mit `untrusted: true`), `music.play`, `music.control`, `music.transfer`, `music.group`, `music.ungroup`, `timers.start`, `timers.cancel`, `artifacts.show` und die Druckerbefehle der Bestätigungsstufe.
 
 ## Verwandte Seiten
 

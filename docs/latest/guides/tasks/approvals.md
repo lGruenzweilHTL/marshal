@@ -29,7 +29,7 @@ Why you are asked appears verbatim in the push and in the queue, for example:
 
 ### Runs without a task
 
-An [AI task](../../home-assistant-component/ai-tasks.md) from a Home Assistant automation has no task to resume and nobody to confirm during the run. A confirm-tier call, or a call that writes memory or tasks after the run read untrusted content, goes to the review queue the same way, with the same TTL, push and reasons. The run does not wait: it continues with a tool result saying the action waits for approval, and its data says so.
+An [AI task](../../home-assistant-component/ai-tasks.md) from a Home Assistant automation has no task to resume and nobody to confirm during the run. A confirm-tier call, or a call that writes memory or tasks or acts on devices after the run read untrusted content, goes to the review queue the same way, with the same TTL, push and reasons. The run does not wait: it continues with a tool result saying the action waits for approval, and its data says so.
 
 On approval the server executes exactly the frozen action and sends you a `low` notification with the result. On rejection or expiry nothing runs. A later message in the same session never confirms the action.
 

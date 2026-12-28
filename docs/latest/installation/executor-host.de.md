@@ -16,7 +16,7 @@ Betreibe den separaten Executor-Host, damit Marshal Coding-Sitzungen mit Claude 
 
 ## Wie es funktioniert
 
-Marshal ruft den Host über HTTP mit einem Bearer-Token auf. Für jede Sitzung legt der Host einen Branch `marshal/<id>` und einen Klon nur dieses Branches an und führt `claude -p` in einem Wegwerf-Container in einem Docker-Netz aus. Der Container sieht nichts außer dem Klon: weder dein Repository noch dessen Git-Verzeichnis oder die Adresse seines Remotes. Er hat keine Capabilities, kann keine Rechte dazugewinnen und hat ein Speicher- und ein Prozesslimit. Am Ende der Sitzung kopiert der Host die Dateien des Klons auf den Branch und führt dabei nie Git, Hooks oder Filter mit den Einstellungen des Klons aus. Commits des Agenten werden zu einem Commit, und Repositorys innerhalb des Klons werden ausgelassen und in den Hinweisen genannt. Der Host meldet sich mit einem Callback-Token pro Sitzung bei Marshal zurück. Eine fertige Sitzung wird zu einem Code-Vorschlag, den du in der Weboberfläche prüfst. Das Mergen passiert auf dem Host, ohne Push. Ablehnen löscht den Branch. Dateien, die im Klon nach `.marshal/artifacts/` geschrieben werden, werden als Artefakte hochgeladen.
+Marshal ruft den Host über HTTP mit einem Bearer-Token auf. Für jede Sitzung legt der Host einen Branch `marshal/<id>` und einen Klon nur dieses Branches an und führt `claude -p` in einem Wegwerf-Container in einem Docker-Netz aus. Der Container sieht nichts außer dem Klon: weder dein Repository noch dessen Git-Verzeichnis oder die Adresse seines Remotes. Er hat keine Capabilities, kann keine Rechte dazugewinnen und hat ein Speicher- und ein Prozesslimit. Am Ende der Sitzung kopiert der Host die Dateien des Klons auf den Branch und führt dabei nie Git, Hooks oder Filter mit den Einstellungen des Klons aus. Commits des Agenten werden zu einem Commit, und Repositorys innerhalb des Klons werden ausgelassen und in den Hinweisen genannt. Der Host meldet sich mit einem Callback-Token pro Sitzung bei Marshal zurück. Eine fertige Sitzung wird zu einem Code-Vorschlag, den du in der Weboberfläche prüfst. Das Mergen passiert auf dem Host, ohne Push. Ablehnen löscht den Branch. Dateien, die im Klon nach `.marshal/artifacts/` geschrieben werden, werden als Artefakte hochgeladen. Die Sandbox läuft mit demselben Benutzer wie der Host.
 
 ## Schritte
 
@@ -53,6 +53,8 @@ Marshal ruft den Host über HTTP mit einem Bearer-Token auf. Für jede Sitzung l
    ```
 
    Der Pfad von `/worktrees` muss auf dem Docker-Host und im Container gleich sein, weil Sandboxes die Klone über den Pfad einhängen. Setz die Optionen auf diese Pfade:
+
+   Repositories und Worktrees müssen dem Benutzer gehören, mit dem der Host läuft (uid 1654 im Image), und dieser muss den Docker-Socket erreichen. Starte den Host nicht als root: Die Sandbox behält dann den Benutzer des Images und kann ihren Klon nicht beschreiben.
 
    | Option (`ExecutorHost__...`) | Standard | Beschreibung |
    |---|---|---|

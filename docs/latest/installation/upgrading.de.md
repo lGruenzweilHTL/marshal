@@ -74,6 +74,15 @@ Der Befehl `marshal tokens` führt denselben Migrationsschritt aus.
 
 ## Hinweise zu bestimmten Versionen
 
+### Von 0.3.0 auf 0.4.0 aktualisieren
+
+Führe `./update.sh` aus. Außer der üblichen Bestätigung fragt es nichts. Prüfe danach Folgendes:
+
+- **Passkeys.** In 0.3.0 konnte jedes API-Token einen hinzufügen. Öffne die Sicherheitsseite und entferne jeden Passkey, den du nicht kennst.
+- **Geräteaktionen.** Nachdem Marshal nicht vertrauenswürdige Inhalte gelesen hat, etwa eine E-Mail oder eine Webseite, [fragen Geräteaktionen zuerst nach](../concepts/untrusted-content.md).
+- **MCP-Freigaben**, die während des Updates gewartet haben, müssen neu angefordert werden.
+- **Executor-Host.** Aktualisiere ihn ebenfalls. Die Sandbox läuft jetzt als Benutzer des Hosts, die Repositories und Worktrees müssen also diesem Benutzer gehören (uid 1654 im Image).
+
 ### Von 0.2.0 auf 0.3.0 aktualisieren
 
 Führe `./update.sh` im Installationsordner aus. Es erledigt alles Folgende ohne weitere Fragen (nur die übliche Bestätigung „Update Marshal?“; `--yes` überspringt sie). Es sichert zuerst, du kannst also [zurückrollen](#wenn-das-update-fehlschlägt).
